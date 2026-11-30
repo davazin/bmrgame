@@ -182,7 +182,20 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 // ---------- Configuração ----------
 const DEV = new URLSearchParams(location.search).has('dev');
-let jumping = false, uvOn = false; var R = null;   // [PASSOS] / [UV] / [RELATÓRIO]   // [MENU] ?dev no endereço mostra as opções de desenvolvedor
+let jumping = false, uvOn = false; var R = null;
+// ===================== [PEGADA2] parâmetros ajustáveis da pegada e da física na mão =====================
+const GRAB = {
+  stiffness: 3600,       // rigidez da "mola" que leva o objeto até a mão (maior = mais preso à mão)
+  damping: 0.85,         // amortecimento (1 = crítico, sem oscilar; menor = balança um pouco)
+  massRef: 0.03,         // massa de referência (frasco de 10 mL): mais pesado → mais inércia
+  maxLag: 0.012,         // atraso máximo do objeto em relação à mão (m)
+  hapticIntensity: 1.0,  // multiplica toda a vibração dos controles
+  contactHaptic: 0.6,    // vibração ao encostar o objeto segurado em outro objeto
+  stabilize: 0.5,        // filtro de microestabilização bimanual (menor = mais estável)
+  stabilizeDist: 0.15,   // distância entre as peças das duas mãos que liga a estabilização (m)
+  scrubThreshold: 0.12,  // percurso de esfregação no septo para concluir a assepsia (m)
+  slosh: { k: 140, c: 7, gain: 0.09, max: 0.35 },   // balanço do líquido no frasco
+};   // [PASSOS] / [UV] / [RELATÓRIO]   // [MENU] ?dev no endereço mostra as opções de desenvolvedor
 const GRAVITY = 9.81;
 
 // ---------- Renderer / cena ----------
@@ -682,6 +695,7 @@ function stepPhysics(dt) {
     if (dt > 0) u.body.velocity.set((u.body.position.x - prev.x) / dt, (u.body.position.y - prev.y) / dt, (u.body.position.z - prev.z) / dt);
   }
   world.step(1 / 90, dt, 6);
+  heldContactHaptics(dt);                              // [PEGADA2]
   for (const it of items) {
     const u = it.userData; if (!u.body || u.heldBy !== null) continue;
     syncItemFromBody(it);
@@ -1214,8 +1228,10 @@ function filterHand(i, pos, quat, dt) {
   if (!f.p) { f.p = pos.clone(); f.q.copy(quat); return; }
   const raw = pos.clone().sub(f.p).divideScalar(Math.max(dt, 1e-3));
   f.v.lerp(raw, oeAlpha(dt, 1.2));
-  const minCut = PRECISION(h) || P.twist?.hand === i || P.adIns ? 1.1 : (h?.userData.mass || 0) > 0.05 ? 1.6 : 3.5;
-  const a = oeAlpha(dt, minCut + 0.9 * f.v.length() * 10);
+  let minCut = PRECISION(h) || P.twist?.hand === i || P.adIns ? 1.1 : (h?.userData.mass || 0) > 0.05 ? 1.6 : 3.5;
+  let beta = 0.9;
+  if (bimanualPrecision()) { minCut *= GRAB.stabilize; beta *= GRAB.stabilize; }   // [PEGADA2] frasco numa mão + seringa/lenço/OncoSafe chegando com a outra
+  const a = oeAlpha(dt, minCut + beta * f.v.length() * 10);
   f.p.lerp(pos, a); f.q.slerp(quat, a);
   pos.copy(f.p); quat.copy(f.q);
 }
@@ -1236,6 +1252,7 @@ function updatePhysHand(i, left, dt) {
   }
   lift = Math.min(lift, 0.15);
   if (lift > 0) { ph.position.y += lift; ph.updateMatrixWorld(true); }
+  swabOnSeptum(i, ph);                                 // [PEGADA2] lenço desliza sobre a tampa do frasco
   handPress[i] = lift;
   const wall = capelaWalls(i, ph, sx);                // [REVISÃO] paredes, teto e vidro da capela também são sólidos
   hapT[i] -= dt;
@@ -2624,7 +2641,7 @@ function fx(name, pos, hands = [0, 1], k = 1) {
   const e = FX[name]; if (!e) return;
   if (pos) sfxAt(pos, (o, t) => e.snd(o, t, k));
   const h = typeof e.hap === 'function' ? e.hap(k) : e.hap;
-  for (const i of hands) if (typeof i === 'number') pulse(i, Math.min(1, h[0]), h[1]);
+  for (const i of hands) if (typeof i === 'number') pulse(i, Math.min(1, h[0] * GRAB.hapticIntensity), h[1]);   // [PEGADA2] intensidade global
 }
 
 
@@ -4169,11 +4186,17 @@ function updateProcedure(dt) {
     const top = P.vial.localToWorld(new THREE.Vector3(0, SEAT_Y, 0));
     if (gz.distanceTo(top) < 0.03) {
       const before = P.septoT;
-      if (renderer.xr.isPresenting) { const v = scrubFeedback(gz, dt, true); P.septoT += Math.min(v * dt * 9, dt * 2); }   // conta só esfregando
-      else P.septoT += dt;
+      if (renderer.xr.isPresenting) {                   // [PEGADA2] conta o deslocamento TANGENCIAL real sobre a tampa
+        scrubFeedback(gz, dt, true);
+        const up = vialFrame().up, d = gz.clone().sub(septoLast || gz); d.addScaledVector(up, -d.dot(up));
+        const tang = Math.min(d.length(), 0.02);
+        P.septoT = Math.min(SEPTO_S * 1.2, P.septoT + tang / GRAB.scrubThreshold * SEPTO_S);
+        P.vialWet = Math.min(1, (P.vialWet || 0) + tang * 9);
+      } else { P.septoT += dt; P.vialWet = Math.min(1, (P.vialWet || 0) + dt * 0.8); }
+      septoLast = gz.clone();
       if (Math.floor(P.septoT * 4) !== Math.floor(before * 4)) SFX.clique(top);
       if (renderer.xr.isPresenting && P.septoT === before) P.hint = P.hint || 'Esfregue o lenço no septo (movimentos de vai-e-vem).';
-    } else lastGz.copy(gz);
+    } else { lastGz.copy(gz); septoLast = null; }
   } else if (gz && (id === 'limpar1' || id === 'limpar2') && renderer.xr.isPresenting) scrubFeedback(gz, dt, gz.y - table.top < 0.025);
   else if (gz) lastGz.copy(gz);
   updatePadTwo(); updateWasteLid(dt);
@@ -5094,6 +5117,121 @@ cgEl.addEventListener('click', ev => ev.stopPropagation());
 document.getElementById('ctrlBtnUI').onclick = () => showCtrlGuide();
 showCtrlGuide();
 
+// ===================== [PEGADA2] Física na mão: inércia por massa, estabilização, lenço complacente, líquido =====================
+// A lógica do procedimento continua usando a pose "real" (presa à mão). Só no DESENHO o objeto segue a mão por
+// uma mola amortecida com rigidez proporcional à massa: o frasco cheio e a bolsa têm um leve atraso/peso, o lenço
+// e a etiqueta seguem quase rígidos. Nada atravessa superfícies porque a mão física já é levantada pela peça segurada.
+let septoLast = null;
+const _gvP = new THREE.Vector3(), _gvQ = new THREE.Quaternion(), _gvS = new THREE.Vector3(), _gvA = new THREE.Vector3();
+const grabSwap = [];
+function grabVisualActive(it, i) {
+  if (!it || !it.parent || it.userData.attachAnim) return false;
+  if (P.twist || P.adIns || P.adTw || P.plunger || (P.tear && P.tear.hand === i) || P.padTwo) return false;   // mecânicas de precisão: sem atraso
+  if (it === P.vial && P.syrOn) return false;           // conjunto conectado: rígido
+  return true;
+}
+function grabVisualBegin(dt) {
+  grabSwap.length = 0;
+  if (!renderer.xr.isPresenting) return;
+  dt = Math.min(dt, 0.05);
+  for (let i = 0; i < 2; i++) {
+    const it = held[i]; if (!it) continue;
+    const u = it.userData;
+    it.updateMatrixWorld(true); it.matrixWorld.decompose(_gvP, _gvQ, _gvS);
+    if (!grabVisualActive(it, i)) { u.vis = null; continue; }
+    if (!u.vis) u.vis = { p: _gvP.clone(), v: new THREE.Vector3(), q: _gvQ.clone() };
+    const m = Math.max(0.002, u.mass || 0.02), w = THREE.MathUtils.clamp(Math.sqrt(GRAB.stiffness * GRAB.massRef / m), 22, 90);
+    const steps = Math.ceil(dt / 0.004), h = dt / steps;
+    for (let k = 0; k < steps; k++) {                   // mola-amortecedor (semi-implícito)
+      _gvA.subVectors(_gvP, u.vis.p).multiplyScalar(w * w).addScaledVector(u.vis.v, -2 * GRAB.damping * w);
+      u.vis.v.addScaledVector(_gvA, h); u.vis.p.addScaledVector(u.vis.v, h);
+    }
+    const off = u.vis.p.clone().sub(_gvP);
+    if (off.length() > GRAB.maxLag) { off.setLength(GRAB.maxLag); u.vis.p.copy(_gvP).add(off); }
+    u.vis.q.slerp(_gvQ, 1 - Math.exp(-w * 0.9 * dt));
+    u.vis.lastA = _gvA.length();
+    grabSwap.push([it, it.position.clone(), it.quaternion.clone(), it.scale.clone()]);
+    setWorldPose(it, u.vis.p, u.vis.q);
+    if (u.compress) it.scale.y *= 1 - u.compress;      // lenço amassando contra a tampa
+  }
+  updateSlosh(dt);
+}
+function grabVisualEnd() {
+  for (const [it, p, q, sc] of grabSwap) { it.position.copy(p); it.quaternion.copy(q); it.scale.copy(sc); }
+  grabSwap.length = 0;
+}
+// frasco numa mão e, na outra, uma peça de precisão chegando perto dele
+function bimanualPrecision() {
+  if (!renderer.xr.isPresenting || !P.vial) return false;
+  const hv = P.vial.userData.heldBy; if (typeof hv !== 'number') return false;
+  const o = held[1 - hv]; if (!o || ![P.syringe, P.gauze, P.adapter, P.sad].includes(o)) return false;
+  return o.getWorldPosition(_gvA).distanceTo(P.vial.localToWorld(new THREE.Vector3(0, SEAT_Y, 0))) < GRAB.stabilizeDist;
+}
+// lenço segurado sobre a tampa do frasco: desliza pela superfície (não penetra nem empurra o frasco)
+function swabOnSeptum(i, ph) {
+  const g = held[i];
+  if (!g || !P.vial || !isGauze(g) || g.userData.fallen) { if (g) g.userData.compress = 0; return; }
+  const top = P.vial.localToWorld(new THREE.Vector3(0, SEAT_Y + 0.0008, 0)), up = vialFrame().up;
+  const b = g.userData.body;
+  g.updateMatrixWorld(true);
+  const c = _box.setFromObject(g).getCenter(new THREE.Vector3()), d = c.clone().sub(top);
+  const near = d.length() < 0.045;
+  if (b) b.collisionResponse = !near;                   // perto da tampa: não bate no frasco como um bloco
+  const axial = d.dot(up), lateral = d.clone().addScaledVector(up, -axial).length();
+  const half = 0.0018;                                  // meia espessura do lenço dobrado
+  if (lateral < 0.011 && axial < half && axial > -0.025) {
+    const push = half - axial;
+    ph.position.add(up.clone().multiplyScalar(push).applyQuaternion(rig.quaternion.clone().invert())); ph.updateMatrixWorld(true);
+    g.userData.compress = Math.min(0.35, push * 25);
+  } else g.userData.compress = Math.max(0, (g.userData.compress || 0) - 0.05);
+}
+// vibração quando o objeto segurado encosta em outro objeto (proporcional à velocidade de impacto)
+const contactT = [0, 0];
+function heldContactHaptics(dt) {
+  if (!renderer.xr.isPresenting) return;
+  contactT[0] -= dt; contactT[1] -= dt;
+  for (const c of world.contacts) {
+    for (const [a, o] of [[c.bi, c.bj], [c.bj, c.bi]]) {
+      const it = a.userData?.item; const hb = it?.userData.heldBy;
+      if (typeof hb !== 'number' || o.type !== CANNON.Body.DYNAMIC || contactT[hb] > 0) continue;
+      const rv = a.velocity.vsub(o.velocity).length();
+      if (rv < 0.05) continue;
+      contactT[hb] = 0.09; fx('press', null, [hb], Math.min(1, rv * GRAB.contactHaptic));
+    }
+  }
+}
+// líquido do frasco: a superfície balança com a aceleração da mão (proporcional ao volume) e brilha úmido após a assepsia
+const sloshState = { a: new THREE.Vector2(), v: new THREE.Vector2(), lastP: null, lastV: new THREE.Vector3() };
+function updateSlosh(dt) {
+  const v = P.vial; if (!v) return;
+  const vp = v.children[0]?.userData.parts; if (!vp?.liquid) return;
+  if (!vp.surface) {                                    // menisco: disco na superfície do líquido
+    vp.surface = new THREE.Mesh(new THREE.CircleGeometry(0.0089, 28).rotateX(-Math.PI / 2), vp.liquid.material.clone());
+    vp.surface.material.transparent = true; vp.surface.material.opacity = 0.9; vp.surface.renderOrder = 2; v.children[0].add(vp.surface);
+    vp.wet = new THREE.Mesh(new THREE.CircleGeometry(0.0061, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0.7, transparent: true, opacity: 0, depthWrite: false }));
+    vp.wet.position.y = SEAT_Y + 0.0011; vp.wet.renderOrder = 3; v.children[0].add(vp.wet);
+  }
+  // brilho úmido no septo (evapora devagar)
+  P.vialWet = Math.max(0, (P.vialWet || 0) - dt / 40);
+  vp.wet.material.opacity = 0.55 * P.vialWet; vp.wet.visible = P.vialWet > 0.01;
+  const liq = vp.liquid, f = vialFrame(), upright = f.up.y > 0.3, vol = Math.max(0, P.vialLiq) / VIAL_ML;
+  vp.surface.visible = upright && liq.visible !== false && vol > 0.02;
+  if (!vp.surface.visible) { sloshState.lastP = null; return; }
+  const p = v.getWorldPosition(new THREE.Vector3());
+  const vel = sloshState.lastP && dt > 0 ? p.clone().sub(sloshState.lastP).divideScalar(dt) : new THREE.Vector3();
+  const acc = vel.clone().sub(sloshState.lastV).divideScalar(Math.max(dt, 1e-3));
+  sloshState.lastP = p; sloshState.lastV.copy(vel);
+  // aceleração no referencial do frasco (eixos x/z locais)
+  const inv = f.q.clone().invert(), al = acc.applyQuaternion(inv);
+  const S = GRAB.slosh, a = sloshState.a, sv = sloshState.v, g = Math.min(2, 0.4 + vol);
+  const fx_ = -S.k * a.x - S.c * sv.x + al.z * S.gain * g, fz_ = -S.k * a.y - S.c * sv.y - al.x * S.gain * g;
+  sv.x += fx_ * dt; sv.y += fz_ * dt; a.x += sv.x * dt; a.y += sv.y * dt;
+  a.x = THREE.MathUtils.clamp(a.x, -S.max, S.max); a.y = THREE.MathUtils.clamp(a.y, -S.max, S.max);
+  vp.surface.position.y = liq.position.y + liq.scale.y;
+  vp.surface.rotation.set(a.x, 0, a.y);
+}
+
 // ===================== [RELATÓRIO] Registro do treinamento: tempos, dicas e ocorrências =====================
 function resetReport() {
   R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { gaze: 0, chao: 0, vidro: 0 },
@@ -5409,7 +5547,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
+window.game = { renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
@@ -5455,7 +5593,9 @@ renderer.setAnimationLoop(() => {
   updateCapela(dt, time);
   updateResetButton(dt); updateModeButton(dt); updateExtraButtons(dt);
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
+  grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
   renderer.render(scene, camera);
+  grabVisualEnd();
 });
 </script>
 <!-- [VOZ] narração gravada (gerada offline, voz neural Kokoro): chave = hash(idioma|texto) -->
