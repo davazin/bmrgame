@@ -1372,7 +1372,7 @@ function updateSeat() {
   recenterLatch = press;
 }
 
-// ===================== [PAINEL] Passo a passo DENTRO do campo de visão (revisão) =====================
+// ===================== [PAINEL] Passo a passo — [PAINEL-FIXO] agora fica parado na frente da capela (ver updatePanelFollow) =====================
 // O painel fica acima e à frente do olhar (≈12° acima do horizonte, quase central, a 55 cm), na região do
 // vidro superior da capela: nunca sobre a bancada ou as mãos. "Lazy follow" em 2 eixos com zona de conforto:
 // só acompanha a cabeça quando ela sai de ±20° (giro) e sobe/desce limitado. Ao olhar para baixo (trabalhando),
@@ -1407,26 +1407,19 @@ function updatePanelFollow(dt) {
     }
     return;
   }
-  const xrCam = renderer.xr.getCamera();
-  xrCam.getWorldPosition(_phd); xrCam.getWorldDirection(_pfd);
-  const headYaw = Math.atan2(-_pfd.x, -_pfd.z), headPitch = Math.asin(THREE.MathUtils.clamp(_pfd.y, -1, 1));
-  const first = panelYaw === null;
-  if (first) { panelYaw = headYaw; panelPitch = PANEL_PITCH_MAX; }
-  const d = wrapAng(headYaw - panelYaw);
-  if (Math.abs(d) > PANEL_COMFORT) panelYaw += (d - Math.sign(d) * PANEL_COMFORT) * (1 - Math.exp(-dt * 3));
-  const pitchT = THREE.MathUtils.clamp(headPitch + PANEL_PITCH_LEAD, PANEL_PITCH_MIN, PANEL_PITCH_MAX);
-  panelPitch += (pitchT - panelPitch) * (1 - Math.exp(-dt * 2.5));
-  const yaw = panelYaw + PANEL_SIDE, cp = Math.cos(panelPitch);
-  _ptg.set(_phd.x - Math.sin(yaw) * cp * PANEL_DIST, _phd.y + Math.sin(panelPitch) * PANEL_DIST, _phd.z - Math.cos(yaw) * cp * PANEL_DIST);
-  if (first) panel.position.copy(_ptg); else panel.position.lerp(_ptg, 1 - Math.exp(-dt * 4));
-  panel.lookAt(_phd); panel.scale.setScalar(PANEL_SCALE);
-  // olhando para baixo (mãos na bancada) → faixa compacta
-  const cT = THREE.MathUtils.smoothstep(-headPitch, 0.28, 0.48);
-  panelCompact += (cT - panelCompact) * (1 - Math.exp(-dt * 6));
-  panel.material.depthTest = false; panel.renderOrder = 30; panel.material.opacity = 1 - panelCompact; panel.visible = panelCompact < 0.98;
-  panelMini.visible = panelCompact > 0.02; panelMini.material.opacity = panelCompact;
-  panelMini.position.copy(panel.position); panelMini.quaternion.copy(panel.quaternion);
+  // [PAINEL-FIXO] feedback dos usuários: o painel fica PARADO no mundo, de frente para a capela, um pouco à
+  // esquerda e acima da abertura de trabalho (na faixa do vidro superior). Não segue a cabeça e não cobre a
+  // bancada nem as mãos: basta erguer um pouco o olhar para ler.
+  if (panelYaw === null) {
+    panelYaw = 0; panelCompact = 0; panelMini.visible = false;
+    panel.position.copy(PANEL_VR_POS); panel.scale.setScalar(PANEL_VR_SCALE);
+    panel.lookAt(PANEL_VR_LOOK);
+    panel.material.depthTest = true; panel.material.opacity = 1; panel.renderOrder = 0; panel.visible = true;
+  }
 }
+const PANEL_VR_POS = new THREE.Vector3(-0.42, 1.43, CZ - 0.05);           // frente da capela, à esquerda, acima da abertura
+const PANEL_VR_LOOK = new THREE.Vector3(0.22, 1.18, -0.10);              // virado para quem está sentado na frente
+const PANEL_VR_SCALE = 0.78;
 
 // ===================== [PAINEL] Camada nativa do Quest (WebXR Layers · XRQuadLayer) =====================
 // Com o recurso "layers", o painel e a faixa compacta são entregues ao compositor do Quest como camadas planas:
@@ -2915,7 +2908,7 @@ function updateNarration() {
 const fmt = v => v.toFixed(1).replace('.', ',');
 const PURGA_S = 15;            // purga da capela (simulada em 15 s)
 const AGUARDA_S = 5;           // [TIMER] capela ligada após o preparo: simbólico (30 min reais → 5 s)
-const COBERTURA = 0.85;        // fração da bancada que precisa ser limpa
+const COBERTURA = 0.60;        // fração da bancada que precisa ser limpa ([FÁCIL] era 0,85)
 const SEPTO_S = 1.5;           // tempo esfregando a gaze no septo
 const BOLHA_ML = 0.3;          // ar que entra no começo da aspiração (espaço morto do sistema)
 const BOLSA_ML = 100;          // bolsa de destino (SF 0,9% 100 mL)
@@ -3116,7 +3109,13 @@ const shapeDef = k => ({ ...SHAPES[k], com: new THREE.Vector3(...SHAPES[k].com) 
 
 // ---------- cenário fixo: bandeja de saída (mesa de inox) e coletor de resíduo (dentro da capela) ----------
 const TRAY = { x: 0.86, z: 0.19, w: 0.18, d: 0.14, y: 0.75 };           // [ERGONOMIA] abre espaço para os botões de realidade e idioma
-const WASTE = { x: 0.52, z: CZ - 0.205, w: 0.14, d: 0.14, h: 0.15, y: 0.578 };   // [ERGONOMIA] coletor na frente-direita da bancada (antes no fundo, a 66 cm)
+// [LIXEIRAS] duas lixeiras brancas de chão, altas (boca a 62 cm: dá para descartar sentado sem se abaixar muito),
+// à esquerda do operador, na frente da capela. Saco interno vermelho e azul; as duas aceitam qualquer resíduo.
+const WASTES = [
+  { x: -0.31, z: -0.19, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 },
+  { x: -0.31, z: 0.13, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0x1f5fd1 },
+];
+const WASTE = WASTES[0];                                 // compatibilidade (guias etc.)
 (function buildFixedProps() {
   const tm = new THREE.MeshStandardMaterial({ color: 0x2f7fc1, roughness: 0.5 });
   const tray = new THREE.Group(); tray.position.set(TRAY.x, TRAY.y, TRAY.z); scene.add(tray);
@@ -3129,32 +3128,42 @@ const WASTE = { x: 0.52, z: CZ - 0.205, w: 0.14, d: 0.14, h: 0.15, y: 0.578 };  
   }));
   sign.position.set(-TRAY.w / 2 - 0.0035, 0.016, 0); sign.rotation.y = -Math.PI / 2; tray.add(sign);
   colliders.push(new THREE.Box3(new THREE.Vector3(TRAY.x - TRAY.w / 2, TRAY.y, TRAY.z - TRAY.d / 2), new THREE.Vector3(TRAY.x + TRAY.w / 2, TRAY.y + 0.006, TRAY.z + TRAY.d / 2)));
-  // coletor rígido de resíduo quimioterápico (aberto em cima)
-  const wm = new THREE.MeshStandardMaterial({ color: 0xe0901a, roughness: 0.5 });
-  const box = new THREE.Group(); box.position.set(WASTE.x, WASTE.y, WASTE.z); scene.add(box);
-  const t = 0.006, H = WASTE.h;
-  const parts = [[0, H / 2, -WASTE.d / 2 + t / 2, WASTE.w, H, t], [0, H / 2, WASTE.d / 2 - t / 2, WASTE.w, H, t],
-                 [-WASTE.w / 2 + t / 2, H / 2, 0, t, H, WASTE.d], [WASTE.w / 2 - t / 2, H / 2, 0, t, H, WASTE.d], [0, t / 2, 0, WASTE.w, t, WASTE.d]];
-  for (const [x, y, z, w, h, d] of parts) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wm); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m);
-    colliders.push(new THREE.Box3(new THREE.Vector3(WASTE.x + x - w / 2, WASTE.y + y - h / 2, WASTE.z + z - d / 2), new THREE.Vector3(WASTE.x + x + w / 2, WASTE.y + y + h / 2, WASTE.z + z + d / 2)));
+  // [LIXEIRAS] corpo branco + saco plástico colorido por dentro (dobrado por cima da borda) + pedal
+  const wm = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.42, metalness: 0.02 });
+  const pm = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.5, metalness: 0.3 });
+  for (const W of WASTES) {
+    const box = new THREE.Group(); box.position.set(W.x, W.y, W.z); scene.add(box); W.group = box;
+    const t = 0.01, H = W.h;
+    const parts = [[0, H / 2, -W.d / 2 + t / 2, W.w, H, t], [0, H / 2, W.d / 2 - t / 2, W.w, H, t],
+                   [-W.w / 2 + t / 2, H / 2, 0, t, H, W.d], [W.w / 2 - t / 2, H / 2, 0, t, H, W.d], [0, t / 2, 0, W.w, t, W.d]];
+    for (const [x, y, z, w, h, d] of parts) {
+      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.45), wm); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m);
+      colliders.push(new THREE.Box3(new THREE.Vector3(W.x + x - w / 2, W.y + y - h / 2, W.z + z - d / 2), new THREE.Vector3(W.x + x + w / 2, W.y + y + h / 2, W.z + z + d / 2)));
+    }
+    const lm = new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.55, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(W.w - 2 * t - 0.004, H - 0.03, W.d - 2 * t - 0.004), lm);
+    inner.geometry.groups = inner.geometry.groups.filter((g, k) => k !== 2);   // sem a face de cima (saco aberto)
+    inner.position.y = (H - 0.03) / 2 + t; box.add(inner);
+    const fold = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.008, 0.06, W.d + 0.008), lm);   // saco dobrado por fora da borda
+    fold.geometry.groups = fold.geometry.groups.filter((g, k) => k !== 2 && k !== 3);
+    fold.position.y = H - 0.028; box.add(fold);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, 0.05), pm); pedal.position.set(0, 0.03, W.d / 2 + 0.022); pedal.castShadow = true; box.add(pedal);
   }
-  const lab = new THREE.Mesh(new THREE.PlaneGeometry(WASTE.w - 0.01, 0.07), canvasMat(280, 140, (c, W, H) => {
-    c.fillStyle = '#e0901a'; c.fillRect(0, 0, W, H); c.fillStyle = '#111';
-    c.font = 'bold 26px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('RESÍDUO', W / 2, 44); c.fillText('QUIMIOTERÁPICO', W / 2, 80);
-    c.font = '18px system-ui, sans-serif'; c.fillText('descartar sem desmontar', W / 2, 114);
-  }));
-  lab.position.set(0, H * 0.6, WASTE.d / 2 + 0.001); box.add(lab);
 })();
 // [REVISÃO] paredes do coletor com 15 mm na física (6 mm visuais + 9 mm por fora): itens rápidos não atravessam
 (function thickenWasteWalls() {
-  const t = 0.009, x0 = WASTE.x - WASTE.w / 2, x1 = WASTE.x + WASTE.w / 2, z0 = WASTE.z - WASTE.d / 2, z1 = WASTE.z + WASTE.d / 2, y0 = WASTE.y, y1 = WASTE.y + WASTE.h;
-  colliders.push(new THREE.Box3(V3(x0 - t, y0, z0 - t), V3(x1 + t, y1, z0)), new THREE.Box3(V3(x0 - t, y0, z1), V3(x1 + t, y1, z1 + t)),
-    new THREE.Box3(V3(x0 - t, y0, z0), V3(x0, y1, z1)), new THREE.Box3(V3(x1, y0, z0), V3(x1 + t, y1, z1)));
+  for (const W of WASTES) {
+    const t = 0.009, x0 = W.x - W.w / 2, x1 = W.x + W.w / 2, z0 = W.z - W.d / 2, z1 = W.z + W.d / 2, y0 = W.y, y1 = W.y + W.h;
+    colliders.push(new THREE.Box3(V3(x0 - t, y0, z0 - t), V3(x1 + t, y1, z0)), new THREE.Box3(V3(x0 - t, y0, z1), V3(x1 + t, y1, z1 + t)),
+      new THREE.Box3(V3(x0 - t, y0, z0), V3(x0, y1, z1)), new THREE.Box3(V3(x1, y0, z0), V3(x1 + t, y1, z1)));
+  }
 })();
+// devolve a lixeira cuja boca está sob o ponto (ou null)
 function overWaste(p, margin = 0) {
-  return Math.abs(p.x - WASTE.x) < WASTE.w / 2 - 0.008 + margin && Math.abs(p.z - WASTE.z) < WASTE.d / 2 - 0.008 + margin;
+  return WASTES.find(W => Math.abs(p.x - W.x) < W.w / 2 - 0.012 + margin && Math.abs(p.z - W.z) < W.d / 2 - 0.012 + margin) || null;
 }
+const wasteTop = W => new THREE.Vector3(W.x, W.y + W.h + 0.005, W.z);
+function nearestWaste(p) { return p ? WASTES.reduce((a, W) => Math.hypot(p.x - W.x, p.z - W.z) < Math.hypot(p.x - a.x, p.z - a.z) ? W : a) : WASTES[0]; }
 
 // ---------- limpeza da bancada (cobertura por células) ----------
 const CLEAN = { nx: 9, nz: 4, x0: table.minX + 0.04, x1: table.maxX - 0.04, z0: table.minZ + 0.05, z1: table.maxZ - 0.05 };
@@ -3166,7 +3175,6 @@ function resetCleaning() {
   cleanCells = [];
   for (let iz = 0; iz < CLEAN.nz; iz++) for (let ix = 0; ix < CLEAN.nx; ix++) {
     const c = cleanCellCenter(ix, iz);
-    if (overWaste(c, 0.05)) continue;                                // embaixo do coletor não conta
     cleanCells.push({ ix, iz, c, done: false });
   }
   if (!cleanOverlay) {
@@ -3194,9 +3202,10 @@ function drawCleaning() {
   cleanTex.needsUpdate = true;
 }
 function wipeAt(p) {                                  // lenço encostado na bancada limpa as células por onde passa
-  if (p.y - table.top > (renderer.xr.isPresenting ? 0.008 : 0.03)) return false;   // no Quest: só com o lenço apoiado na superfície
+  if (p.y - table.top > (renderer.xr.isPresenting ? 0.025 : 0.03)) return false;   // [FÁCIL] lenço perto da superfície já limpa (era 0,8 cm)
   let changed = false;
-  for (const c of cleanCells) if (!c.done && Math.hypot(c.c.x - p.x, c.c.z - p.z) < 0.09) { c.done = true; changed = true; }
+  for (const c of cleanCells) if (!c.done && Math.hypot(c.c.x - p.x, c.c.z - p.z) < 0.13) { c.done = true;   // [FÁCIL] faixa do lenço mais larga (era 9 cm)
+ changed = true; }
   if (changed) { drawCleaning(); SFX.clique(p); }
   return changed;
 }
@@ -3232,7 +3241,7 @@ function clothShape(m, t, time = performance.now() / 1000) {
 }
 function padTarget(p) {
   return new THREE.Vector3(
-    THREE.MathUtils.clamp(p.x, table.minX + PAD_W / 2 + 0.03, WASTE.x - WASTE.w / 2 - PAD_W / 2 - 0.02),
+    THREE.MathUtils.clamp(p.x, table.minX + PAD_W / 2 + 0.03, table.maxX - PAD_W / 2 - 0.03),
     table.top, THREE.MathUtils.clamp(p.z, table.minZ + PAD_D / 2 + 0.06, table.maxZ - PAD_D / 2 - 0.06));   // longe das grelhas
 }
 function unfoldPad(item) { unfoldPadAt(item, item.getWorldPosition(new THREE.Vector3())); }
@@ -3297,28 +3306,32 @@ function endPadTwo(place) {
   P.pad.visible = true;
 }
 
-// ---------- tampa do coletor de resíduo: abre quando a mão chega com algo ----------
-const wasteLid = new THREE.Group();
-(function buildWasteLid() {
-  wasteLid.position.set(WASTE.x, WASTE.y + WASTE.h, WASTE.z - WASTE.d / 2); scene.add(wasteLid);
-  const lm = new THREE.MeshStandardMaterial({ color: 0xc9780f, roughness: 0.5 });
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(WASTE.w + 0.01, 0.008, WASTE.d + 0.006), lm);
-  lid.position.set(0, 0.004, WASTE.d / 2 + 0.003); lid.castShadow = true; wasteLid.add(lid);
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.006, 0.014), lm); tab.position.set(0, 0.003, WASTE.d + 0.012); wasteLid.add(tab);
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.03, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a2a10, roughness: 0.8 }));
-  hole.position.set(0, 0.0085, WASTE.d / 2); wasteLid.add(hole);
+// ---------- [LIXEIRAS] tampas: abrem (como no pedal) quando a mão chega com algo ----------
+const wasteLid = new THREE.Group();                      // compatibilidade: tampa da 1ª lixeira
+(function buildWasteLids() {
+  const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38 });
+  WASTES.forEach((W, k) => {
+    const g = k === 0 ? wasteLid : new THREE.Group();
+    g.position.set(W.x, W.y + W.h, W.z - W.d / 2 - 0.004); scene.add(g); W.lid = g; W.lidOpen = 0; W.lidWas = false;
+    const lid = new THREE.Mesh(new RoundedBoxGeometry(W.w + 0.016, 0.018, W.d + 0.014, 2, 0.007), lm);
+    lid.position.set(0, 0.009, W.d / 2 + 0.004); lid.castShadow = true; g.add(lid);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(W.w * 0.5, 0.004, 0.02), new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.6 }));
+    band.position.set(0, 0.0185, W.d * 0.82); g.add(band);                // faixa da cor do saco na tampa
+  });
 })();
 let lidOpen = 0, lidWasOpen = false;
 function updateWasteLid(dt) {
-  let want = false;
-  const near = it => { if (!it) return; const p = it.getWorldPosition(new THREE.Vector3());
-    if (Math.hypot(p.x - WASTE.x, p.z - WASTE.z) < 0.26 && p.y < WASTE.y + WASTE.h + 0.4) want = true; };
-  near(held[0]); near(held[1]); if (dragging) near(dragging);
-  for (const it of items) if (it.userData.toWaste) want = true;   // [LIXO] tampa aberta enquanto algo está caindo
-  lidOpen += ((want ? 1 : 0) - lidOpen) * Math.min(1, dt * 7);
-  wasteLid.rotation.x = -lidOpen * 1.85;
-  if (want && !lidWasOpen) sfxAt(wasteLid.getWorldPosition(new THREE.Vector3()), (o, t) => noiseHit(o, t, 900, 1.5, 0.03, 0.18));
-  lidWasOpen = want;
+  const hs = [held[0], held[1], dragging].filter(Boolean).map(it => it.getWorldPosition(new THREE.Vector3()));
+  const falling = items.filter(it => it.userData.toWaste).map(it => it.userData.toBin);
+  for (const W of WASTES) {
+    let want = falling.includes(W);
+    for (const p of hs) if (Math.hypot(p.x - W.x, p.z - W.z) < 0.36 && p.y < W.y + W.h + 0.5) want = true;
+    W.lidOpen += ((want ? 1 : 0) - W.lidOpen) * Math.min(1, dt * 7);
+    W.lid.rotation.x = -W.lidOpen * 1.75;
+    if (want && !W.lidWas) sfxAt(W.lid.getWorldPosition(new THREE.Vector3()), (o, t) => noiseHit(o, t, 700, 1.5, 0.03, 0.22));
+    W.lidWas = want;
+  }
+  lidOpen = Math.max(...WASTES.map(W => W.lidOpen));
 }
 
 // ---------- esfregar: lenço encostado e em movimento (som e vibração), septo por fricção ----------
@@ -4054,7 +4067,7 @@ function updateProcedure(dt) {
   // gaze: limpar bancada e septo
   for (const g of P.gauzes) {
     if (g.userData.body) g.userData.body.collisionResponse = !heldOrMouse(g);   // gaze na mão é macia: não empurra os itens
-    if (!g.userData.fallen && items.includes(g) && !heldOrMouse(g) && g.getWorldPosition(new THREE.Vector3()).y < 0.3) markGauzeFallen(g);
+    if (!g.userData.fallen && items.includes(g) && !heldOrMouse(g) && g.getWorldPosition(new THREE.Vector3()).y < 0.3 && !g.userData.toWaste && !overWaste(g.getWorldPosition(new THREE.Vector3()), 0.02)) markGauzeFallen(g);   // [LIXEIRAS] dentro da lixeira não é chão
   }
   // gaze ativa: a que está na mão; senão, a primeira disponível
   const inHand = P.gauzes.find(g => items.includes(g) && heldOrMouse(g));
@@ -4067,7 +4080,7 @@ function updateProcedure(dt) {
     : 'Abra um AlcoolPrep: arraste o pacote para rasgá-lo.');
   if (inHand?.userData.fallen && ['limpar1', 'limpar2', 'septo'].includes(id)) P.hint = 'Este lenço caiu no chão: está contaminado. Descarte e abra outro.';
   const gz = inHand && !inHand.userData.fallen ? inHand.getWorldPosition(new THREE.Vector3()) : null;
-  if (gz && (id === 'limpar1' || id === 'limpar2')) { wipeAt(gz); if (gz.y - table.top < 0.03) wipeStains(gz, 0.07); }
+  if (gz && (id === 'limpar1' || id === 'limpar2')) { wipeAt(gz); if (gz.y - table.top < 0.035) wipeStains(gz, 0.10); }
   if (gz && id === 'septo') {
     const top = P.vial.localToWorld(new THREE.Vector3(0, SEAT_Y, 0));
     if (gz.distanceTo(top) < 0.03) {
@@ -4077,7 +4090,7 @@ function updateProcedure(dt) {
       if (Math.floor(P.septoT * 4) !== Math.floor(before * 4)) SFX.clique(top);
       if (renderer.xr.isPresenting && P.septoT === before) P.hint = P.hint || 'Esfregue o lenço no septo (movimentos de vai-e-vem).';
     } else lastGz.copy(gz);
-  } else if (gz && (id === 'limpar1' || id === 'limpar2') && renderer.xr.isPresenting) scrubFeedback(gz, dt, gz.y - table.top < 0.008);
+  } else if (gz && (id === 'limpar1' || id === 'limpar2') && renderer.xr.isPresenting) scrubFeedback(gz, dt, gz.y - table.top < 0.025);
   else if (gz) lastGz.copy(gz);
   updatePadTwo(); updateWasteLid(dt);
   if (cleanOverlay) cleanOverlay.visible = (id === 'limpar1' || id === 'limpar2') || (!reached('limpar1') );
@@ -4191,12 +4204,14 @@ function updateProcedure(dt) {
     // assenta lá dentro. Solto sobre a boca (ou na borda), recebe um leve empurrão para o centro.
     for (const it of [P.vial, P.syringe, P.pad, ...P.gauzes, P.label, ...P.trash]) {
       if (!it) continue;
-      if (!reached('descartar') && !it.userData.fallen && !it.userData.trash) continue;   // embalagens e lenço do chão: a qualquer momento
+      if (!reached('descartar') && !it.userData.fallen && !it.userData.trash && !isGauze(it)) continue;   // embalagens e lenço do chão: a qualquer momento
       if (!items.includes(it) || P.discarded.has(it) || heldOrMouse(it) || (it === P.syringe && P.syrOn)) { if (it.userData) it.userData.toWaste = 0; continue; }
-      const c = _box.setFromObject(it).getCenter(new THREE.Vector3()), rim = WASTE.y + WASTE.h, b = it.userData.body;
+      const c = _box.setFromObject(it).getCenter(new THREE.Vector3()), b = it.userData.body;
       if (!it.userData.toWaste) {
-        if (overWaste(c, 0.045) && c.y < rim + 0.3 && c.y > WASTE.y) {          // solto sobre a boca do coletor
-          it.userData.toWaste = performance.now();
+        const Wn = overWaste(c, 0.045);
+        if (Wn && c.y < Wn.y + Wn.h + 0.35 && c.y > Wn.y) {                     // solto sobre a boca de uma lixeira
+          it.userData.toWaste = performance.now(); it.userData.toBin = Wn;
+          const WASTE = Wn, rim = Wn.y + Wn.h;
           if (b) {                                                              // funil: leva para o centro da boca
             const k = 2.6; b.velocity.x = (WASTE.x - c.x) * k; b.velocity.z = (WASTE.z - c.z) * k;
             if (c.y < rim + 0.02) b.velocity.y = Math.max(b.velocity.y, 0.6);   // estava apoiado na borda: salta para dentro
@@ -4205,12 +4220,13 @@ function updateProcedure(dt) {
         }
         continue;
       }
+      const WASTE = it.userData.toBin || WASTES[0], rim = WASTE.y + WASTE.h;
       const bb = _box.setFromObject(it), hw = WASTE.w / 2 + 0.015, hd = WASTE.d / 2 + 0.015;
-      const inside = overWaste(c, 0) && c.y < rim - 0.004;
+      const inside = overWaste(c, 0) === WASTE && c.y < rim - 0.004;
       const contained = bb.min.x > WASTE.x - hw && bb.max.x < WASTE.x + hw && bb.min.z > WASTE.z - hd && bb.max.z < WASTE.z + hd;   // não apoiado na borda
       const slow = !b || b.velocity.length() < 0.06, age = performance.now() - it.userData.toWaste;
       if (inside && ((contained && slow) || age > 3500)) discard(it);
-      else if (!overWaste(c, 0.07) || c.y < WASTE.y - 0.05) it.userData.toWaste = 0;  // errou: caiu fora
+      else if (overWaste(c, 0.07) !== WASTE || c.y < WASTE.y - 0.05) it.userData.toWaste = 0;  // errou: caiu fora
       else if (!contained && age > 1200 && age < 3400 && b && slow) {             // apoiado na borda: empurra para dentro
         b.velocity.x = (WASTE.x - c.x) * 3; b.velocity.z = (WASTE.z - c.z) * 3; b.velocity.y = 0.5; b.wakeUp();
         it.userData.toWaste = performance.now();
@@ -4763,7 +4779,7 @@ function guideStep() {
     case 'limpar1': case 'limpar2': {
       if (!P.gauze) { gSache(); break; }
       if (!items.includes(P.gauze)) break;
-      if (P.gauze.userData.fallen) { gRing(new THREE.Vector3(WASTE.x, WASTE.y + WASTE.h + 0.005, WASTE.z), YAXIS, 1.6); break; }
+      if (P.gauze.userData.fallen) { WASTES.forEach(W => gRing(wasteTop(W), YAXIS, 3)); break; }
       if (!heldBy(P.gauze)) { gPointItem(P.gauze); break; }
       const c = nearestDirty(P.gauze.getWorldPosition(new THREE.Vector3()));
       if (c) { gRing(c.c, YAXIS, 1.8); gMoveTo(P.gauze.getWorldPosition(new THREE.Vector3()).setY(table.top + 0.01), c.c.clone().setY(table.top + 0.01)); }
@@ -4797,7 +4813,7 @@ function guideStep() {
     case 'septo': {
       const top = V.localToWorld(new THREE.Vector3(0, SEAT_Y, 0));
       if (!P.gauze) gSache();
-      else if (P.gauze.userData.fallen) gRing(new THREE.Vector3(WASTE.x, WASTE.y + WASTE.h + 0.005, WASTE.z), YAXIS, 1.6);
+      else if (P.gauze.userData.fallen) WASTES.forEach(W => gRing(wasteTop(W), YAXIS, 3));
       else if (!heldBy(P.gauze)) { gPointItem(P.gauze); gRing(top, YAXIS, 0.6); }
       else { gRing(top, YAXIS, 0.6); gRot(top.clone().add(new THREE.Vector3(0, 0.015, 0)), YAXIS); }
       break;
@@ -4873,13 +4889,13 @@ function guideStep() {
       break;
     }
     case 'descartar': {
-      const wp = new THREE.Vector3(WASTE.x, WASTE.y + WASTE.h + 0.005, WASTE.z);
       const list = [V, S, P.pad].filter(o => o && !P.discarded.has(o));
       const held = list.find(o => items.includes(o) && heldBy(o));
-      if (held) { gRing(wp, YAXIS, 1.6); gMove(wp.clone().add(new THREE.Vector3(0, 0.1, 0)), new THREE.Vector3(0, -1, 0), 0.07); break; }
+      const wp = wasteTop(nearestWaste(held?.getWorldPosition(new THREE.Vector3())));
+      if (held) { WASTES.forEach(W => gRing(wasteTop(W), YAXIS, 3)); gMove(wp.clone().add(new THREE.Vector3(0, 0.12, 0)), new THREE.Vector3(0, -1, 0), 0.09); break; }
       const next = list.find(o => items.includes(o));
       if (next) gPointItem(next); else if (P.padSheet) gPoint(P.padSheet.position.clone().setY(table.top + 0.004));
-      gRing(wp, YAXIS, 1.6);
+      WASTES.forEach(W => gRing(wasteTop(W), YAXIS, 3));
       break;
     }
     case 'aguardar': if (!capelaOn) gPoint(powerBtn.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.025, 0.01))); break;
