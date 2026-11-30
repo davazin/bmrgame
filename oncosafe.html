@@ -58,6 +58,8 @@
   #reportModal .small td { font-size: 13px; } #reportModal .kv td:first-child { width: 32%; color: #5b6b7a; }
   #reportModal td.bad { color: #c62828; font-weight: 700; } #reportModal td.good { color: #2e7d32; font-weight: 700; }
   #reportModal input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #c9d4de; border-radius: 6px; font-size: 14px; background: #fff; color: #1b2632; }
+  #reportModal .histRow { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; font-size: 13px; color: #44525f; }
+  #reportModal .histRow select { flex: 1; padding: 5px; border-radius: 6px; border: 1px solid #c9d4de; background: #fff; color: #1b2632; }
   #reportModal .uvline { margin-top: 10px; padding: 8px 10px; background: #f3edff; border-left: 4px solid #7c4dff; border-radius: 6px; font-size: 14px; }
   #reportModal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
   #reportModal .foot button { width: auto; margin: 0; padding: 10px 20px; border-radius: 10px; border: 0; font-size: 15px; font-weight: 700; cursor: pointer; background: #005b9a; color: #fff; }
@@ -180,7 +182,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 // ---------- Configuração ----------
 const DEV = new URLSearchParams(location.search).has('dev');
-let benchAdj = 0, panelAdj = 0; try { benchAdj = +localStorage.getItem('bmr_mesa') || 0; panelAdj = +localStorage.getItem('bmr_painel') || 0; } catch (e) {}   // [AJUSTES]
 let jumping = false, uvOn = false; var R = null;   // [PASSOS] / [UV] / [RELATÓRIO]   // [MENU] ?dev no endereço mostra as opções de desenvolvedor
 const GRAVITY = 9.81;
 
@@ -1393,7 +1394,7 @@ function recenterSeated() {
   rig.rotation.y = -localYaw;                          // olhando para a capela (-Z)
   seatedMode = hl.y < SEATED_MAX_HEAD;
   const off = new THREE.Vector3(hl.x, 0, hl.z).applyAxisAngle(UP, rig.rotation.y);
-  rig.position.set(SEAT.x - off.x, (seatedMode ? SEATED_EYE - hl.y : 0) - benchAdj, SEAT.z - off.z);   // [AJUSTES] altura da bancada
+  rig.position.set(SEAT.x - off.x, seatedMode ? SEATED_EYE - hl.y : 0, SEAT.z - off.z);
   panelYaw = null;                                     // painel reposiciona junto
 }
 function updateSeat() {
@@ -1445,12 +1446,16 @@ function updatePanelFollow(dt) {
   // bancada nem as mãos: basta erguer um pouco o olhar para ler.
   if (panelYaw === null) {
     panelYaw = 0; panelCompact = 0; panelMini.visible = false;
-    panel.position.copy(PANEL_VR_POS); panel.position.y += panelAdj; panel.scale.setScalar(PANEL_VR_SCALE);   // [AJUSTES]
-    panel.lookAt(PANEL_VR_LOOK);
+    panel.position.copy(PANEL_VR_POS); panel.scale.setScalar(PANEL_VR_SCALE);
+    // [PAINEL-FIXO] gira só um pouco para quem está sentado (máx. 24°) e inclina para o olhar: a borda
+    // esquerda não entra na moldura da capela (a frente dela chega a z = -0,437)
+    const dx = PANEL_VR_LOOK.x - PANEL_VR_POS.x, dz = PANEL_VR_LOOK.z - PANEL_VR_POS.z, dy = PANEL_VR_LOOK.y - PANEL_VR_POS.y;
+    const yaw = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.42, 0.42), pitch = Math.atan2(dy, Math.hypot(dx, dz)) * 0.8;
+    panel.rotation.set(-pitch, yaw, 0, 'YXZ');
     panel.material.depthTest = true; panel.material.opacity = 1; panel.renderOrder = 0; panel.visible = true;
   }
 }
-const PANEL_VR_POS = new THREE.Vector3(-0.42, 1.43, CZ - 0.05);           // frente da capela, à esquerda, acima da abertura
+const PANEL_VR_POS = new THREE.Vector3(-0.40, 1.43, -0.26);               // à frente da moldura da capela, à esquerda, acima da abertura
 const PANEL_VR_LOOK = new THREE.Vector3(0.22, 1.18, -0.10);              // virado para quem está sentado na frente
 const PANEL_VR_SCALE = 0.78;
 
@@ -1468,7 +1473,7 @@ function qlInit(session) {
     if (!binding?.createQuadLayer || !proj) return;
     const space = renderer.xr.getReferenceSpace();
     const mk = (w, h, pw, ph) => { const l = binding.createQuadLayer({ space, viewPixelWidth: pw, viewPixelHeight: ph, width: w, height: h, layout: 'mono' }); l.blendTextureSourceAlpha = true; return l; };
-    QL.full = mk(0.66 * PANEL_SCALE, 0.387 * PANEL_SCALE, panelCanvas.width, panelCanvas.height);
+    QL.full = mk(0.66 * PANEL_VR_SCALE, 0.387 * PANEL_VR_SCALE, panelCanvas.width, panelCanvas.height);   // mesmo tamanho do painel fixo
     QL.mini = mk(0.36, 0.0703, miniCanvas.width, miniCanvas.height);
     const gl = renderer.getContext();
     const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
@@ -1556,7 +1561,6 @@ const msg = document.getElementById('msg');
         rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);   // [ERGONOMIA] volta ao normal fora do VR
         QL.ok = false;
         overlay.classList.add('show');
-        if (R.pendingShow) { R.pendingShow = false; setTimeout(showReport, 600); }   // [RELATÓRIO]
       });
     } catch (e) { overlay.classList.remove('show'); msg.textContent = 'Não foi possível iniciar o VR: ' + e.message; }
   }
@@ -2631,10 +2635,12 @@ const LANG_NAMES = { pt: 'PORTUGUÊS', en: 'ENGLISH', es: 'ESPAÑOL' };
 const LANG_TTS = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
 // texto em português → [inglês, espanhol]
 const I18N = {
-  'Voltar ou pular um passo, ligar a luz UV': ['Go back or skip a step, turn on the UV light', 'Volver o saltar un paso, encender la luz UV'],
+  '* fase com passos pulados': ['* phase with skipped steps', '* fase con pasos saltados'],
+  'Dica mais frequente': ['Most frequent hint', 'Pista más frecuente'], 'Treinamentos registrados': ['Recorded trainings', 'Entrenamientos registrados'], 'sem nome': ['no name', 'sin nombre'],
+  'Próximo participante: aperte REINICIAR na mesa de inox.': ['Next participant: press RESET on the steel table.', 'Siguiente participante: presione REINICIAR en la mesa de acero.'],
+  'Voltar ou pular um passo': ['Go back or skip a step', 'Volver o saltar un paso'], 'Ligar a luz UV (fluoresceína)': ['Turn on the UV light (fluorescein)', 'Encender la luz UV (fluoresceína)'],
+  'Botão LUZ UV na mesa de inox': ['UV LIGHT button on the steel table', 'Botón LUZ UV en la mesa de acero'], 'LUZ UV': ['UV LIGHT', 'LUZ UV'], 'fluoresceína': ['fluorescein', 'fluoresceína'],
   'Botões PASSO na mesa de inox': ['STEP buttons on the steel table', 'Botones PASO en la mesa de acero'],
-  'Subir/descer o painel e a altura da mesa': ['Raise/lower the panel and the bench height', 'Subir/bajar el panel y la altura de la mesa'],
-  'Botões PAINEL e MESA na mesa de inox': ['PANEL and BENCH buttons on the steel table', 'Botones PANEL y MESA en la mesa de acero'],
   // [RELATÓRIO]/[UV]/[PASSOS]/[AJUSTES]
   'Ver relatório': ['View report', 'Ver informe'], 'Luz UV (fluoresceína)': ['UV light (fluorescein)', 'Luz UV (fluoresceína)'],
   'PASSO': ['STEP', 'PASO'], 'voltar': ['back', 'atrás'], 'pular': ['skip', 'saltar'], 'PAINEL': ['PANEL', 'PANEL'], 'MESA': ['BENCH', 'MESA'],
@@ -2890,7 +2896,7 @@ function ttsVoice() {
 // não depende das vozes do navegador do Quest nem de internet. Toca pelo mesmo AudioContext dos efeitos
 // (que já funciona no óculos). Textos sem gravação (dicas dinâmicas) usam a voz do navegador, se existir.
 let voiceMode = 'auto';
-const clipCache = new Map(); let voiceSrc = null, voiceQueue = [], voicePlaying = false;
+const clipCache = new Map(); let voiceSrc = null, voiceQueue = [], voicePlaying = false, voiceGen = 0;   // voiceGen: cancela decodificações antigas
 function vhash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); }
 function voiceKey(text) { return vhash(LANG + '|' + text.replace(/[✓▶👉⚠↻↺…→←·\n]/g, ' ').replace(/\s+/g, ' ').trim()); }
 function hasClip(text) { return !!(window.BMR_VOZ && window.BMR_VOZ[voiceKey(text)]); }
@@ -2901,13 +2907,13 @@ async function clipBuffer(key) {
   const p = actx.decodeAudioData(u8.buffer); clipCache.set(key, p); return p;
 }
 const voiceGain = actx.createGain(); voiceGain.gain.value = 1.0; voiceGain.connect(actx.destination);
-function stopClip() { voiceQueue = []; try { voiceSrc?.stop(); } catch (e) {} voiceSrc = null; voicePlaying = false; }
+function stopClip() { voiceGen++; voiceQueue = []; try { voiceSrc?.stop(); } catch (e) {} voiceSrc = null; voicePlaying = false; }
 async function playClip(key) {
-  voicePlaying = true;
+  voicePlaying = true; const gen = voiceGen;
   try {
     if (actx.state !== 'running') await actx.resume().catch(() => {});
     const buf = await clipBuffer(key);
-    if (!voicePlaying) return;
+    if (!voicePlaying || gen !== voiceGen) return;      // [VOZ] outra fala começou enquanto decodificava: esta é descartada
     const src = actx.createBufferSource(); src.buffer = buf; src.connect(voiceGain);
     src.onended = () => { if (voiceSrc === src) { voiceSrc = null; voicePlaying = false; if (voiceQueue.length) playClip(voiceQueue.shift()); } };
     voiceSrc = src; src.start();
@@ -2955,14 +2961,18 @@ function narrationCatalog() {
   LANG = keep; return out;
 }
 // lê o passo ao mudar; dicas só quando ficam na tela por 1,5 s e no máximo a cada 6 s
-let narrStep = -1, hintSince = 0, hintSeen = '', narrTut = '';
+let narrStep = -1, hintSince = 0, hintSeen = '', narrTut = '', narrWait = 0, narrWaitStep = -2;
 function updateNarration() {
   if (!voiceOn || !P.vial) return;
   const vr = renderer.xr.isPresenting;
   // tutorial ativo: lê o tutorial; ao terminar, lê o passo atual
   if (tut.step >= 0) { const tt = tutText_(); if (tt && tt !== narrTut) { narrTut = tt; speak(tt, true); } narrStep = -1; return; }
   narrTut = '';
+  // [VOZ] ao pular vários passos rápido: corta a fala na hora e só lê o passo em que parou (após 0,8 s parado)
+  if (jumping) { if (voiceBusy()) stopVoice(); narrStep = -1; narrWait = 0; return; }
   if (P.step !== narrStep) {
+    if (narrWaitStep !== P.step) { narrWaitStep = P.step; narrWait = performance.now() + 800; if (voiceBusy() && narrStep !== -1) stopVoice(); }
+    if (performance.now() < narrWait) return;
     narrStep = P.step;
     if (P.allDone) speak(T('Procedimento concluído'), true);
     else speak(stepSpeech(STEPS, P.step, vr ? 'vr' : 'pc'), true);
@@ -3184,8 +3194,8 @@ const TRAY = { x: 0.86, z: 0.19, w: 0.18, d: 0.14, y: 0.75 };           // [ERGO
 // [LIXEIRAS] duas lixeiras brancas de chão, altas (boca a 62 cm: dá para descartar sentado sem se abaixar muito),
 // à esquerda do operador, na frente da capela. Saco interno vermelho e azul; as duas aceitam qualquer resíduo.
 const WASTES = [
-  { x: -0.31, z: -0.19, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 },
-  { x: -0.31, z: 0.13, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0x1f5fd1 },
+  { x: -0.599, z: -0.19, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 },
+  { x: -0.599, z: 0.13, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0x1f5fd1 },
 ];
 const WASTE = WASTES[0];                                 // compatibilidade (guias etc.)
 (function buildFixedProps() {
@@ -4438,8 +4448,10 @@ function drawProcPanel() {
     g.fillStyle = '#ffcc80'; g.font = 'bold 24px system-ui, sans-serif'; g.fillText('👉 ' + T(P.hint), 32, H - 126, W - 60);
   }
   // contaminação (aerossol): em destaque no sistema aberto, zero no fechado
+  if (!P.allDone) {
   g.fillStyle = isOpen() ? (P.contam > 0 ? '#ff8a65' : '#cfe3f2') : '#7fe0a6'; g.font = 'bold 24px system-ui, sans-serif'; g.fillText(T(contam), 32, H - 74, W - 60);
   g.fillStyle = '#cfe3f2'; g.font = '24px system-ui, sans-serif'; g.fillText(T(P.allDone ? (isOpen() ? 'Bolsa pronta · compare com o sistema fechado (botão na mesa).' : 'Bolsa pronta e embalada · capela limpa · zero aerossol.') : status), 32, H - 30, W - 60);
+  }
   panelTex.needsUpdate = true;
   countEl.textContent = P.allDone ? T('Procedimento concluído') + ' ✓' : stepText(k, vr);      // [MENU] cartão do passo
   document.getElementById('stepNum').textContent = P.allDone ? T('CONCLUÍDO') : stepLabel(k + 1, STEPS.length);
@@ -4732,49 +4744,28 @@ const langBox = makeBenchButton({ pos: new THREE.Vector3(1.072, 0.75, 0.212), d:
   { color: 0x2e9d5a, z: 0.026, r: 0.016, fn: () => setVoice(!voiceOn) },
 ] });
 // [PASSOS]/[UV] caixa "PASSO": ◀ voltar · UV · ▶ pular   ·   [AJUSTES] caixa "AJUSTES": painel ▲▼ · mesa ▲▼
-const stepBox = makeBenchButton({ pos: new THREE.Vector3(1.072, 0.75, -0.06), d: 0.12, btns: [
-  { color: 0x6d7f91, z: -0.035, r: 0.012, fn: () => jumpTo(P.step - 1) },
-  { color: 0x7c4dff, z: 0, r: 0.012, fn: () => setUV(!uvOn) },
-  { color: 0x6d7f91, z: 0.035, r: 0.012, fn: () => { if (!P.allDone) jumpTo(P.step + 1); } },
+const stepBox = makeBenchButton({ pos: new THREE.Vector3(1.072, 0.75, -0.065), d: 0.11, btns: [
+  { color: 0x6d7f91, z: -0.026, r: 0.016, fn: () => jumpTo(P.step - 1) },
+  { color: 0x6d7f91, z: 0.026, r: 0.016, fn: () => { if (!P.allDone) jumpTo(P.step + 1); } },
 ] });
-const adjBox = makeBenchButton({ pos: new THREE.Vector3(1.072, 0.75, 0.085), d: 0.13, btns: [
-  { color: 0x2f9be0, z: -0.047, r: 0.011, fn: () => setPanelAdj(panelAdj + 0.04) },
-  { color: 0x2f9be0, z: -0.017, r: 0.011, fn: () => setPanelAdj(panelAdj - 0.04) },
-  { color: 0xd98c1e, z: 0.017, r: 0.011, fn: () => setBenchAdj(benchAdj + 0.03) },
-  { color: 0xd98c1e, z: 0.047, r: 0.011, fn: () => setBenchAdj(benchAdj - 0.03) },
+const uvBox = makeBenchButton({ pos: new THREE.Vector3(1.072, 0.75, 0.075), d: 0.10, btns: [   // [UV] botão próprio da luz UV
+  { color: 0x7c4dff, z: 0, r: 0.018, fn: () => setUV(!uvOn) },
 ] });
-function setPanelAdj(v) {
-  panelAdj = THREE.MathUtils.clamp(Math.round(v * 100) / 100, -0.32, 0.32); try { localStorage.setItem('bmr_painel', panelAdj); } catch (e) {}
-  panelYaw = null; drawAdjBox();
-}
-function setBenchAdj(v) {
-  const nv = THREE.MathUtils.clamp(Math.round(v * 100) / 100, -0.24, 0.24), d = nv - benchAdj;
-  benchAdj = nv; try { localStorage.setItem('bmr_mesa', benchAdj); } catch (e) {}
-  if (renderer.xr.isPresenting) rig.position.y -= d;   // move a pessoa, não o mundo: a física continua igual
-  drawAdjBox();
-}
 const colX = (z, d) => (z / (d - 0.01) + 0.5) * 480;
 function drawStepBox() {
-  const c = stepBox.ctx, W = 480, H = 160; c.fillStyle = '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = '#9aa3ab'; c.font = 'bold 26px system-ui, sans-serif'; c.fillText(T('PASSO'), W / 2, 24);
-  c.fillStyle = '#ffffff'; c.font = 'bold 54px system-ui, sans-serif'; c.fillText('◀', colX(-0.035, 0.12), 92); c.fillText('▶', colX(0.035, 0.12), 92);
-  c.fillStyle = uvOn ? '#b388ff' : '#8a7fb0'; c.font = 'bold 40px system-ui, sans-serif'; c.fillText('UV', colX(0, 0.12), 92);
-  c.fillStyle = '#cfd6dc'; c.font = '21px system-ui, sans-serif'; c.fillText(T('voltar'), colX(-0.035, 0.12), 142); c.fillText(uvOn ? 'ON' : 'OFF', colX(0, 0.12), 142); c.fillText(T('pular'), colX(0.035, 0.12), 142);
-  stepBox.tex.needsUpdate = true; stepBox.entries[1].mat.color.setHex(uvOn ? 0xa070ff : 0x4a3a7a);
-}
-function drawAdjBox() {
-  const c = adjBox.ctx, W = 480, H = 160, d = 0.13; c.fillStyle = '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = '#9aa3ab'; c.font = 'bold 24px system-ui, sans-serif';
-  c.fillText(T('PAINEL'), (colX(-0.047, d) + colX(-0.017, d)) / 2, 24); c.fillText(T('MESA'), (colX(0.017, d) + colX(0.047, d)) / 2, 24);
-  c.fillStyle = '#ffffff'; c.font = 'bold 44px system-ui, sans-serif';
-  c.fillText('▲', colX(-0.047, d), 88); c.fillText('▼', colX(-0.017, d), 88); c.fillText('▲', colX(0.017, d), 88); c.fillText('▼', colX(0.047, d), 88);
-  const cm = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)} cm`;
-  c.fillStyle = '#7fd0ff'; c.font = '22px system-ui, sans-serif'; c.fillText(cm(panelAdj), (colX(-0.047, d) + colX(-0.017, d)) / 2, 140);
-  c.fillStyle = '#ffc46b'; c.fillText(cm(benchAdj), (colX(0.017, d) + colX(0.047, d)) / 2, 140);
-  adjBox.tex.needsUpdate = true;
+  { const c = stepBox.ctx, W = 480, H = 160, d = 0.11; c.fillStyle = '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#9aa3ab'; c.font = 'bold 28px system-ui, sans-serif'; c.fillText(T('PASSO'), W / 2, 26);
+    c.fillStyle = '#ffffff'; c.font = 'bold 60px system-ui, sans-serif'; c.fillText('◀', colX(-0.026, d), 92); c.fillText('▶', colX(0.026, d), 92);
+    c.fillStyle = '#cfd6dc'; c.font = '24px system-ui, sans-serif'; c.fillText(T('voltar'), colX(-0.026, d), 142); c.fillText(T('pular'), colX(0.026, d), 142);
+    stepBox.tex.needsUpdate = true; }
+  { const c = uvBox.ctx, W = 480, H = 160; c.fillStyle = '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#9aa3ab'; c.font = 'bold 28px system-ui, sans-serif'; c.fillText(T('LUZ UV'), W / 2, 30);
+    c.fillStyle = uvOn ? '#b388ff' : '#8a7fb0'; c.font = 'bold 64px system-ui, sans-serif'; c.fillText(uvOn ? 'ON' : 'OFF', W / 2, 100);
+    c.fillStyle = '#cfd6dc'; c.font = '22px system-ui, sans-serif'; c.fillText(T('fluoresceína'), W / 2, 145);
+    uvBox.tex.needsUpdate = true; uvBox.entries[0].mat.color.setHex(uvOn ? 0xa070ff : 0x4a3a7a); }
 }
 function drawExtraLabels() {
-  drawStepBox(); drawAdjBox();
+  drawStepBox();
   { const c = langBox.ctx, W = 480, H = 160; c.fillStyle = '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = '#9aa3ab'; c.font = 'bold 28px system-ui, sans-serif'; c.fillText('IDIOMA · LANGUAGE', W / 4 + 10, 30); c.fillText(LANG === 'en' ? 'VOICE' : 'VOZ', W * 3 / 4, 30);
     c.fillStyle = '#ffd34d'; c.font = 'bold 46px system-ui, sans-serif'; c.fillText(LANG.toUpperCase(), W / 4 + 10, 96);
@@ -5051,8 +5042,8 @@ const CG_ROWS = {
     ['Recentralizar sentado em frente à capela', 'Clique no analógico esquerdo'],
     ['Reiniciar os itens', 'Segure B ou Y por 2 s'],
     ['Pular o tutorial', 'B ou Y'],
-    ['Voltar ou pular um passo, ligar a luz UV', 'Botões PASSO na mesa de inox'],
-    ['Subir/descer o painel e a altura da mesa', 'Botões PAINEL e MESA na mesa de inox'],
+    ['Voltar ou pular um passo', 'Botões PASSO na mesa de inox'],
+    ['Ligar a luz UV (fluoresceína)', 'Botão LUZ UV na mesa de inox'],
   ],
   hands: [
     ['Pegar e segurar um item', 'Feche a mão sobre ele'],
@@ -5138,69 +5129,106 @@ function reportStep(id) {
 function reportFinish() {
   R.done = true; R.total = (performance.now() - R.t0) / 1000; R.end = new Date();
   R.contam = { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length, emitted: P.emitted || 0 };
+  R.uv = uvCounts(); R.uv.left = stains.length;
+  saveReport(snapReport());                             // histórico: cada participante fica registrado
   setTimeout(() => { if (P.allDone) { setUV(true); speak(T(uvSummarySpeech()), false); } }, 2500);   // [UV] teste de fluoresceína
-  if (renderer.xr.isPresenting) R.pendingShow = true; else setTimeout(showReport, 9000);
+  if (!renderer.xr.isPresenting) setTimeout(() => { if (P.allDone) showReport(); }, 9000);   // no VR o relatório fica no painel fixo
 }
+// fotografia do relatório (dados simples: vai para o histórico no navegador)
+function snapReport() {
+  const done = R.done, total = done ? R.total : (performance.now() - R.t0) / 1000;
+  return { id: Date.now(), date: (R.end || new Date()).toISOString(), mode: R.mode, vr: R.vr, done, total, skipped: [...R.skipped],
+    stepDur: { ...R.stepDur }, hints: { ...R.hints }, err: { ...R.err },
+    contam: R.contam || { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length },
+    uv: R.uv || { ...uvCounts(), left: stains.length }, steps: STEPS.filter(st => st.id !== 'fim').map(st => ({ id: st.id, fase: st.fase, vr: st.vr })), name: '' };
+}
+function loadReports() { try { return JSON.parse(localStorage.getItem('bmr_relatorios') || '[]'); } catch (e) { return []; } }
+function saveReport(r) { const all = loadReports(); all.unshift(r); try { localStorage.setItem('bmr_relatorios', JSON.stringify(all.slice(0, 40))); } catch (e) {} }
+function renameReport(id, name) { const all = loadReports(), r = all.find(x => x.id === id); if (r) { r.name = name; try { localStorage.setItem('bmr_relatorios', JSON.stringify(all)); } catch (e) {} } }
 const mmss2 = t => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function reportPhases() {
-  const out = [];
-  for (const st of STEPS) { if (st.id === 'fim') continue; let f = out.find(o => o.fase === st.fase); if (!f) out.push(f = { fase: st.fase, t: 0, skipped: 0, n: 0 });
-    f.t += R.stepDur[st.id] || 0; f.n++; if (R.skipped.has(st.id)) f.skipped++; }
+function reportPhases(r) {
+  const out = [], sk = new Set(r.skipped);
+  for (const st of r.steps) { let f = out.find(o => o.fase === st.fase); if (!f) out.push(f = { fase: st.fase, t: 0, skipped: 0, n: 0 });
+    f.t += r.stepDur[st.id] || 0; f.n++; if (sk.has(st.id)) f.skipped++; }
   return out;
 }
-function reportErrors() {
-  const c = R.contam || { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length };
+function reportErrors(r) {
+  const c = r.contam;
   return [
-    ['Lenços que caíram no chão', R.err.gaze], ['Itens que caíram no chão', R.err.chao], ['Vidro acima do limite (capela ligada)', R.err.vidro],
+    ['Lenços que caíram no chão', r.err.gaze], ['Itens que caíram no chão', r.err.chao], ['Vidro acima do limite (capela ligada)', r.err.vidro],
     ['Gotículas de aerossol (contaminação)', c.total], ['Gotículas nas luvas', c.gloves], ['Gotículas que saíram da capela', c.escaped], ['Manchas na bancada ao final', c.stains],
   ];
 }
-function drawReportOnPanel(g, W) {                      // resumo dentro do VR (painel fixo)
-  const hintsN = Object.values(R.hints).reduce((a, b) => a + b, 0), e = reportErrors();
-  const lines = [
-    [`${T('Tempo total')}: ${mmss2(R.total)}`, '#ffffff'],
-    [`${T('Dicas mostradas')}: ${hintsN}` + (R.skipped.size ? ` · ${T('passos pulados')}: ${R.skipped.size}` : ''), '#cfe3f2'],
-    [`${T('Lenços no chão')}: ${R.err.gaze} · ${T('itens no chão')}: ${R.err.chao} · ${T('vidro alto')}: ${R.err.vidro}`, R.err.gaze + R.err.chao + R.err.vidro ? '#ffcc80' : '#a9e8c0'],
-    [uvOn ? uvSummaryLine() : T('Luz UV: aguarde…'), '#b388ff'],
-    [T('Relatório completo: no navegador, menu → Ver relatório.'), '#8fb3cc'],
-  ];
+function uvLineOf(c) {
+  const n = c.bench + c.floor + c.glove + c.air;
+  if (!n) return T('Luz UV: nenhuma fluoresceína detectada ✓');
+  return `${T('Luz UV')}: ${n} ${T('pontos')} — ${T('bancada')} ${c.bench} (${c.left ?? 0} ${T('sem limpar')}), ${T('luvas')} ${c.glove}, ${T('chão')} ${c.floor}, ${T('fora da capela')} ${c.air}`;
+}
+function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatório no painel fixo do VR (sem voltar ao menu)
+  const r = snapReport(), H = 600, ph = reportPhases(r), er = reportErrors(r);
+  const hintsN = Object.values(r.hints).reduce((a, b) => a + b, 0);
+  const top = Object.entries(r.hints).sort((a, b) => b[1] - a[1])[0];
   g.textAlign = 'left';
-  lines.forEach(([t, c], n) => { g.fillStyle = c; g.font = (n === 0 ? 'bold 32px' : 'bold 24px') + ' system-ui, sans-serif'; g.fillText(t, 32, 165 + n * 52, W - 60); });
+  // linha de destaque
+  g.fillStyle = '#ffffff'; g.font = 'bold 40px system-ui, sans-serif'; g.fillText(`⏱ ${mmss2(r.total)}`, 30, 158);
+  g.fillStyle = '#cfe3f2'; g.font = 'bold 24px system-ui, sans-serif';
+  g.fillText(`${T('Dicas mostradas')}: ${hintsN}` + (r.skipped.length ? `  ·  ${T('passos pulados')}: ${r.skipped.length}` : ''), 230, 152, W - 260);
+  // coluna esquerda: tempo por fase
+  g.fillStyle = '#8fb3cc'; g.font = 'bold 21px system-ui, sans-serif'; g.fillText(T('Tempo por fase').toUpperCase(), 30, 205);
+  ph.forEach((f, n) => { const y = 238 + n * 33;
+    g.fillStyle = '#e8edf2'; g.font = '22px system-ui, sans-serif'; g.fillText(T(f.fase), 30, y, 330);
+    g.textAlign = 'right'; g.fillStyle = f.skipped ? '#9aa3ab' : '#ffffff'; g.font = 'bold 22px system-ui, sans-serif'; g.fillText(mmss2(f.t) + (f.skipped ? '*' : ''), 470, y); g.textAlign = 'left'; });
+  // coluna direita: ocorrências
+  g.fillStyle = '#8fb3cc'; g.font = 'bold 21px system-ui, sans-serif'; g.fillText(T('Ocorrências e contaminação').toUpperCase(), 520, 205, 480);
+  er.forEach(([t, n], k) => { const y = 238 + k * 33;
+    g.fillStyle = '#e8edf2'; g.font = '21px system-ui, sans-serif'; g.fillText(T(t), 520, y, 400);
+    g.textAlign = 'right'; g.fillStyle = n ? '#ff8a65' : '#7fe0a6'; g.font = 'bold 22px system-ui, sans-serif'; g.fillText(String(n), W - 30, y); g.textAlign = 'left'; });
+  // rodapé: dica mais frequente, UV e próximo participante
+  let y = 238 + Math.max(ph.length, er.length) * 33 + 8;
+  if (r.skipped.length) { g.fillStyle = '#9aa3ab'; g.font = '18px system-ui, sans-serif'; g.fillText(T('* fase com passos pulados'), 30, y - 2); y += 30; }
+  if (top) { g.fillStyle = '#ffcc80'; g.font = '21px system-ui, sans-serif'; g.fillText(`${T('Dica mais frequente')}: ${T(top[0])} (${top[1]}×)`, 30, y, W - 60); y += 34; }
+  g.fillStyle = '#b388ff'; g.font = 'bold 21px system-ui, sans-serif'; g.fillText(uvOn ? uvSummaryLine() : T('Luz UV: aguarde…'), 30, y, W - 60); y += 34;
+  g.fillStyle = '#5ee08a'; g.font = 'bold 22px system-ui, sans-serif'; g.fillText(T('Próximo participante: aperte REINICIAR na mesa de inox.'), 30, Math.min(y, H - 22), W - 60);
 }
 // ---------- tela do relatório (imprimir / salvar em PDF) ----------
 const repEl = document.createElement('div'); repEl.id = 'reportModal'; repEl.innerHTML = '<div class="card" id="reportCard"></div>'; document.body.appendChild(repEl);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function showReport() {
-  if (!R || !R.started) { setHint('Ainda não há dados: comece o procedimento.', 2500); return; }
-  const done = R.done, total = done ? R.total : (performance.now() - R.t0) / 1000;
-  const hints = Object.entries(R.hints).sort((a, b) => b[1] - a[1]);
-  let name = ''; try { name = localStorage.getItem('bmr_nome') || ''; } catch (e) {}
-  const d = R.end || new Date();
+function showReport(id = null) {
+  const hist = loadReports();
+  let r = id !== null ? hist.find(x => x.id === id) : null;
+  if (!r) { if (R && R.started && !R.done) r = snapReport(); else r = hist[0]; }
+  if (!r) { setHint('Ainda não há dados: comece o procedimento.', 2500); return; }
+  const done = r.done, sk = new Set(r.skipped), d = new Date(r.date);
+  const hints = Object.entries(r.hints).sort((a, b) => b[1] - a[1]);
+  const dt = x => { const k = new Date(x.date); return `${k.toLocaleDateString()} ${k.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
   document.getElementById('reportCard').innerHTML = `
     <div class="rhead"><div><h2>${T('Relatório do treinamento')}</h2><p class="lead">BMR Medical · ${T('Treinamento OncoSafe')}</p></div>
       <img src="${window.BMR_LOGO || ''}" alt="" onerror="this.remove()"></div>
+    ${hist.length ? `<div class="noPrint histRow"><span>${T('Treinamentos registrados')}:</span><select id="repSel">${!done && !hist.find(x => x.id === r.id) ? `<option value="">${T('Em andamento')}</option>` : ''}${hist.map(x =>
+      `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${dt(x)} · ${esc(x.name || T('sem nome'))} · ${T(x.mode === 'aberto' ? 'Aberto' : 'Fechado')} · ${mmss2(x.total)}</option>`).join('')}</select></div>` : ''}
     <table class="kv">
-      <tr><td>${T('Participante')}</td><td><input id="repName" value="${esc(name)}" placeholder="${T('Nome do participante')}"></td></tr>
-      <tr><td>${T('Data')}</td><td>${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td></tr>
-      <tr><td>${T('Sistema')}</td><td>${T(R.mode === 'aberto' ? 'Sistema aberto' : 'Sistema fechado')}</td></tr>
-      <tr><td>${T('Plataforma')}</td><td>${R.vr ? 'Meta Quest (VR)' : T('Computador (mouse)')}</td></tr>
-      <tr><td>${T('Situação')}</td><td>${done ? T('Concluído') : T('Em andamento')}${R.skipped.size ? ' · ' + T('treino parcial (passos pulados)') : ''}</td></tr>
-      <tr><td><b>${T('Tempo total')}</b></td><td><b>${mmss2(total)}</b></td></tr>
+      <tr><td>${T('Participante')}</td><td><input id="repName" value="${esc(r.name || '')}" placeholder="${T('Nome do participante')}" ${hist.find(x => x.id === r.id) ? '' : 'disabled'}></td></tr>
+      <tr><td>${T('Data')}</td><td>${dt(r)}</td></tr>
+      <tr><td>${T('Sistema')}</td><td>${T(r.mode === 'aberto' ? 'Sistema aberto' : 'Sistema fechado')}</td></tr>
+      <tr><td>${T('Plataforma')}</td><td>${r.vr ? 'Meta Quest (VR)' : T('Computador (mouse)')}</td></tr>
+      <tr><td>${T('Situação')}</td><td>${done ? T('Concluído') : T('Em andamento')}${sk.size ? ' · ' + T('treino parcial (passos pulados)') : ''}</td></tr>
+      <tr><td><b>${T('Tempo total')}</b></td><td><b>${mmss2(r.total)}</b></td></tr>
     </table>
     <h3>${T('Tempo por fase')}</h3>
     <table class="grid"><tr><th>${T('Fase')}</th><th>${T('Tempo')}</th><th>${T('Passos')}</th></tr>
-      ${reportPhases().map(f => `<tr><td>${T(f.fase)}</td><td>${mmss2(f.t)}</td><td>${f.n}${f.skipped ? ` (${f.skipped} ${T('pulados')})` : ''}</td></tr>`).join('')}</table>
+      ${reportPhases(r).map(f => `<tr><td>${T(f.fase)}</td><td>${mmss2(f.t)}</td><td>${f.n}${f.skipped ? ` (${f.skipped} ${T('pulados')})` : ''}</td></tr>`).join('')}</table>
     <h3>${T('Tempo por passo')}</h3>
     <table class="grid small"><tr><th>#</th><th>${T('Passo')}</th><th>${T('Tempo')}</th></tr>
-      ${STEPS.filter(st => st.id !== 'fim').map((st, k) => `<tr><td>${k + 1}</td><td>${esc(T(st.vr))}${R.skipped.has(st.id) ? ' <i>(' + T('pulado') + ')</i>' : ''}</td><td>${R.stepDur[st.id] !== undefined ? mmss2(R.stepDur[st.id]) : '—'}</td></tr>`).join('')}</table>
+      ${r.steps.map((st, k) => `<tr><td>${k + 1}</td><td>${esc(T(st.vr))}${sk.has(st.id) ? ' <i>(' + T('pulado') + ')</i>' : ''}</td><td>${r.stepDur[st.id] !== undefined ? mmss2(r.stepDur[st.id]) : '—'}</td></tr>`).join('')}</table>
     <h3>${T('Dicas que apareceram')}</h3>
     ${hints.length ? `<table class="grid small"><tr><th>${T('Dica')}</th><th>${T('Vezes')}</th></tr>${hints.map(([h, n]) => `<tr><td>${esc(T(h))}</td><td>${n}</td></tr>`).join('')}</table>` : `<p>${T('Nenhuma dica foi necessária.')}</p>`}
     <h3>${T('Ocorrências e contaminação')}</h3>
-    <table class="grid small">${reportErrors().map(([t, n]) => `<tr><td>${T(t)}</td><td class="${n ? 'bad' : 'good'}">${n}</td></tr>`).join('')}</table>
-    <p class="uvline">${uvSummaryLine()}</p>
+    <table class="grid small">${reportErrors(r).map(([t, n]) => `<tr><td>${T(t)}</td><td class="${n ? 'bad' : 'good'}">${n}</td></tr>`).join('')}</table>
+    <p class="uvline">${uvLineOf(r.uv)}</p>
     <div class="foot noPrint"><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repClose">${T('Fechar')}</button></div>`;
   repEl.classList.add('show');
-  document.getElementById('repName').oninput = e => { try { localStorage.setItem('bmr_nome', e.target.value); } catch (er) {} };
+  const sel = document.getElementById('repSel'); if (sel) sel.onchange = e => showReport(e.target.value ? +e.target.value : null);
+  document.getElementById('repName').oninput = e => renameReport(r.id, e.target.value);
   document.getElementById('repPrint').onclick = () => window.print();
   document.getElementById('repClose').onclick = () => repEl.classList.remove('show');
 }
@@ -5381,7 +5409,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setBenchAdj, setPanelAdj, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
+window.game = { panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
