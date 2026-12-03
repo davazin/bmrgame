@@ -2845,6 +2845,7 @@ const I18N = {
   'Arraste o pacote para rasgá-lo na marca "Rasgue aqui".': ['Drag the packet to tear it at the "Rasgue aqui" mark.', 'Arrastre el sobre para rasgarlo en la marca "Rasgue aqui".'],
   'Com a outra mão, aperte o gatilho na borda do pacote e puxe para rasgar.': ['With the other hand, pinch the packet edge and pull to tear.', 'Con la otra mano, pellizque el borde del sobre y tire para rasgar.'],
   'Esfregue o lenço no septo (movimentos de vai-e-vem).': ['Rub the pad on the septum (back-and-forth).', 'Frote la toallita en el septo (vaivén).'],
+  'Puxe o lenço do fundo da capela para a frente, em faixas: a sujeira sai em sua direção.': ['Pull the pad from the back of the hood toward the front, in strips: the dirt comes out toward you.', 'Arrastre la toallita desde el fondo de la cabina hacia el frente, en franjas: la suciedad sale hacia usted.'],
   'Este lenço caiu no chão: está contaminado. Descarte e abra outro.': ['This pad fell on the floor: it is contaminated. Discard it and open another.', 'Esta toallita cayó al suelo: está contaminada. Deséchela y abra otra.'],
   'Um lenço caiu no chão: está contaminado. Descarte-o e abra outro AlcoolPrep.': ['A pad fell on the floor: it is contaminated. Discard it and open another AlcoolPrep.', 'Una toallita cayó al suelo: está contaminada. Deséchela y abra otro AlcoolPrep.'],
   'Há ar na seringa: empurre o êmbolo devagar para devolvê-lo ao frasco e complete.': ['There is air in the syringe: push the plunger slowly to return it to the vial, then top up.', 'Hay aire en la jeringa: empuje el émbolo despacio para devolverlo al vial y complete.'],
@@ -2903,6 +2904,7 @@ const I18N_FRAG = [
   ['(roda do mouse)', '(mouse wheel)', '(rueda del ratón)'],
   ['Lenços prontos', 'Pads ready', 'Toallitas listas'], ['AlcoolPrep fechados', 'AlcoolPrep closed', 'AlcoolPrep cerrados'],
   ['Materiais na capela', 'Materials in the hood', 'Materiales en la cabina'], ['Bancada limpa', 'Surface clean', 'Mesa limpia'],
+  ['puxe do fundo para a frente', 'pull from back to front', 'arrastre del fondo hacia el frente'],
   ['Capela ligada', 'Hood on', 'Cabina encendida'], ['Capela desligada', 'Hood off', 'Cabina apagada'],
   ['restantes', 'left', 'restantes'], ['(simulado)', '(simulated)', '(simulado)'], ['(simbólico)', '(symbolic)', '(simbólico)'],
   ['desinfetado', 'disinfected', 'desinfectado'], ['Septo', 'Septum', 'Septo'], ['Purga', 'Purge', 'Purga'],
@@ -3347,17 +3349,38 @@ function drawCleaning() {
   const r = seeded(5);
   for (const c of cleanCells) {
     const x = c.ix * cw, y = c.iz * ch;
-    if (c.done) { g.fillStyle = 'rgba(120,220,255,0.10)'; g.fillRect(x + 2, y + 2, cw - 4, ch - 4); continue; }
+    if (c.done) {                                       // [PUXAR] marcas da passada do lenço (do fundo para a frente)
+      g.fillStyle = 'rgba(120,220,255,0.10)'; g.fillRect(x + 2, y + 2, cw - 4, ch - 4);
+      g.strokeStyle = 'rgba(200,240,255,0.22)'; g.lineWidth = 2;
+      for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + k * cw / 4, y + 4); g.lineTo(x + k * cw / 4, y + ch - 4); g.stroke(); }
+      continue;
+    }
     g.fillStyle = 'rgba(150,140,120,0.16)'; g.fillRect(x, y, cw, ch);
     for (let k = 0; k < 26; k++) { g.fillStyle = 'rgba(110,100,80,0.35)'; g.fillRect(x + r() * cw, y + r() * ch, 2 + r() * 3, 2 + r() * 3); }
+    g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 3;   // [PUXAR] seta: sentido da limpeza (fundo → frente)
+    const ax = x + cw / 2, ay = y + ch / 2 + 10;
+    g.beginPath(); g.moveTo(ax - 9, ay - 8); g.lineTo(ax, ay); g.lineTo(ax + 9, ay - 8); g.stroke();
   }
   cleanTex.needsUpdate = true;
 }
-function wipeAt(p) {                                  // lenço encostado na bancada limpa as células por onde passa
-  if (p.y - table.top > (renderer.xr.isPresenting ? 0.025 : 0.03)) return false;   // [FÁCIL] lenço perto da superfície já limpa (era 0,8 cm)
-  let changed = false;
-  for (const c of cleanCells) if (!c.done && Math.hypot(c.c.x - p.x, c.c.z - p.z) < 0.13) { c.done = true;   // [FÁCIL] faixa do lenço mais larga (era 9 cm)
- changed = true; }
+// [PUXAR] técnica: o lenço é puxado do FUNDO da capela para a FRENTE (em direção ao operador), em faixas,
+// levando a sujeira para fora da área de trabalho. Só limpa enquanto o lenço se move para a frente (+z);
+// passar para trás ou de lado sobre a sujeira não conta e mostra a dica. Cada puxada limpa uma faixa larga (~2-3 colunas).
+const wipeVel = new THREE.Vector3(), _wd = new THREE.Vector3(); let wipePrev = null, wipeWrongT = 0;
+function wipeReset() { wipePrev = null; wipeVel.set(0, 0, 0); wipeWrongT = 0; }
+function wipeAt(p, dt = 1 / 60) {                     // lenço encostado na bancada: limpa as células por onde é PUXADO
+  if (p.y - table.top > (renderer.xr.isPresenting ? 0.025 : 0.03)) { wipeReset(); return false; }   // [FÁCIL] lenço perto da superfície
+  if (!wipePrev) { wipePrev = p.clone(); return false; }
+  _wd.copy(p).sub(wipePrev); wipePrev.copy(p);
+  if (_wd.lengthSq() > 0.04) return false;            // salto (teleporte/arrasto perdido): ignora
+  wipeVel.lerp(_wd.divideScalar(Math.max(dt, 1e-3)), 0.35);
+  const vz = wipeVel.z, vx = Math.abs(wipeVel.x), sp = Math.hypot(vz, vx);
+  const pulling = vz > 0.04 && vz > vx * 0.8;         // movimento predominante para a frente
+  let changed = false, overDirty = false;
+  for (const c of cleanCells) if (!c.done && Math.abs(c.c.x - p.x) < 0.16 && Math.abs(c.c.z - p.z) < 0.12) {
+    overDirty = true; if (pulling) { c.done = true; changed = true; }
+  }
+  wipeWrongT = overDirty && !pulling && sp > 0.08 ? wipeWrongT + dt : Math.max(0, wipeWrongT - dt * 0.5);
   if (changed) { drawCleaning(); SFX.clique(p); }
   return changed;
 }
@@ -4331,7 +4354,10 @@ function updateProcedure(dt) {
     : 'Abra um AlcoolPrep: arraste o pacote para rasgá-lo.');
   if (inHand?.userData.fallen && ['limpar1', 'limpar2', 'septo'].includes(id)) P.hint = 'Este lenço caiu no chão: está contaminado. Descarte e abra outro.';
   const gz = inHand && !inHand.userData.fallen ? inHand.getWorldPosition(new THREE.Vector3()) : null;
-  if (gz && (id === 'limpar1' || id === 'limpar2')) { wipeAt(gz); if (gz.y - table.top < 0.035) wipeStains(gz, 0.10); }
+  if (gz && (id === 'limpar1' || id === 'limpar2')) {
+    wipeAt(gz, dt); if (gz.y - table.top < 0.035) wipeStains(gz, 0.10);
+    if (wipeWrongT > 0.35 || cleanFraction() === 0) P.hint = P.hint || 'Puxe o lenço do fundo da capela para a frente, em faixas: a sujeira sai em sua direção.';
+  } else wipeReset();
   if (gz && id === 'septo') {
     const top = P.vial.localToWorld(new THREE.Vector3(0, SEAT_Y, 0));
     if (gz.distanceTo(top) < 0.03) {
@@ -4579,7 +4605,7 @@ function statusLine() {
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.ceil(s % 60) === 60 ? 0 : Math.ceil(s % 60)).padStart(2, '0')}`;
   if (id === 'ligar') return capelaOn ? `Purga: ${mmss(P.purgeLeft)} restantes (simulado)` : 'Capela desligada';
   const gzN = `Lenços prontos: ${P.gauzes.filter(gauzeUsable).length} · AlcoolPrep fechados: ${P.saches.length}`;
-  if (id === 'limpar1' || id === 'limpar2') return `Bancada limpa: ${Math.round(cleanFraction() * 100)}% (mín. ${Math.round(COBERTURA * 100)}%)     ${gzN}`;
+  if (id === 'limpar1' || id === 'limpar2') return `Bancada limpa: ${Math.round(cleanFraction() * 100)}% (mín. ${Math.round(COBERTURA * 100)}%) · puxe do fundo para a frente     ${gzN}`;
   if (id === 'materiais') return `Materiais na capela: ${P.inside}/${isOpen() ? 3 : 5}`;
   if (id === 'septo') return `Septo: ${Math.min(100, Math.round(P.septoT / SEPTO_S * 100))}% desinfetado     ${gzN}`;
   if (id === 'aguardar') return `Capela ligada: ${mmss(P.waitLeft)} restantes (simbólico)`;
@@ -5015,6 +5041,7 @@ function gMove(from, dir, len = 0.06) {
   m.position.copy(from).addScaledVector(d, len * (0.35 + 0.65 * k));
   m.scale.setScalar(0.8 + 0.2 * Math.sin(k * Math.PI));
 }
+const ZAXIS_F = new THREE.Vector3(0, 0, 1);         // [PUXAR] sentido "para a frente" (em direção ao operador)
 function gMoveTo(from, to) { const d = to.clone().sub(from), L = d.length(); if (L > 0.015) gMove(from, d, Math.min(L, 0.12)); }
 // seta de giro em torno de um eixo
 function gRot(center, axis, big = false, sign = 1) {
@@ -5071,7 +5098,10 @@ function guideStep() {
       if (P.gauze.userData.fallen) { WASTES.forEach(W => gRing(wasteTop(W), YAXIS, 3)); break; }
       if (!heldBy(P.gauze)) { gPointItem(P.gauze); break; }
       const c = nearestDirty(P.gauze.getWorldPosition(new THREE.Vector3()));
-      if (c) { gRing(c.c, YAXIS, 1.8); gMoveTo(P.gauze.getWorldPosition(new THREE.Vector3()).setY(table.top + 0.01), c.c.clone().setY(table.top + 0.01)); }
+      if (c) {                                          // [PUXAR] mostra a faixa: começa no fundo e puxa para a frente
+        const back = new THREE.Vector3(c.c.x, table.top + 0.01, CLEAN.z0 + 0.04), front = back.clone().setZ(CLEAN.z1 - 0.04);
+        gRing(back, YAXIS, 1.8); gMove(back, ZAXIS_F, front.z - back.z);
+      }
       break;
     }
     case 'campo':
