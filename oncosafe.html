@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Protótipo VR – Capela de Fluxo Laminar</title>
+<title>Treinamento OncoSafe – Capela de Fluxo Laminar</title>
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
@@ -146,7 +146,7 @@
   <h1 id="uiTitle">Treinamento OncoSafe</h1>
   <div class="muted" id="uiSub">BMR Medical</div>
   <div id="stepCard">
-    <div class="top"><span id="stepNum">PASSO 1 DE 23</span><span id="stepPhase"></span></div>
+    <div class="top"><span id="stepNum">PASSO 1 DE 21</span><span id="stepPhase"></span></div>
     <div class="bar"><i id="stepBar"></i></div>
     <div id="count"></div>
     <div id="stepHint"></div>
@@ -2698,7 +2698,7 @@ const I18N = {
   'Luz UV ligada: os pontos verdes mostram onde o medicamento respingou.': ['UV light on: the green spots show where the drug splashed.', 'Luz UV encendida: los puntos verdes muestran dónde salpicó el medicamento.'],
   'Luz UV ligada: nenhuma contaminação detectada.': ['UV light on: no contamination detected.', 'Luz UV encendida: no se detectó contaminación.'],
   // [MENU]
-  'Treinamento OncoSafe': ['OncoSafe Training', 'Entrenamiento OncoSafe'], 'Opções': ['Options', 'Opciones'], 'Sistema': ['System', 'Sistema'],
+  'Treinamento OncoSafe': ['OncoSafe Training', 'Entrenamiento OncoSafe'], 'Capela de Fluxo Laminar': ['Laminar Flow Hood', 'Cabina de Flujo Laminar'], 'Opções': ['Options', 'Opciones'], 'Sistema': ['System', 'Sistema'],
   'Idioma': ['Language', 'Idioma'], 'Narração': ['Narration', 'Narración'], 'Setas-guia': ['Guide arrows', 'Flechas guía'],
   'Ver controles': ['Show controls', 'Ver controles'], 'Rever tutorial': ['Replay tutorial', 'Repetir tutorial'],
   'Fechado': ['Closed', 'Cerrado'], 'Aberto': ['Open', 'Abierto'], 'Reiniciar itens': ['Reset items', 'Reiniciar objetos'],
@@ -5678,6 +5678,7 @@ function syncMenu() {
     if (document.activeElement !== sel) sel.value = String(Math.min(P.step, STEPS.length - 1)); }
   const txt = { uiTitle: 'Treinamento OncoSafe', secOpt: 'Opções', lblMode: 'Sistema', lblLang: 'Idioma', lblVoice: 'Narração', lblGuide: 'Setas-guia', lblUV: 'Luz UV (fluoresceína)', repBtn: 'Ver relatório', ctrlBtnUI: 'Ver controles', tutRestart: 'Rever tutorial' };
   for (const [id, t] of Object.entries(txt)) { const el = document.getElementById(id); if (el) el.textContent = T(t); }
+  document.title = `${T('Treinamento OncoSafe')} – ${T('Capela de Fluxo Laminar')}`;   // [IDIOMA] título da aba
   const rb = document.getElementById('resetBtn'); if (!rb.classList.contains('confirm')) rb.textContent = T('Reiniciar itens');
   if (vrBtn.dataset.k) vrBtn.textContent = T(vrBtn.dataset.k);
   procPanelKey = '';                                   // redesenha o cartão do passo no idioma novo
