@@ -1758,8 +1758,8 @@ const STROKE_MAX = SYR_L;       // curso do êmbolo (5 mL)
 const ML_PER_M = SYR_ML / SYR_L;  // mL por metro de curso
 const VIAL_ML = 10;             // volume inicial do frasco
 const ALVO_ML = 5.0;            // volume a aspirar: 5 mL de medicamento (seringa cheia)
-// Comportamento do balão (provisório: confirmar no procedimento da BMR).
-// Ao aspirar, o ar do balão entra no frasco para repor o líquido retirado → o balão murcha.
+// Comportamento do balão: o OncoSafe NÃO precisa de ar na seringa antes de conectar.
+// O balão só enche quando entra volume no frasco (ex.: soro no medicamento em pó, ou ar devolvido na etapa de bolhas).
 const BALAO_MURCHA_AO_ASPIRAR = true;
 
 const PM = () => {
@@ -3041,12 +3041,10 @@ const STEPS_F = [
   { id: 'materiais',  fase: 'Materiais', vr: 'Leve frasco, OncoSafe, conector (na tampa), seringa e bolsa para a capela' },
   { id: 'septo',      fase: 'Materiais', vr: 'Desinfete o septo do frasco: esfregue o lenço AlcoolPrep no topo', pc: 'Arraste o lenço até o topo do frasco e segure' },
   { id: 'montagem',   fase: 'Montagem e conexão', vr: 'Frasco numa mão, OncoSafe na outra: pressione até travar', pc: 'Solte o OncoSafe em cima do frasco' },
-  { id: 'ar_puxar',   fase: 'Montagem e conexão', vr: `Seringa ainda sem conector: puxe ${fmt(ALVO_ML)} mL de ar`, pc: `Arraste o êmbolo para puxar ${fmt(ALVO_ML)} mL de ar` },
   { id: 'sadapt',     fase: 'Montagem e conexão', vr: 'Rosqueie o conector na seringa (gire ¼) e tire a tampa amarela', pc: 'Leve a seringa ao conector e gire com a roda (a tampa sai)' },
   { id: 'conectar',   fase: 'Montagem e conexão', vr: 'Encaixe a seringa no conector do OncoSafe e pressione até o clique', pc: 'Solte a seringa em cima do conector do OncoSafe' },
-  { id: 'ar_injetar', fase: 'Aspiração', vr: 'Injete o ar no frasco: empurre o êmbolo (o balão enche)', pc: 'Arraste o êmbolo para baixo: injete o ar (o balão enche)' },
   { id: 'inverter',   fase: 'Aspiração', vr: 'Inverta o conjunto: frasco por cima', pc: 'Inverta o conjunto: botão "Inverter conjunto" ou tecla I' },
-  { id: 'aspirar',    fase: 'Aspiração', vr: `Puxe o êmbolo até ${fmt(ALVO_ML)} mL (o balão murcha)`, pc: `Arraste o êmbolo até ${fmt(ALVO_ML)} mL (o balão murcha)` },
+  { id: 'aspirar',    fase: 'Aspiração', vr: `Puxe o êmbolo até ${fmt(ALVO_ML)} mL`, pc: `Arraste o êmbolo até ${fmt(ALVO_ML)} mL` },
   { id: 'bolhas',     fase: 'Aspiração', vr: `Elimine as bolhas e confira ${fmt(ALVO_ML)} mL na graduação` },
   { id: 'desconectar', fase: 'Aspiração', vr: 'Desconecte a seringa do OncoSafe: gire ¼', pc: 'Clique na seringa e gire com a roda para soltar' },
   { id: 'bolsa_con',  fase: 'Transferência', vr: 'Conecte a seringa ao adaptador da bolsa (pressione até o clique)', pc: 'Solte a seringa no adaptador da bolsa' },
@@ -3059,24 +3057,25 @@ const STEPS_F = [
   { id: 'aguardar',   fase: 'Finalização', vr: 'Mantenha a capela ligada (30 min reais, 5 s simbólicos)' },
 ];
 // sistema aberto: mesma preparação e finalização; no meio, agulha perfurando o septo e a bolsa
+const SF = id => STEPS_F.find(s => s.id === id);
 const STEPS_A = [
   ...STEPS_F.slice(0, 4),
   { id: 'materiais',  fase: 'Materiais', vr: 'Leve frasco, seringa com agulha e bolsa para a capela' },
-  STEPS_F[5],
+  SF('septo'),
   { id: 'ar_puxar',   fase: 'Perfuração', vr: `Puxe ${fmt(ALVO_ML)} mL de ar na seringa`, pc: `Arraste o êmbolo para puxar ${fmt(ALVO_ML)} mL de ar` },
   { id: 'perfurar',   fase: 'Perfuração', vr: 'Segure o frasco e perfure o septo com a agulha', pc: 'Solte a seringa em cima do frasco (a agulha perfura o septo)' },
   { id: 'ar_injetar', fase: 'Aspiração', vr: 'Injete o ar no frasco: a pressão interna sobe', pc: 'Arraste o êmbolo para baixo: injete o ar (a pressão sobe)' },
-  STEPS_F[11],
+  SF('inverter'),
   { id: 'aspirar',    fase: 'Aspiração', vr: `Puxe o êmbolo até ${fmt(ALVO_ML)} mL`, pc: `Arraste o êmbolo até ${fmt(ALVO_ML)} mL` },
-  STEPS_F[13],
+  SF('bolhas'),
   { id: 'retirar',    fase: 'Aspiração', vr: 'Retire a agulha do frasco (puxe a seringa)', pc: 'Clique na seringa para retirar a agulha do frasco' },
   { id: 'bolsa_con',  fase: 'Transferência', vr: 'Perfure a porta da bolsa com a agulha', pc: 'Solte a seringa na porta da bolsa' },
-  STEPS_F[16],
+  SF('injetar'),
   { id: 'bolsa_desc', fase: 'Transferência', vr: 'Retire a agulha da bolsa (puxe)', pc: 'Clique na seringa para retirar a agulha da bolsa' },
-  STEPS_F[18], STEPS_F[19],
+  SF('rotular'), SF('embalar'),
   { id: 'descartar',  fase: 'Finalização', vr: 'Descarte frasco, seringa com agulha e campo no coletor' },
   { id: 'limpar2',    fase: 'Finalização', vr: 'Descontamine a bancada com um lenço AlcoolPrep (álcool 70%)', pc: 'Arraste um lenço sobre toda a bancada (e as manchas)' },
-  STEPS_F[22],
+  SF('aguardar'),
 ];
 let STEPS = STEPS_F;
 const STEP_ALIAS = { conectar: 'perfurar', desconectar: 'retirar' };   // nomes equivalentes no sistema aberto
@@ -3828,7 +3827,7 @@ function setStroke(s) {
         const a = Math.min(d, P.bubbleLeft); P.bubbleLeft -= a; P.syr.air += a;
         const l = Math.min(d - a, P.vialLiq); P.vialLiq -= l; P.syr.liq += l; P.syr.air += d - a - l;
       } else P.syr.air += d;                          // frasco em pé: puxa ar do frasco
-      P.balloon -= d;                                 // o ar do balão repõe o volume retirado: o balão murcha
+      P.balloon = isOpen() ? P.balloon - d : Math.max(0, P.balloon - d);   // aberto: pressão negativa; fechado: o balão só murcha até vazio
     } else P.syr.air += d;                            // fora do sistema: ar filtrado da capela
   } else if (d < 0) {                                 // empurrando o êmbolo
     let r = -d;
@@ -4180,7 +4179,7 @@ function discard(item) {
 function syringeBaseOK(i) {
   if (P.syrOn === 'vial') return otherHandHolds(P.vial, i) || P.stand;
   if (P.syrOn === 'bag') return true;
-  return (syrReady() || !isOpen()) && otherHandHolds(P.syringe, i);   // [CONECTOR] fechado: seringa sem conector também (puxar o ar antes)
+  return syrReady() && otherHandHolds(P.syringe, i);   // [CONECTOR] fechado: sem puxar ar antes; com o conector o êmbolo fica travado até conectar
 }
 function syringeZone(i, p) {
   if (!P.syringe || !syringeBaseOK(i)) return null;
@@ -4578,7 +4577,7 @@ function statusLine() {
   if (id === 'septo') return `Septo: ${Math.min(100, Math.round(P.septoT / SEPTO_S * 100))}% desinfetado     ${gzN}`;
   if (id === 'aguardar') return `Capela ligada: ${mmss(P.waitLeft)} restantes (simbólico)`;
   if (['injetar', 'bolsa_desc', 'rotular', 'embalar'].includes(id)) return `Seringa: ${fmt(P.syr.liq)} mL     Bolsa: ${fmt(P.bagMl)} mL`;
-  if (reached('ar_puxar') && !reached('bolsa_con'))
+  if (reached(isOpen() ? 'ar_puxar' : 'conectar') && !reached('bolsa_con'))
     return `Seringa: líquido ${fmt(P.syr.liq)} mL · ar ${fmt(P.syr.air)} mL     Frasco: ${fmt(P.vialLiq)} mL     ` +
       (isOpen() ? `Pressão: ${P.syrOn === 'vial' ? (P.balloon > 1 ? '+' + fmt(P.balloon) + ' ⚠' : P.balloon < -1 ? fmt(P.balloon) : 'equilibrada') : '—'}` : `Balão: ${fmt(Math.max(0, P.balloon))} mL`);
   return '';
@@ -4664,7 +4663,7 @@ function procPointerDown(hit, e) {
   const onRod = isInside(hit.object, P.syringe.children[0].userData.parts.rod);
   const twistNow = P.syrOn === 'vial' && reached('desconectar'), pullNow = P.syrOn === 'bag' && reached('bolsa_desc');
   // seringa conectada: clicar em qualquer parte dela move o êmbolo; solta: só pelo êmbolo
-  const canPlunger = (P.syrOn && !twistNow && !pullNow) || (onRod && (syrReady() || !isOpen()) && reached('ar_puxar'));   // [CONECTOR]
+  const canPlunger = (P.syrOn && !twistNow && !pullNow) || (onRod && syrReady() && reached(isOpen() ? 'ar_puxar' : 'sadapt'));   // [CONECTOR]
   if (canPlunger) {
     P.plunger = { hand: 'mouse', start: P.stroke, proj0: mousePlungerProj(e), proj: mousePlungerProj(e) };
     controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return true;
