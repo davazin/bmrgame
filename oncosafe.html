@@ -3767,7 +3767,8 @@ function spawnProcedure() {
   Object.assign(P, { step: 0, objs: [], hint: '', hintT: null, twist: null, plunger: null, allDone: false, inside: 0,
     adapterOn: false, sadOn: false, syrOn: null, stroke: 0, syr: { liq: 0, air: 0 }, vialLiq: VIAL_ML, balloon: 0,
     bubbleLeft: 0, bagMl: BOLSA_ML, purgeLeft: PURGA_S, waitLeft: AGUARDA_S, septoT: 0, invT: 0, vidroT: 0,
-    padSheet: null, labelOn: false, discarded: new Set(), stand: false, cleanPass: 1, adapter: null, sad: null, needle: isOpen() });
+    padSheet: null, labelOn: false, discarded: new Set(), stand: false, cleanPass: 1, adapter: null, sad: null, needle: isOpen(),
+    sadCap: false, capPull: null, asepTouch: false });   // [AGULHA] a tampa do conector do modo fechado não pode "vazar" para o sistema aberto
   STEPS = isOpen() ? STEPS_A : STEPS_F;
   clearAerosol();
   if (typeof resetReport === 'function') { resetReport(); setUV(false); }   // [RELATÓRIO]/[UV]
@@ -4047,7 +4048,9 @@ function portWorld() {
 function alignTo(target, axis) {                     // ponta da seringa x alvo (axis aponta para fora do alvo)
   P.syringe.updateMatrixWorld(true);
   const d = syrTipWorld().sub(target), axial = d.dot(axis), lateral = d.addScaledVector(axis, -axial).length();
-  return { cos: syrUp().dot(axis), axial, lateral, ok: syrUp().dot(axis) > 0.85 && lateral < 0.014 && axial > -0.006 && axial < 0.03 };
+  const cos = syrUp().dot(axis);
+  if (P.needle) return { cos, axial, lateral, ok: cos > 0.75 && lateral < 0.022 && axial > -0.035 && axial < 0.04 };   // [AGULHA] perfurar é tolerante: aceita a agulha já enfiada no septo
+  return { cos, axial, lateral, ok: cos > 0.85 && lateral < 0.014 && axial > -0.006 && axial < 0.03 };
 }
 // seringa no adaptador de seringa: encaixa e gira ¼ (adaptador numa mão, seringa na outra)
 function sadTopWorld() { return P.sad.localToWorld(new THREE.Vector3()); }
@@ -4426,14 +4429,14 @@ function updateProcedure(dt) {
       const al = alignTo(luerWorld(), vialFrame().up);
       if (al.ok) {
         if (!reached('conectar')) setHint(id === 'ar_puxar' ? `Antes de ${isOpen() ? 'perfurar' : 'conectar'}, puxe ${fmt(ALVO_ML)} mL de ar na seringa.` : 'Ainda não: siga o passo atual do painel.', 300);
-        else if (P.sadCap) P.hint = 'Retire a tampa protetora do conector antes de conectar ao frasco.';   // [CONECTOR]
+        else if (!isOpen() && P.sadCap) P.hint = 'Retire a tampa protetora do conector antes de conectar ao frasco.';   // [CONECTOR]
         else if (!otherHandHolds(P.vial, sh)) P.hint = isOpen() ? 'Segure o frasco com a outra mão para perfurar.' : 'Segure o frasco com a outra mão para conectar.';
-        else { P.hint = isOpen() ? 'Empurre a agulha através do septo.' : 'Pressione a seringa até o clique.'; if (al.axial < 0.002) connectToVial(); }
+        else { P.hint = isOpen() ? 'Empurre a agulha através do septo.' : 'Pressione a seringa até o clique.'; if (al.axial < (isOpen() ? 0.006 : 0.002)) connectToVial(); }
       }
     }
     if (reached('bolsa_con') && !reached('bolsa_desc') && P.syrOn === null) {
       const pw = portWorld(), al = alignTo(pw.p, pw.axis);
-      if (al.ok) { P.hint = isOpen() ? 'Empurre a agulha na porta da bolsa.' : 'Pressione a seringa no adaptador da bolsa até o clique.'; if (al.axial < 0.003) connectToBag(); }
+      if (al.ok) { P.hint = isOpen() ? 'Empurre a agulha na porta da bolsa.' : 'Pressione a seringa no adaptador da bolsa até o clique.'; if (al.axial < (isOpen() ? 0.006 : 0.003)) connectToBag(); }
     }
   }
   // giro (VR): relativo entre as duas mãos
@@ -4735,7 +4738,7 @@ function procPointerUp() {
   if (dragging === P.syringe && syrReady() && !P.syrOn) {
     const t = P.syringe.position;
     if ((P.adapterOn || isOpen()) && reached('conectar') && !reached('desconectar') && vialFrame().up.y > 0.85) {
-      const l = luerWorld(); if (Math.hypot(t.x - l.x, t.z - l.z) < 0.03) { controls.enabled = true; connectToVial(); return true; }
+      const l = luerWorld(); if (Math.hypot(t.x - l.x, t.z - l.z) < (isOpen() ? 0.045 : 0.03)) { controls.enabled = true; connectToVial(); return true; }
     }
     if (reached('bolsa_con') && !reached('bolsa_desc')) {
       const pw = portWorld().p; if (Math.hypot(t.x - pw.x, t.z - pw.z) < 0.06) {
