@@ -3563,6 +3563,14 @@ function applyShapes(item, def) {
 const shapeDef = k => ({ ...SHAPES[k], com: new THREE.Vector3(...SHAPES[k].com) });
 
 // ---------- cenário fixo: bandeja de saída (mesa de inox) e coletor de resíduo (dentro da capela) ----------
+// [COLISÃO] 4 paredes de uma caixa aberta como colisores; engrossam 1 cm para FORA (o espaço de dentro não muda) para peça rápida não atravessar
+function boxWallColliders(cx, y0, cz, hx, hz, h, t = 0.01) {
+  const B = (x0, z0, x1, z1) => colliders.push(new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y0 + h, z1)));
+  B(cx - hx - t, cz - hz - t, cx + hx + t, cz - hz);   // fundo
+  B(cx - hx - t, cz + hz, cx + hx + t, cz + hz + t);   // frente
+  B(cx - hx - t, cz - hz, cx - hx, cz + hz);           // esquerda
+  B(cx + hx, cz - hz, cx + hx + t, cz + hz);           // direita
+}
 const TRAY = { x: 0.86, z: 0.19, w: 0.18, d: 0.14, y: 0.75 };           // [ERGONOMIA] abre espaço para os botões de realidade e idioma
 // [LIXEIRAS] duas lixeiras brancas de chão, altas (boca a 62 cm: dá para descartar sentado sem se abaixar muito),
 // à esquerda do operador, na frente da capela. Saco interno vermelho e azul; as duas aceitam qualquer resíduo.
@@ -3587,6 +3595,7 @@ const WASTE = WASTES[0];                                 // compatibilidade (gui
   }));
   sign.position.set(-TRAY.w / 2 - 0.0035, 0.016, 0); sign.rotation.y = -Math.PI / 2; tray.add(sign);
   colliders.push(new THREE.Box3(new THREE.Vector3(TRAY.x - TRAY.w / 2, TRAY.y, TRAY.z - TRAY.d / 2), new THREE.Vector3(TRAY.x + TRAY.w / 2, TRAY.y + 0.006, TRAY.z + TRAY.d / 2)));
+  boxWallColliders(TRAY.x, TRAY.y, TRAY.z, TRAY.w / 2 - 0.003, TRAY.d / 2 - 0.003, 0.03);   // [COLISÃO] paredes da bandeja (antes só o fundo)
   // [LIXEIRAS] corpo branco + saco plástico colorido por dentro (dobrado por cima da borda) + pedal
   const wm = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.42, metalness: 0.02 });
   const pm = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.5, metalness: 0.3 });
@@ -3919,6 +3928,7 @@ function markGauzeFallen(g) {                          // caiu no chão: contami
 const ALC_DROPS = 22;          // gotas que precisam cair na bancada (~1 s de despejo)
 const WIPERS_N = 4;
 const WIPER_BOX = { x: 0.615, z: 0.03 };                  // [WIPER] onde ficavam os sachês de AlcoolPrep
+boxWallColliders(WIPER_BOX.x, 0.75, WIPER_BOX.z, 0.075 - 0.0015, 0.075 - 0.0015, 0.035);   // [COLISÃO] paredes da caixa de wipers
 function buildWiperBox() {                                // caixa aberta de papelão branco/azul com os wipers dentro (só visual)
   const g = new THREE.Group(), W = 0.15, H = 0.035, t = 0.003;
   const mat = canvasMat(256, 64, (c, w, h) => { c.fillStyle = '#eef3f8'; c.fillRect(0, 0, w, h); c.fillStyle = '#2f7fd0'; c.fillRect(0, h - 14, w, 14);
