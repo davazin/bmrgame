@@ -3276,8 +3276,9 @@ const WASTES = [
   { x: -0.599, z: -0.19, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 },
   { x: -0.599, z: 0.13, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0x1f5fd1 },
   // [COLETOR] coletor pequeno de papelão para perfurocortantes/quimioterápicos, apoiado na bancada DENTRO da capela,
-  // no canto esquerdo: frascos e seringas vão direto para ele sem tirar as mãos da capela. Sem tampa móvel (boca aberta).
-  { x: -0.575, z: -0.975, w: 0.20, d: 0.15, h: 0.22, y: 0.578, liner: 0xef6c00, small: true },
+  // no canto direito junto à abertura frontal (logo atrás do vidro): frascos e seringas vão direto para ele sem tirar
+  // as mãos da capela. Sem tampa móvel (boca aberta).
+  { x: 0.58, z: -0.645, w: 0.20, d: 0.15, h: 0.22, y: 0.578, liner: 0xef6c00, small: true },
 ];
 const WASTE = WASTES[0];                                 // compatibilidade (guias etc.)
 (function buildFixedProps() {
