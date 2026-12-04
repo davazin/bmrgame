@@ -3275,6 +3275,9 @@ const TRAY = { x: 0.86, z: 0.19, w: 0.18, d: 0.14, y: 0.75 };           // [ERGO
 const WASTES = [
   { x: -0.599, z: -0.19, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 },
   { x: -0.599, z: 0.13, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0x1f5fd1 },
+  // [COLETOR] coletor pequeno de papelão para perfurocortantes/quimioterápicos, apoiado na bancada DENTRO da capela,
+  // no canto esquerdo: frascos e seringas vão direto para ele sem tirar as mãos da capela. Sem tampa móvel (boca aberta).
+  { x: -0.575, z: -0.975, w: 0.20, d: 0.15, h: 0.22, y: 0.578, liner: 0xef6c00, small: true },
 ];
 const WASTE = WASTES[0];                                 // compatibilidade (guias etc.)
 (function buildFixedProps() {
@@ -3293,6 +3296,7 @@ const WASTE = WASTES[0];                                 // compatibilidade (gui
   const wm = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.42, metalness: 0.02 });
   const pm = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.5, metalness: 0.3 });
   for (const W of WASTES) {
+    if (W.small) { buildSharpsBox(W); continue; }
     const box = new THREE.Group(); box.position.set(W.x, W.y, W.z); scene.add(box); W.group = box;
     const t = 0.01, H = W.h;
     const parts = [[0, H / 2, -W.d / 2 + t / 2, W.w, H, t], [0, H / 2, W.d / 2 - t / 2, W.w, H, t],
@@ -3303,14 +3307,62 @@ const WASTE = WASTES[0];                                 // compatibilidade (gui
     }
     const lm = new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.55, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
     const inner = new THREE.Mesh(new THREE.BoxGeometry(W.w - 2 * t - 0.004, H - 0.03, W.d - 2 * t - 0.004), lm);
-    inner.geometry.groups = inner.geometry.groups.filter((g, k) => k !== 2);   // sem a face de cima (saco aberto)
+    inner.geometry.groups = inner.geometry.groups.filter((g, k) => k !== 2); inner.material = Array(6).fill(inner.material);   // sem a face de cima (saco aberto)
     inner.position.y = (H - 0.03) / 2 + t; box.add(inner);
     const fold = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.008, 0.06, W.d + 0.008), lm);   // saco dobrado por fora da borda
-    fold.geometry.groups = fold.geometry.groups.filter((g, k) => k !== 2 && k !== 3);
+    fold.geometry.groups = fold.geometry.groups.filter((g, k) => k !== 2 && k !== 3); fold.material = Array(6).fill(fold.material);
     fold.position.y = H - 0.028; box.add(fold);
     const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, 0.05), pm); pedal.position.set(0, 0.03, W.d / 2 + 0.022); pedal.castShadow = true; box.add(pedal);
   }
 })();
+// [COLETOR] caixa de papelão branca com faixas laranja, rótulo de resíduo quimioterápico/perfurocortante,
+// saco laranja por dentro, aba de fechamento aberta para trás e alça de transporte na lateral
+function buildSharpsBox(W) {
+  const box = new THREE.Group(); box.position.set(W.x, W.y, W.z); scene.add(box); W.group = box;
+  const t = 0.005, H = W.h, OR = '#ef6c00';
+  const side = (w, h, front) => canvasMat(front ? 320 : 240, 352, (c, CW, CH) => {
+    c.fillStyle = '#f3efe6'; c.fillRect(0, 0, CW, CH);
+    c.fillStyle = OR; c.fillRect(0, 0, CW, CH * 0.11); c.fillRect(0, CH * 0.93, CW, CH * 0.07);
+    c.strokeStyle = '#555'; c.setLineDash([6, 5]); c.lineWidth = 2;           // linha pontilhada: limite de enchimento
+    c.beginPath(); c.moveTo(8, CH * 0.24); c.lineTo(CW - 8, CH * 0.24); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#555'; c.font = `bold ${front ? 15 : 13}px system-ui, sans-serif`; c.textAlign = 'center';
+    c.fillText('LIMITE DE ENCHIMENTO', CW / 2, CH * 0.22);
+    if (!front) {                                                             // lateral: recorte da alça
+      c.fillStyle = '#3a3a3a'; c.beginPath(); c.roundRect(CW * 0.25, CH * 0.14, CW * 0.5, CH * 0.05, 10); c.fill();
+      c.fillStyle = OR; c.font = 'bold 26px system-ui, sans-serif'; c.fillText('PERFURO-', CW / 2, CH * 0.55); c.fillText('CORTANTE', CW / 2, CH * 0.64);
+      return;
+    }
+    c.fillStyle = OR; c.beginPath(); c.moveTo(CW / 2, CH * 0.30); c.lineTo(CW / 2 + 52, CH * 0.53); c.lineTo(CW / 2 - 52, CH * 0.53); c.closePath(); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(CW / 2, CH * 0.35); c.lineTo(CW / 2 + 38, CH * 0.51); c.lineTo(CW / 2 - 38, CH * 0.51); c.closePath(); c.fill();
+    c.fillStyle = '#222'; c.font = 'bold 44px system-ui, sans-serif'; c.fillText('!', CW / 2, CH * 0.50);
+    c.fillStyle = '#222'; c.font = 'bold 22px system-ui, sans-serif';
+    c.fillText('RESÍDUO QUÍMICO', CW / 2, CH * 0.63); c.fillText('QUIMIOTERÁPICO', CW / 2, CH * 0.71);
+    c.fillStyle = OR; c.font = 'bold 19px system-ui, sans-serif'; c.fillText('PERFUROCORTANTE', CW / 2, CH * 0.80);
+    c.fillStyle = '#666'; c.font = '13px system-ui, sans-serif'; c.fillText('frascos · seringas · agulhas', CW / 2, CH * 0.87);
+  }, { roughness: 0.85 });
+  const plain = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.9 });
+  const front = side(W.w, H, true), lat = side(W.d, H, false);
+  const parts = [[0, H / 2, W.d / 2 - t / 2, W.w, H, t, front, 4], [0, H / 2, -W.d / 2 + t / 2, W.w, H, t, front, 5],
+                 [-W.w / 2 + t / 2, H / 2, 0, t, H, W.d, lat, 1], [W.w / 2 - t / 2, H / 2, 0, t, H, W.d, lat, 0], [0, t / 2, 0, W.w, t, W.d, plain, -1]];
+  for (const [x, y, z, w, h, d, mat, face] of parts) {
+    const mats = Array(6).fill(plain); if (face >= 0) mats[face] = mat;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m);
+    colliders.push(new THREE.Box3(new THREE.Vector3(W.x + x - w / 2, W.y + y - h / 2, W.z + z - d / 2), new THREE.Vector3(W.x + x + w / 2, W.y + y + h / 2, W.z + z + d / 2)));
+  }
+  const lm = new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(W.w - 2 * t - 0.003, H - 0.02, W.d - 2 * t - 0.003),
+    new THREE.MeshStandardMaterial({ color: 0x9a4200, roughness: 0.6, side: THREE.DoubleSide }));   // interior mais escuro: dá profundidade
+  inner.geometry.groups = inner.geometry.groups.filter((g, k) => k !== 2); inner.material = Array(6).fill(inner.material);   // saco aberto em cima
+  inner.position.y = (H - 0.02) / 2 + t + 0.0015; box.add(inner);
+  const fold = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.004, 0.03, W.d + 0.004), lm);   // saco dobrado sobre a borda
+  fold.geometry.groups = fold.geometry.groups.filter((g, k) => k !== 2 && k !== 3); fold.material = Array(6).fill(fold.material);
+  fold.position.y = H - 0.014; box.add(fold);
+  // aba de fechamento (tampa de papelão) aberta, inclinada para trás, com faixa laranja
+  const flapMat = canvasMat(200, 120, (c, CW, CH) => { c.fillStyle = '#f3efe6'; c.fillRect(0, 0, CW, CH); c.fillStyle = OR; c.fillRect(0, CH * 0.7, CW, CH * 0.3); c.fillStyle = '#555'; c.font = 'bold 16px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('FECHAR AQUI', CW / 2, CH * 0.45); }, { roughness: 0.85 });
+  const flapG = new THREE.Group(); flapG.position.set(0, H, -W.d / 2); flapG.rotation.x = -1.9; box.add(flapG);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(W.w, 0.003, W.d * 0.9), [plain, plain, flapMat, flapMat, plain, plain]);
+  flap.position.z = W.d * 0.45; flap.castShadow = true; flapG.add(flap);
+}
 // [REVISÃO] paredes do coletor com 15 mm na física (6 mm visuais + 9 mm por fora): itens rápidos não atravessam
 (function thickenWasteWalls() {
   for (const W of WASTES) {
@@ -3336,6 +3388,7 @@ function resetCleaning() {
   cleanCells = [];
   for (let iz = 0; iz < CLEAN.nz; iz++) for (let ix = 0; ix < CLEAN.nx; ix++) {
     const c = cleanCellCenter(ix, iz);
+    if (WASTES.some(W => W.small && Math.abs(c.x - W.x) < W.w / 2 && Math.abs(c.z - W.z) < W.d / 2)) continue;   // [COLETOR] célula sob o coletor
     cleanCells.push({ ix, iz, c, done: false });
   }
   if (!cleanOverlay) {
@@ -3493,6 +3546,7 @@ const wasteLid = new THREE.Group();                      // compatibilidade: tam
 (function buildWasteLids() {
   const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38 });
   WASTES.forEach((W, k) => {
+    if (W.small) return;                                 // [COLETOR] coletor de papelão: boca aberta, sem tampa
     const g = k === 0 ? wasteLid : new THREE.Group();
     g.position.set(W.x, W.y + W.h, W.z - W.d / 2 - 0.004); scene.add(g); W.lid = g; W.lidOpen = 0; W.lidWas = false;
     const lid = new THREE.Mesh(new RoundedBoxGeometry(W.w + 0.016, 0.018, W.d + 0.014, 2, 0.007), lm);
@@ -3506,6 +3560,7 @@ function updateWasteLid(dt) {
   const hs = [held[0], held[1], dragging].filter(Boolean).map(it => it.getWorldPosition(new THREE.Vector3()));
   const falling = items.filter(it => it.userData.toWaste).map(it => it.userData.toBin);
   for (const W of WASTES) {
+    if (W.small) continue;
     let want = falling.includes(W);
     for (const p of hs) if (Math.hypot(p.x - W.x, p.z - W.z) < 0.36 && p.y < W.y + W.h + 0.5) want = true;
     W.lidOpen += ((want ? 1 : 0) - W.lidOpen) * Math.min(1, dt * 7);
@@ -3513,7 +3568,7 @@ function updateWasteLid(dt) {
     if (want && !W.lidWas) sfxAt(W.lid.getWorldPosition(new THREE.Vector3()), (o, t) => noiseHit(o, t, 700, 1.5, 0.03, 0.22));
     W.lidWas = want;
   }
-  lidOpen = Math.max(...WASTES.map(W => W.lidOpen));
+  lidOpen = Math.max(...WASTES.filter(W => !W.small).map(W => W.lidOpen));
 }
 
 // ---------- esfregar: lenço encostado e em movimento (som e vibração), septo por fricção ----------
