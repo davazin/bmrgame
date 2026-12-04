@@ -3294,42 +3294,54 @@ function spiralPts(cx, y, cz, r0, r1, turns, a0 = 0, n = 90) {
 }
 function buildEquipo(mounted = false) {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
-  const ambar = new THREE.MeshStandardMaterial({ color: 0xe6a51e, roughness: 0.2, transparent: true, opacity: 0.5, depthWrite: false });
-  const camara = new THREE.MeshStandardMaterial({ color: 0xf3df7a, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false });
-  const laranja = new THREE.MeshStandardMaterial({ color: 0xf26a1b, roughness: 0.45 });
-  const azul = new THREE.MeshStandardMaterial({ color: 0x2c6fd8, roughness: 0.3 });
-  const verde = new THREE.MeshStandardMaterial({ color: 0x3fcf5a, roughness: 0.4 });
+  // [CHEMOSET] como a foto do produto (2026-12-04): câmara/spike cinza translúcidos, tubo fino lilás translúcido,
+  // pinça roxa pequena, filtro retangular cinza-claro (no meio do rolo), clamp roxo em laço e luer transparente na ponta
+  const ambar = new THREE.MeshStandardMaterial({ color: 0xb8aef0, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false });
+  const camara = new THREE.MeshStandardMaterial({ color: 0xc4c8cf, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false });
+  const roxo = new THREE.MeshStandardMaterial({ color: 0x4b3fa8, roughness: 0.4 });
+  const filtroM = new THREE.MeshStandardMaterial({ color: 0xd3d6db, roughness: 0.35, transparent: true, opacity: 0.92 });
+  const luerM = new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.1, transparent: true, opacity: 0.6, depthWrite: false });
   // eixo da câmara: x0 (lado do tubo) → x1 (spike), na altura y e no z dados
   let x0, x1, y, z, dir, path;
   if (!mounted) {
     x0 = 0.044; x1 = 0.08; y = 0.0075; z = 0; dir = 1;
-    path = [new THREE.Vector3(x0, y, z), new THREE.Vector3(x0 - 0.006, 0.004, z), ...spiralPts(0, 0.0025, 0, 0.038, 0.026, 2.6, 0)];
+    path = [new THREE.Vector3(x0, y, z), new THREE.Vector3(x0 - 0.006, 0.004, z), ...spiralPts(0, 0.0025, 0, 0.038, 0.025, 3.4, 0, 120)];
   } else {
     x0 = 0.152; x1 = 0.114; y = 0.01; z = -0.022; dir = -1;        // montado: spike para -X na porta de infusão
     path = [new THREE.Vector3(x0, y, z), new THREE.Vector3(x0 + 0.012, 0.013, z - 0.006), new THREE.Vector3(x0 + 0.004, 0.02, -0.048),
-      new THREE.Vector3(0.11, 0.025, -0.05), new THREE.Vector3(0.078, 0.0245, -0.028), ...spiralPts(0.048, 0.0245, 0, 0.028, 0.017, 2.4, -Math.PI / 2)];
+      new THREE.Vector3(0.11, 0.025, -0.05), new THREE.Vector3(0.078, 0.0245, -0.028), ...spiralPts(0.048, 0.0245, 0, 0.029, 0.019, 3.2, -Math.PI / 2, 120)];
   }
   const cx = (x0 + x1) / 2, L = Math.abs(x1 - x0);
   const along = (geo, xc) => geo.rotateZ(Math.PI / 2).translate(xc, y, z);
-  b.add(along(new THREE.CylinderGeometry(0.0075, 0.0075, L, 24), cx), camara);                         // câmara de gotejamento
-  b.add(along(new THREE.CylinderGeometry(0.0082, 0.0082, 0.004, 24), x1 - dir * 0.002), M.branco);      // tampa da câmara
-  b.add(along(new THREE.CylinderGeometry(0.0045, 0.0045, 0.009, 16), x1 + dir * 0.0045), M.branco);     // corpo do spike
-  b.add(along(new THREE.CylinderGeometry(0.0015, 0.0015, 0.006, 8), x1 + dir * 0.004).translate(0, 0.006, 0), M.branco);   // respiro
-  b.add(along(new THREE.CylinderGeometry(dir > 0 ? 0.0004 : 0.0024, dir > 0 ? 0.0024 : 0.0004, 0.022, 12), x1 + dir * 0.02), M.branco);   // spike
+  b.add(along(new THREE.CylinderGeometry(0.0055, 0.0055, L, 24), cx), camara);                         // câmara de gotejamento
+  b.add(along(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 24), x1 - dir * 0.002), camara);          // tampa da câmara
+  b.add(along(new THREE.CylinderGeometry(0.0042, 0.0042, 0.009, 16), x1 + dir * 0.0045), camara);       // corpo do spike
+  b.add(new THREE.BoxGeometry(0.004, 0.006, 0.004).translate(x1 + dir * 0.004, y + 0.0055, z), M.preto); // respiro com tampinha
+  b.add(along(new THREE.CylinderGeometry(dir > 0 ? 0.0004 : 0.0024, dir > 0 ? 0.0024 : 0.0004, 0.022, 12), x1 + dir * 0.02), camara);   // spike
   const curve = new THREE.CatmullRomCurve3(path);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 260, 0.0022, 8), ambar); tube.renderOrder = 2; g.add(tube);
-  const liq = new THREE.Mesh(new THREE.TubeGeometry(curve, 260, 0.0015, 6),
-    new THREE.MeshStandardMaterial({ color: 0xc9760c, roughness: 0.15, transparent: true, opacity: 0.85 }));
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 300, 0.0018, 8), ambar); tube.renderOrder = 2; g.add(tube);
+  const liq = new THREE.Mesh(new THREE.TubeGeometry(curve, 300, 0.0012, 6),
+    new THREE.MeshStandardMaterial({ color: 0x6f86d8, roughness: 0.1, transparent: true, opacity: 0.8 }));
   liq.renderOrder = 1; liq.geometry.setDrawRange(0, 0); g.add(liq);
-  const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.0068, 0.0068, 1, 20), new THREE.MeshStandardMaterial({ color: 0xdfeff6, transparent: true, opacity: 0.6, depthWrite: false }));
+  const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 1, 20), new THREE.MeshStandardMaterial({ color: 0xa9bde8, transparent: true, opacity: 0.6, depthWrite: false }));
   drip.rotation.z = Math.PI / 2; drip.visible = false; g.add(drip);
   // pinça rolete (laranja), 2 portas em Y (azuis) e ponta luer com tampa verde ao longo do caminho
   const at = (t) => curve.getPointAt(t), tan = t => curve.getTangentAt(t);
-  const piece = (t, geo, mat) => { const p = at(t), d = tan(t), m = new THREE.Mesh(geo, mat); m.position.copy(p); m.quaternion.setFromUnitVectors(YAXIS, d); m.castShadow = true; g.add(m); };
-  piece(mounted ? 0.07 : 0.1, new THREE.BoxGeometry(0.009, 0.022, 0.007), laranja);
-  piece(mounted ? 0.35 : 0.4, new THREE.CylinderGeometry(0.0035, 0.0035, 0.008, 12), azul);
-  piece(mounted ? 0.6 : 0.7, new THREE.CylinderGeometry(0.0035, 0.0035, 0.008, 12), azul);
-  piece(0.995, new THREE.CylinderGeometry(0.003, 0.003, 0.01, 12), verde);
+  const UPV = new THREE.Vector3(0, 1, 0);
+  const piece = (t, geo, mat) => { const p = at(t), d = tan(t), m = new THREE.Mesh(geo, mat); m.position.copy(p);   // Y ao longo do tubo, Z para cima
+    const xa = new THREE.Vector3().crossVectors(d, UPV).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, d, new THREE.Vector3().crossVectors(xa, d)));
+    m.castShadow = true; g.add(m); };
+  piece(mounted ? 0.06 : 0.09, new THREE.BoxGeometry(0.006, 0.016, 0.006), roxo);                      // pinça roxa pequena
+  const laco = new THREE.TorusGeometry(0.0045, 0.0013, 8, 20);                                           // clamp roxo em laço
+  piece(0.8, laco.translate(0.0045, 0, 0).rotateX(Math.PI / 2), roxo);
+  piece(0.8, new THREE.BoxGeometry(0.0035, 0.008, 0.003), roxo);
+  piece(0.975, new THREE.CylinderGeometry(0.0028, 0.0022, 0.01, 12), luerM);                            // luer transparente
+  piece(0.996, new THREE.CylinderGeometry(0.0032, 0.0032, 0.006, 12), luerM);                           // tampa do luer
+  // filtro retangular cinza-claro deitado no meio do rolo
+  const fc = mounted ? new THREE.Vector3(0.048, 0.0255, 0) : new THREE.Vector3(0, 0.0035, 0);
+  const filtro = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.005, 0.026, 2, 0.0015), filtroM); filtro.position.copy(fc); g.add(filtro);
+  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.0052, 0.018), new THREE.MeshStandardMaterial({ color: 0xeef0f3, roughness: 0.3 }));
+  tab.position.copy(fc).add(new THREE.Vector3(0, 0.0003, 0)); g.add(tab);
   b.finish(g, [camara]);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.userData.parts = { liq, drip, x0, x1, y, z, spikeTip: new THREE.Vector3(x1 + dir * 0.031, y, z) };
