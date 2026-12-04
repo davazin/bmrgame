@@ -4805,13 +4805,27 @@ function addNeedle(syrGroup) {                       // agulha 21G (canhão verd
 // partículas de aerossol (fluoresceína: verde-limão) que descem com o fluxo laminar e mancham onde caem
 const AERO_N = 1200, aero = [];
 const aeroPos = new Float32Array(AERO_N * 3).fill(-99);
+const aeroCol = new Float32Array(AERO_N * 4);
 const aeroGeo = new THREE.BufferGeometry(); aeroGeo.setAttribute('position', new THREE.BufferAttribute(aeroPos, 3));
-const aeroPts = new THREE.Points(aeroGeo, new THREE.PointsMaterial({ color: 0xc8ff3a, size: 0.0045, transparent: true, opacity: 0.95,
-  depthWrite: false, blending: THREE.AdditiveBlending }));
+aeroGeo.setAttribute('color', new THREE.BufferAttribute(aeroCol, 4));   // RGBA: alfa por partícula
+// [NÉVOA] textura suave (borda esfumada): cada partícula vira um "tufo" de névoa; juntas formam a nuvem de aerossol
+function softTex(blobs = 1, size = 64) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+  for (let k = 0; k < blobs; k++) {
+    const r = size * (k ? 0.16 + Math.random() * 0.16 : 0.5), a = k ? Math.random() * Math.PI * 2 : 0, d = k ? size * (0.08 + Math.random() * 0.2) : 0;
+    const x = size / 2 + Math.cos(a) * d, y = size / 2 + Math.sin(a) * d;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(255,255,255,${k ? 0.55 : 1})`); gr.addColorStop(0.45, `rgba(255,255,255,${k ? 0.3 : 0.55})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const aeroPts = new THREE.Points(aeroGeo, new THREE.PointsMaterial({ map: softTex(1), size: 0.02, vertexColors: true, transparent: true, opacity: 1,
+  depthWrite: false }));   // névoa normal (não aditiva): aparece também contra o inox claro
 aeroPts.frustumCulled = false; aeroPts.renderOrder = 6; scene.add(aeroPts);
 const STAIN_MAX = 500, stains = [];
-const stainMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0xc8ff3a, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }), STAIN_MAX);
+const stainMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),   // [NÉVOA] mancha difusa, borda esfumada
+  new THREE.MeshBasicMaterial({ color: 0xb8f03a, map: softTex(7, 128), transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }), STAIN_MAX);
 stainMesh.count = 0; stainMesh.renderOrder = 5; stainMesh.frustumCulled = false; scene.add(stainMesh);
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3();
 function emitAerosol(pos, amount, dir = null) {      // amount ~ "unidades" de exposição; 1 unidade ≈ 10 gotículas
@@ -4826,17 +4840,25 @@ function emitAerosol(pos, amount, dir = null) {      // amount ~ "unidades" de e
 }
 function addStain(p, onPad) {
   P.contam = (P.contam || 0) + 1;
+  pushStain(p, onPad, 0.007 + Math.random() * 0.006, 3);
+}
+// [NÉVOA] gotículas que caem perto se juntam: a mancha existente cresce em vez de nascer outra → área manchada
+function pushStain(p, onPad, r, lvl) {
+  for (const st of stains) if (Math.hypot(st.p.x - p.x, st.p.z - p.z) < st.r * 0.75) {
+    st.r = Math.min(0.045, Math.sqrt(st.r * st.r + r * r * 0.35)); st.lvl = Math.max(st.lvl || 3, lvl); drawStains(); return;
+  }
   if (stains.length >= STAIN_MAX) return;
-  stains.push({ p: new THREE.Vector3(p.x, (onPad ? table.top + 0.0035 : table.top + 0.0028), p.z), r: 0.0025 + Math.random() * 0.005 });
+  stains.push({ p: new THREE.Vector3(p.x, (onPad ? table.top + 0.0035 : table.top + 0.0028) + stains.length * 1e-6, p.z), r, lvl, rot: Math.random() * Math.PI * 2 });
   drawStains();
 }
 function drawStains() {
-  stains.forEach((st, k) => { _sm.compose(st.p, _sq, _ss.set(st.r, 1, st.r)); stainMesh.setMatrixAt(k, _sm); });
+  stains.forEach((st, k) => { _sq.setFromAxisAngle(YAXIS, st.rot || 0); _sm.compose(st.p, _sq, _ss.set(st.r, 1, st.r)); stainMesh.setMatrixAt(k, _sm); });
+  _sq.identity();
   stainMesh.count = stains.length; stainMesh.instanceMatrix.needsUpdate = true;
 }
 function wipeStains(p, r) {                          // descontaminação com a gaze
   const before = stains.length;
-  for (let k = stains.length - 1; k >= 0; k--) if (Math.hypot(stains[k].p.x - p.x, stains[k].p.z - p.z) < r) stains.splice(k, 1);
+  for (let k = stains.length - 1; k >= 0; k--) if (Math.hypot(stains[k].p.x - p.x, stains[k].p.z - p.z) < r + stains[k].r * 0.5) stains.splice(k, 1);
   if (stains.length !== before) drawStains();
 }
 function clearAerosol() {
@@ -4868,8 +4890,10 @@ function updateAerosol(dt) {
     if (dead) aero.splice(k, 1);
   }
   aeroPos.fill(-99);
-  aero.forEach((a, k) => { aeroPos[k * 3] = a.p.x; aeroPos[k * 3 + 1] = a.p.y; aeroPos[k * 3 + 2] = a.p.z; });
-  aeroGeo.attributes.position.needsUpdate = true;
+  aero.forEach((a, k) => { aeroPos[k * 3] = a.p.x; aeroPos[k * 3 + 1] = a.p.y; aeroPos[k * 3 + 2] = a.p.z;
+    const f = Math.min(1, (a.age || 0) / 0.12) * Math.min(1, a.life / 1.2) * (a.shade ??= 0.6 + Math.random() * 0.4);   // [NÉVOA] surge e se dissipa
+    aeroCol[k * 4] = 0.66; aeroCol[k * 4 + 1] = 0.9; aeroCol[k * 4 + 2] = 0.22; aeroCol[k * 4 + 3] = 0.55 * f; });
+  aeroGeo.attributes.position.needsUpdate = true; aeroGeo.attributes.color.needsUpdate = true;
 }
 function contamLine() {
   if (!isOpen()) return 'Contaminação por aerossol: 0 gotículas · sistema fechado (OncoSafe) ✓';
@@ -4891,7 +4915,7 @@ const CZ_GLOVE = [{ glove: 0 }, { glove: 1 }];           // as duas luvas como "
 const czLvl = new Map();                                  // objeto/luva → nível (0 limpo … 3 gotícula direta)
 const CZ_SPOT_MAX = 420, czSpots = [];
 const czMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
-  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, toneMapped: false }), CZ_SPOT_MAX);
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false }), CZ_SPOT_MAX);
 czMesh.count = 0; czMesh.frustumCulled = false; czMesh.renderOrder = 7; scene.add(czMesh);
 const CZ_COL = [null, new THREE.Color(0x86b84a), new THREE.Color(0xaee23e), new THREE.Color(0xc8ff3a)];
 const _czM = new THREE.Matrix4(), _czQ = new THREE.Quaternion(), _czS = new THREE.Vector3(), _czP = new THREE.Vector3(), _czZero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -4910,9 +4934,11 @@ function czSync() {                                     // chamado logo antes de
 function czObjFor(t) { return t.glove !== undefined ? anchorFor(t.glove) : t; }
 function czAddSpot(t, worldP, lvl) {
   const o = czObjFor(t); if (!o || czSpots.length >= CZ_SPOT_MAX) return;
-  if (czSpots.filter(s => s.t === t).length >= 24) return;
   o.updateWorldMatrix(true, false);
   const local = o.worldToLocal(worldP.clone());
+  const near = czSpots.find(s => s.t === t && s.local.distanceTo(local) < Math.max(0.006, s.r * 1.2));   // [NÉVOA] junta numa mancha
+  if (near) { near.r = Math.min(0.0075, near.r + 0.0006); return; }
+  if (czSpots.filter(s => s.t === t).length >= 24) return;
   if (t.glove !== undefined && local.length() > 0.035) local.setLength(0.035);   // marca fica na luva, não no ar
   const k = czSpots.length;
   czSpots.push({ t, obj: o, local, r: 0.0018 + Math.random() * 0.0016 + lvl * 0.0005 });
@@ -4955,8 +4981,8 @@ function czBench(t, p) {
   const now = performance.now();
   if (!absorb && lt >= 2 && lt - 1 > ls && stains.length < STAIN_MAX && now - (t.czDep || 0) > 400) {
     t.czDep = now;
-    const sp = new THREE.Vector3(p.x, (padSheetNear(p) ? table.top + 0.0035 : table.top + 0.0028), p.z);
-    stains.push({ p: sp, r: 0.003 + Math.random() * 0.003, lvl: lt - 1 }); drawStains(); uvAdd('bench', sp);
+    pushStain(p, padSheetNear(p), 0.006 + Math.random() * 0.004, lt - 1);
+    uvAdd('bench', new THREE.Vector3(p.x, table.top + 0.0028, p.z));
     P.contactN = (P.contactN || 0) + 1;
   }
 }
@@ -5756,13 +5782,13 @@ function uvSummarySpeech() {
 function buildUV() {
   uvRoot.clear(); uvGlove.forEach(m => m.parent?.remove(m)); uvGlove = [];
   const pts = P.uvPts || [];
-  const live = new Set(stains.map(st => `${st.p.x.toFixed(4)},${st.p.z.toFixed(4)}`));
+  const isLive = p => stains.some(st => Math.hypot(st.p.x - p.x, st.p.z - p.z) < st.r);
   for (const u of pts) {
     if (u.kind === 'glove') {
       const an = anchorFor(u.hand); if (!an || !u.local) continue;
       const m = new THREE.Mesh(UV_GEO_BALL, uvMat); m.scale.setScalar(0.003); m.position.copy(u.local); m.renderOrder = 30; an.add(m); uvGlove.push(m); continue;
     }
-    const bench = u.kind === 'bench', wiped = bench && !live.has(`${u.p.x.toFixed(4)},${u.p.z.toFixed(4)}`);
+    const bench = u.kind === 'bench', wiped = bench && !isLive(u.p);
     const m = new THREE.Mesh(u.kind === 'air' ? UV_GEO_BALL : UV_GEO_DOT, wiped ? uvMatFaint : uvMat);
     m.position.copy(u.p); if (u.kind !== 'air') m.position.y += 0.0016;
     m.scale.setScalar(u.kind === 'air' ? 0.0035 : 0.006 + Math.random() * 0.006); m.renderOrder = 30; uvRoot.add(m);
