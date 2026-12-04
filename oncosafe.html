@@ -669,6 +669,7 @@ function makeItemBody(item) {
     const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
     const now = performance.now();
     if (v > 0.35 && now - (u.lastHit || 0) > 90) { u.lastHit = now; impactSound(item, v); }
+    if (typeof czOnCollide === 'function') czOnCollide(item, e);   // [CONTATO]
   });
   world.addBody(body);
   body.sleep();                       // começa parado na mesa até alguém mexer
@@ -766,7 +767,7 @@ function applyHighlights(next) {
 // ---------- Mãos com luvas nitrílicas azuis ----------
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
 const _UP = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _s = new THREE.Vector3();
-const _qa = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _czGlove = new THREE.Color(0x9fd83a);
 class GloveHand {
   constructor(parent) {
     this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group);
@@ -788,7 +789,9 @@ class GloveHand {
     this.glow = (this.glow ?? 0) + (glow - (this.glow ?? 0)) * k;
     if (state !== 'livre') this.mat.emissive.lerp(target, k);
     this.mat.emissiveIntensity = this.glow;
-    this.mat.color.lerp(state === 'segurando' ? new THREE.Color(0x6fb0e8) : base, k);
+    const cz = Math.min(3, this.cz || 0) / 3;            // [CONTATO] luva contaminada fica esverdeada (fluoresceína)
+    this.mat.color.lerp((state === 'segurando' ? new THREE.Color(0x6fb0e8) : base).lerp(_czGlove, 0.55 * cz), k);
+    if (cz && state === 'livre') { this.mat.emissive.lerp(_czGlove, k); this.glow = Math.max(this.glow, 0.18 * cz); this.mat.emissiveIntensity = this.glow; }
   }
   sphere(p, r) { _m4.compose(p, _qa.identity(), _s.setScalar(r)); this.spheres.setMatrixAt(this.ns++, _m4); }
   bone(p, q, r) {
@@ -1069,6 +1072,7 @@ function holdItem(i, item) {
   u.heldBy = i; setHeldPhysics(item, true);
   gloveFlash[i] = 1;                       // luva pisca verde: confirma que pegou
   held[i] = item; history[i].length = 0;
+  czGrab(i, item);                         // [CONTATO] luva ↔ objeto
   wakeAll();
   const m = u.mass || 0.02;                // [REVISÃO] "peso" na pega: vibração proporcional à massa
   fx('grab', null, [i], m);
@@ -2694,6 +2698,9 @@ const I18N = {
   'Lenços que caíram no chão': ['Wipes dropped on the floor', 'Toallitas que cayeron al suelo'], 'Itens que caíram no chão': ['Items dropped on the floor', 'Objetos que cayeron al suelo'],
   'Vidro acima do limite (capela ligada)': ['Sash above the limit (cabinet on)', 'Vidrio por encima del límite (cabina encendida)'],
   'Gotículas de aerossol (contaminação)': ['Aerosol droplets (contamination)', 'Gotitas de aerosol (contaminación)'], 'Gotículas nas luvas': ['Droplets on gloves', 'Gotitas en los guantes'],
+  'Objetos contaminados (gotícula ou contato)': ['Contaminated objects (droplet or contact)', 'Objetos contaminados (gotita o contacto)'],
+  'Luva contaminada! Tudo o que ela tocar também fica contaminado.': ['Contaminated glove! Everything it touches becomes contaminated too.', '¡Guante contaminado! Todo lo que toque también queda contaminado.'],
+  'Contaminação por contato: o que está contaminado espalha para o que toca.': ['Contact contamination: whatever is contaminated spreads to what it touches.', 'Contaminación por contacto: lo contaminado se propaga a lo que toca.'],
   'Gotículas que saíram da capela': ['Droplets that left the cabinet', 'Gotitas que salieron de la cabina'], 'Manchas na bancada ao final': ['Stains on the bench at the end', 'Manchas en la mesa al final'],
   'Dicas mostradas': ['Hints shown', 'Pistas mostradas'], 'passos pulados': ['skipped steps', 'pasos saltados'], 'Lenços no chão': ['Wipes on floor', 'Toallitas en el suelo'],
   'itens no chão': ['items on floor', 'objetos en el suelo'], 'vidro alto': ['sash too high', 'vidrio alto'], 'Luz UV: aguarde…': ['UV light: please wait…', 'Luz UV: espere…'],
@@ -2910,8 +2917,8 @@ const I18N_FRAG = [
   ['desinfetado', 'disinfected', 'desinfectado'], ['Septo', 'Septum', 'Septo'], ['Purga', 'Purge', 'Purga'],
   ['Seringa', 'Syringe', 'Jeringa'], ['líquido', 'liquid', 'líquido'], ['Frasco', 'Vial', 'Vial'], ['Bolsa', 'Bag', 'Bolsa'],
   ['Balão', 'Balloon', 'Globo'], ['Pressão', 'Pressure', 'Presión'], ['equilibrada', 'balanced', 'equilibrada'], [' ar ', ' air ', ' aire '],
-  ['Contaminação', 'Contamination', 'Contaminación'], ['gotículas', 'droplets', 'gotitas'], ['luvas', 'gloves', 'guantes'],
-  ['fora da capela', 'outside the hood', 'fuera de la cabina'], ['manchas na bancada', 'stains on the surface', 'manchas en la mesa'], ['mín.', 'min.', 'mín.'],
+  ['luvas contaminadas', 'contaminated gloves', 'guantes contaminados'], ['Contaminação', 'Contamination', 'Contaminación'], ['gotículas', 'droplets', 'gotitas'], ['luvas', 'gloves', 'guantes'],
+  ['fora da capela', 'outside the hood', 'fuera de la cabina'], ['manchas na bancada', 'stains on the surface', 'manchas en la mesa'], ['objetos contaminados', 'contaminated objects', 'objetos contaminados'], ['mín.', 'min.', 'mín.'],
 ];
 function T(s) {
   if (!s || LANG === 'pt') return s;
@@ -4151,6 +4158,7 @@ function connectToVial() {
   P.vial.add(s); s.position.set(0, syrOnVialY(), 0); s.quaternion.identity();
   rebuildBody(P.vial, shapesFor(vialState(true)));
   if (isOpen()) emitAerosol(luerWorld(), 0.6);         // perfuração do septo
+  czSpread(s, P.vial, luerWorld());                    // [CONTATO] agulha ↔ septo
   P.syrOn = 'vial'; P.twist = null; controls.enabled = true;
   if (!renderer.xr.isPresenting && P.vial.userData.heldBy === null) standVial('up');   // PC: conjunto preso no suporte
   fx('snap', luerWorld());                             // [REVISÃO] som + vibração sincronizados
@@ -4183,6 +4191,7 @@ function connectToBag() {
   s.position.copy(bp.port).addScaledVector(bp.portAxis, -(isOpen() ? NEEDLE_IN : CON_IN) - tipLocalY());
   rebuildBody(P.bag, { ...shapeDef('bag'), shapes: [...SHAPES.bag.shapes, { type: 'cyl', r: 0.007, h: 0.1, pos: [bp.port.x + 0.05, bp.port.y, bp.port.z], axis: 'x' }] });
   P.syrOn = 'bag';
+  czSpread(s, P.bag, portWorld().p);                   // [CONTATO] agulha ↔ porta da bolsa
   fx('snap', portWorld().p);                           // [REVISÃO]
 }
 function detachFromBag(hand) {
@@ -4479,6 +4488,7 @@ function updateProcedure(dt) {
     if (id === 'ar_injetar' || id === 'inverter') P.hint = P.hint || 'Pressão positiva no frasco: aerossol escapando pela agulha!';
   }
   updateAerosol(dt);
+  updateContact(dt);                                   // [CONTATO]
 
   // etiqueta, bandeja e descarte
   if (reached('rotular') && !P.labelOn && P.label && items.includes(P.label)) {
@@ -4809,7 +4819,7 @@ function emitAerosol(pos, amount, dir = null) {      // amount ~ "unidades" de e
   for (let k = 0; k < n && aero.length < AERO_N; k++) {
     const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(0.12 + Math.random() * 0.45);
     if (dir) v.addScaledVector(dir, 0.25 + Math.random() * 0.3);
-    aero.push({ p: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004)), v, life: 3 + Math.random() * 3, escaped: false });
+    aero.push({ p: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004)), v, life: 3 + Math.random() * 3, age: 0, escaped: false });
   }
   P.emitted = (P.emitted || 0) + n;
   if (n > 4) sfxAt(pos, (o, t) => noiseHit(o, t, 5000, 1.2, 0.025, 0.12 + Math.min(0.25, amount * 0.02)));
@@ -4832,10 +4842,11 @@ function wipeStains(p, r) {                          // descontaminação com a 
 function clearAerosol() {
   aero.length = 0; stains.length = 0; drawStains(); aeroPos.fill(-99); aeroGeo.attributes.position.needsUpdate = true;
   Object.assign(P, { contam: 0, gloveHits: 0, escapedN: 0, emitted: 0, syrDirty: false, leakAcc: 0, stainsLeft: null, uvPts: [] });
+  if (typeof clearContact === 'function') clearContact();   // [CONTATO]
 }
 function updateAerosol(dt) {
   if (!aero.length) return;
-  const hands = [];
+  const hands = []; let czT0 = null;
   if (renderer.xr.isPresenting) for (let i = 0; i < 2; i++) { const a = anchorFor(i); if (a) hands.push(a.getWorldPosition(new THREE.Vector3())); }
   for (let k = aero.length - 1; k >= 0; k--) {
     const a = aero[k];
@@ -4844,11 +4855,12 @@ function updateAerosol(dt) {
     a.v.y -= 0.25 * dt;                                                    // sedimentação
     if (inCab && capelaOn) a.v.y += (-0.32 - a.v.y) * Math.min(1, 2.5 * dt);   // fluxo laminar empurra para baixo
     a.v.x += (Math.random() - 0.5) * 0.08 * dt; a.v.z += (Math.random() - 0.5) * 0.08 * dt;
-    a.p.addScaledVector(a.v, dt); a.life -= dt;
+    a.p.addScaledVector(a.v, dt); a.life -= dt; a.age = (a.age || 0) + dt;
     if (!a.escaped && a.p.z > table.maxZ + 0.03 && a.p.y > table.top) { a.escaped = true; P.escapedN = (P.escapedN || 0) + 1; }
     let dead = a.life <= 0;
     hands.forEach((h, hi) => { if (!dead && h.distanceTo(a.p) < 0.06) { P.gloveHits = (P.gloveHits || 0) + 1; P.contam = (P.contam || 0) + 1; dead = true;
-      const an = anchorFor(hi); if (an) uvAdd('glove', a.p, hi, an.worldToLocal(a.p.clone())); } });
+      const an = anchorFor(hi); if (an) uvAdd('glove', a.p, hi, an.worldToLocal(a.p.clone())); czMark(CZ_GLOVE[hi], 3, a.p, false); } });
+    if (!dead && a.age > 0.12 && a.p.y < table.top + 0.45) { if (!czT0) czT0 = czDropletTargets(); if (czDropletHit(czT0, a, dt)) dead = true; }   // [CONTATO] gotícula no objeto
     const overTable = a.p.x > table.minX && a.p.x < table.maxX && a.p.z > table.minZ && a.p.z < table.maxZ;
     if (!dead && overTable && a.p.y <= table.top + 0.003) { addStain(a.p, padSheetNear(a.p)); uvAdd('bench', a.p); dead = true; }
     if (!dead && a.p.y <= 0.01) { P.contam = (P.contam || 0) + 1; uvAdd('floor', a.p.clone().setY(0.002)); dead = true; }    // caiu no chão
@@ -4864,8 +4876,159 @@ function contamLine() {
   const c = P.contam || 0;
   let t = `Contaminação: ${c} gotículas` + (P.gloveHits ? ` · luvas: ${P.gloveHits}` : '') + (P.escapedN ? ` · fora da capela: ${P.escapedN}` : '');
   if (stains.length) t += ` · manchas na bancada: ${stains.length}`;
+  const co = czObjCount(), cg = czGloveCount();   // [CONTATO]
+  if (co) t += ` · objetos contaminados: ${co}`;
+  if (cg) t += ` · luvas contaminadas: ${cg}`;
   return t;
 }
+
+// ===================== [CONTATO] Contaminação por contato (sistema aberto) =====================
+// Gotícula que cai numa luva ou num objeto o contamina (nível 3). O que está contaminado passa a contaminação
+// para o que toca: luva ↔ objeto ao pegar, objeto ↔ objeto ao encostar (contato da física), luva/objeto ↔
+// bancada (pega a mancha ou deixa uma marca). Cada passagem perde força (3 → 2 → 1): espalha, mas não para sempre.
+// Marcas verdes (fluoresceína) ficam presas ao objeto/luva; a luva contaminada fica esverdeada.
+const CZ_GLOVE = [{ glove: 0 }, { glove: 1 }];           // as duas luvas como "objetos" contamináveis
+const czLvl = new Map();                                  // objeto/luva → nível (0 limpo … 3 gotícula direta)
+const CZ_SPOT_MAX = 420, czSpots = [];
+const czMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, toneMapped: false }), CZ_SPOT_MAX);
+czMesh.count = 0; czMesh.frustumCulled = false; czMesh.renderOrder = 7; scene.add(czMesh);
+const CZ_COL = [null, new THREE.Color(0x86b84a), new THREE.Color(0xaee23e), new THREE.Color(0xc8ff3a)];
+const _czM = new THREE.Matrix4(), _czQ = new THREE.Quaternion(), _czS = new THREE.Vector3(), _czP = new THREE.Vector3(), _czZero = new THREE.Matrix4().makeScale(0, 0, 0);
+function czSync() {                                     // chamado logo antes de desenhar: marcas acompanham o objeto/mão
+  if (!czSpots.length) return;
+  const seen = new Set();
+  for (let k = 0; k < czSpots.length; k++) {
+    const s = czSpots[k], o = s.obj;
+    if (!o.parent) { czMesh.setMatrixAt(k, _czZero); continue; }
+    if (!seen.has(o)) { o.updateWorldMatrix(true, false); seen.add(o); }
+    _czP.copy(s.local).applyMatrix4(o.matrixWorld);
+    czMesh.setMatrixAt(k, _czM.compose(_czP, _czQ, _czS.setScalar(s.r)));
+  }
+  czMesh.instanceMatrix.needsUpdate = true;
+}
+function czObjFor(t) { return t.glove !== undefined ? anchorFor(t.glove) : t; }
+function czAddSpot(t, worldP, lvl) {
+  const o = czObjFor(t); if (!o || czSpots.length >= CZ_SPOT_MAX) return;
+  if (czSpots.filter(s => s.t === t).length >= 24) return;
+  o.updateWorldMatrix(true, false);
+  const local = o.worldToLocal(worldP.clone());
+  if (t.glove !== undefined && local.length() > 0.035) local.setLength(0.035);   // marca fica na luva, não no ar
+  const k = czSpots.length;
+  czSpots.push({ t, obj: o, local, r: 0.0018 + Math.random() * 0.0016 + lvl * 0.0005 });
+  czMesh.setColorAt(k, CZ_COL[lvl]); czMesh.instanceColor.needsUpdate = true; czMesh.count = czSpots.length;
+}
+function czGloveTint() {
+  for (let i = 0; i < 2; i++) { const l = czLvl.get(CZ_GLOVE[i]) || 0; for (const g of [glovesHand[i], glovesCtrl[i]]) if (g) g.cz = l; }
+}
+// contamina o alvo com nível lvl no ponto (mundo); devolve true se mudou algo
+function czMark(t, lvl, worldP, viaContact = true) {
+  if (!isOpen() || !t || lvl <= 0) return false;
+  const prev = czLvl.get(t) || 0;
+  czAddSpot(t, worldP, lvl);
+  if (lvl <= prev) return false;
+  czLvl.set(t, lvl);
+  if (t.glove !== undefined) czGloveTint();
+  if (viaContact) {
+    P.contactN = (P.contactN || 0) + 1;
+    if (!P.czHinted) { P.czHinted = true; setHint(t.glove !== undefined ? 'Luva contaminada! Tudo o que ela tocar também fica contaminado.'
+      : 'Contaminação por contato: o que está contaminado espalha para o que toca.', 4500); }
+  }
+  return true;
+}
+// contato entre dois alvos: o mais contaminado passa para o outro (perde 1 nível)
+function czSpread(a, b, worldP) {
+  if (!isOpen() || !a || !b || a === b) return;
+  const la = czLvl.get(a) || 0, lb = czLvl.get(b) || 0;
+  if (la >= 2 && la - 1 > lb) czMark(b, la - 1, worldP);
+  else if (lb >= 2 && lb - 1 > la) czMark(a, lb - 1, worldP);
+}
+// bancada: alvo encosta no ponto p (na altura do tampo) → pega a mancha que estiver ali ou deixa uma marca
+function overBench(p) { return p.x > table.minX && p.x < table.maxX && p.z > table.minZ && p.z < table.maxZ; }
+function czBench(t, p) {
+  if (!isOpen() || !t || !overBench(p)) return;
+  let ls = 0;
+  for (const st of stains) if (Math.hypot(st.p.x - p.x, st.p.z - p.z) < st.r + 0.008) ls = Math.max(ls, st.lvl || 3);
+  const lt = czLvl.get(t) || 0;
+  if (ls >= 2 && ls - 1 > lt) { czMark(t, ls - 1, p); return; }
+  const absorb = t.glove === undefined && (P.gauzes || []).includes(t);   // lenço limpa: não deixa marca
+  const now = performance.now();
+  if (!absorb && lt >= 2 && lt - 1 > ls && stains.length < STAIN_MAX && now - (t.czDep || 0) > 400) {
+    t.czDep = now;
+    const sp = new THREE.Vector3(p.x, (padSheetNear(p) ? table.top + 0.0035 : table.top + 0.0028), p.z);
+    stains.push({ p: sp, r: 0.003 + Math.random() * 0.003, lvl: lt - 1 }); drawStains(); uvAdd('bench', sp);
+    P.contactN = (P.contactN || 0) + 1;
+  }
+}
+// física: dois corpos começaram a se tocar (cannon dispara 'collide' só no primeiro contato)
+function czOnCollide(item, e) {
+  if (!isOpen() || !czLvl.size && !stains.length) return;
+  const c = e.contact, p = new THREE.Vector3();
+  if (c.bi === item.userData.body) p.set(c.bi.position.x + c.ri.x, c.bi.position.y + c.ri.y, c.bi.position.z + c.ri.z);
+  else p.set(c.bj.position.x + c.rj.x, c.bj.position.y + c.rj.y, c.bj.position.z + c.rj.z);
+  const other = e.body?.userData?.item;
+  if (other) czSpread(item, other, p);
+  else if (Math.abs(p.y - table.top) < 0.012) czBench(item, p);
+}
+function czGrab(i, item) {                              // luva ↔ objeto ao pegar
+  if (!isOpen() || !renderer.xr.isPresenting) return;
+  const ap = anchorFor(i)?.getWorldPosition(new THREE.Vector3()); if (!ap) return;
+  czSpread(CZ_GLOVE[i], item, ap);
+}
+// gotícula dentro da caixa de um objeto: confirma com um raio na direção do movimento e marca a superfície
+const _czRay = new THREE.Raycaster(), _czDir = new THREE.Vector3();
+function czDropletTargets() {
+  const roots = new Set([...items, ...(P.objs || [])]), out = [];
+  for (const it of items) {
+    if (!it.parent || (P.discarded && P.discarded.has(it))) continue;
+    const b = new THREE.Box3().setFromObject(it);
+    if (b.isEmpty() || b.max.y < table.top - 0.05) continue;
+    out.push({ it, b });
+  }
+  return { roots, out };
+}
+function czDropletHit(T0, a, dt) {
+  for (const { it, b } of T0.out) {
+    if (!b.containsPoint(a.p)) continue;
+    if (a.miss > 6) return false;
+    _czDir.copy(a.v); const sp = _czDir.length(); if (sp < 1e-4) _czDir.set(0, -1, 0); else _czDir.divideScalar(sp);
+    _czRay.set(a.p.clone().addScaledVector(_czDir, -0.03), _czDir); _czRay.far = 0.045 + sp * dt;
+    const h = _czRay.intersectObject(it, true).find(x => x.object.visible && x.object.isMesh);
+    if (!h) { a.miss = (a.miss || 0) + 1; return false; }
+    let o = h.object; while (o && !T0.roots.has(o)) o = o.parent;
+    const t = o || it;
+    czMark(t, 3, h.point, false);
+    P.itemHits = (P.itemHits || 0) + 1; P.contam = (P.contam || 0) + 1;
+    return true;
+  }
+  return false;
+}
+// por quadro: luva livre encostando na bancada e objeto segurado encostando na bancada
+const czTouch = [false, false]; let czT = 0;
+function updateContact(dt) {
+  if (!isOpen() || (!czLvl.size && !stains.length)) return;
+  czT += dt; if (czT < 0.08) return; czT = 0;
+  if (renderer.xr.isPresenting) for (let i = 0; i < 2; i++) {
+    if (!sources[i] || held[i]) { czTouch[i] = false; continue; }
+    const p = anchorFor(i)?.getWorldPosition(new THREE.Vector3()); if (!p) continue;
+    const touch = overBench(p) && p.y < table.top + 0.022;
+    if (touch && !czTouch[i]) czBench(CZ_GLOVE[i], p.clone().setY(table.top));
+    czTouch[i] = touch;
+  }
+  for (const it of items) {
+    if (!heldOrMouse(it)) { it.userData.czTouch = false; continue; }
+    _box.setFromObject(it); _box.getCenter(_c);
+    const touch = overBench(_c) && _box.min.y < table.top + 0.004;
+    if (touch && !it.userData.czTouch) czBench(it, new THREE.Vector3(_c.x, table.top, _c.z));
+    it.userData.czTouch = touch;
+  }
+}
+function clearContact() {
+  czLvl.clear(); czSpots.length = 0; czMesh.count = 0; czTouch[0] = czTouch[1] = false; czGloveTint();
+  Object.assign(P, { contactN: 0, itemHits: 0, czHinted: false });
+}
+function czObjCount() { let n = 0; for (const [t, l] of czLvl) if (l > 0 && t.glove === undefined) n++; return n; }
+function czGloveCount() { return CZ_GLOVE.filter(g => (czLvl.get(g) || 0) > 0).length; }
 
 // ---------- botão "Sistema aberto / fechado" na mesa de inox ----------
 const MODE_POS = new THREE.Vector3(1.072, 0.75, -0.345);   // [ERGONOMIA]
@@ -5452,7 +5615,8 @@ function reportStep(id) {
 }
 function reportFinish() {
   R.done = true; R.total = (performance.now() - R.t0) / 1000; R.end = new Date();
-  R.contam = { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length, emitted: P.emitted || 0 };
+  R.contam = { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length, emitted: P.emitted || 0,
+    objs: czObjCount(), touch: P.contactN || 0 };   // [CONTATO]
   R.uv = uvCounts(); R.uv.left = stains.length;
   saveReport(snapReport());                             // histórico: cada participante fica registrado
   setTimeout(() => { if (P.allDone) { setUV(true); speak(T(uvSummarySpeech()), false); } }, 2500);   // [UV] teste de fluoresceína
@@ -5482,6 +5646,7 @@ function reportErrors(r) {
     ['Lenços que caíram no chão', r.err.gaze], ['Itens que caíram no chão', r.err.chao], ['Vidro acima do limite (capela ligada)', r.err.vidro],
     ['Quebras de técnica asséptica (conector)', r.err.assep || 0],
     ['Gotículas de aerossol (contaminação)', c.total], ['Gotículas nas luvas', c.gloves], ['Gotículas que saíram da capela', c.escaped], ['Manchas na bancada ao final', c.stains],
+    ['Objetos contaminados (gotícula ou contato)', c.objs || 0],
   ];
 }
 function uvLineOf(c) {
@@ -5505,11 +5670,12 @@ function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatór
     g.textAlign = 'right'; g.fillStyle = f.skipped ? '#9aa3ab' : '#ffffff'; g.font = 'bold 22px system-ui, sans-serif'; g.fillText(mmss2(f.t) + (f.skipped ? '*' : ''), 470, y); g.textAlign = 'left'; });
   // coluna direita: ocorrências
   g.fillStyle = '#8fb3cc'; g.font = 'bold 21px system-ui, sans-serif'; g.fillText(T('Ocorrências e contaminação').toUpperCase(), 520, 205, 480);
-  er.forEach(([t, n], k) => { const y = 238 + k * 33;
+  const erH = er.length > 8 ? 29 : 33;                 // [CONTATO] linha a mais: aperta um pouco
+  er.forEach(([t, n], k) => { const y = 238 + k * erH;
     g.fillStyle = '#e8edf2'; g.font = '21px system-ui, sans-serif'; g.fillText(T(t), 520, y, 400);
     g.textAlign = 'right'; g.fillStyle = n ? '#ff8a65' : '#7fe0a6'; g.font = 'bold 22px system-ui, sans-serif'; g.fillText(String(n), W - 30, y); g.textAlign = 'left'; });
   // rodapé: dica mais frequente, UV e próximo participante
-  let y = 238 + Math.max(ph.length, er.length) * 33 + 8;
+  let y = 238 + Math.max(ph.length * 33, er.length * erH) + 8;
   if (r.skipped.length) { g.fillStyle = '#9aa3ab'; g.font = '18px system-ui, sans-serif'; g.fillText(T('* fase com passos pulados'), 30, y - 2); y += 30; }
   if (top) { g.fillStyle = '#ffcc80'; g.font = '21px system-ui, sans-serif'; g.fillText(`${T('Dica mais frequente')}: ${T(top[0])} (${top[1]}×)`, 30, y, W - 60); y += 34; }
   g.fillStyle = '#b388ff'; g.font = 'bold 21px system-ui, sans-serif'; g.fillText(uvOn ? uvSummaryLine() : T('Luz UV: aguarde…'), 30, y, W - 60); y += 34;
@@ -5735,7 +5901,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
+window.game = { czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
@@ -5782,6 +5948,7 @@ renderer.setAnimationLoop(() => {
   updateResetButton(dt); updateModeButton(dt); updateExtraButtons(dt);
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
   grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
+  czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas
   renderer.render(scene, camera);
   grabVisualEnd();
 });
