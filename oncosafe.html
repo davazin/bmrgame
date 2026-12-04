@@ -3241,22 +3241,47 @@ function buildBag(adapter = true) {             // bolsa IV 100 mL deitada; port
   return g;
 }
 // ===================== [BAGGY] Baggy access e equipo Chemoset (BMR) =====================
-// Baggy access: spike com conector fechado (válvula sem agulha) que entra na porta de medicação da bolsa; a seringa
-// com o conector do OncoSafe se conecta nele por clique. Desenho no eixo Y: spike para baixo (y<0), válvula em cima.
-const BAGGY_TOP = 0.0245;                                 // topo da válvula (= ponto de conexão da seringa)
+// Baggy access (como o produto real, fotos do usuário 2026-12-04): corpo branco em T. Eixo principal Y: spike branco
+// agudo para baixo (y<0, com protetor transparente enquanto solto), cubo branco com furinhos e cabo amarelo com tampa
+// em cima. Conector lateral em +X (anel transparente, porca branca com rosca e luer branco): ali a seringa conecta
+// pelo conector de seringa. Pequena porta lateral oposta em -X.
+const BAGGY_SPIKE = 0.04, BAGGY_LUER = new THREE.Vector3(0.041, 0.011, 0);   // ponta do luer lateral (conexão da seringa)
 function buildBaggy() {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
-  const azul = new THREE.MeshStandardMaterial({ color: 0x2c6fd8, roughness: 0.3, transparent: true, opacity: 0.92 });
-  b.cyl(0.0006, -0.022, -0.006, M.branco, 12, 0, 0, 0.0022);           // spike (ponta fina)
-  b.cyl(0.0024, -0.006, 0, M.branco, 16);
-  b.cyl(0.0065, 0, 0.008, M.claro, 24);                                // colar que abraça a porta da bolsa
-  b.cyl(0.0058, 0.0005, 0.0075, M.branco, 24);
-  b.box(-0.011, 0.002, -0.0007, 0.011, 0.0065, 0.0007, M.branco);      // aletas de apoio dos dedos
-  b.cyl(0.0055, 0.008, 0.019, azul, 24);                               // corpo azul
-  b.cyl(0.0045, 0.019, BAGGY_TOP - 0.0005, M.branco, 24);              // válvula fechada
-  b.cyl(0.0032, BAGGY_TOP - 0.0005, BAGGY_TOP, M.borracha, 20);        // septo da válvula
-  b.finish(g, [M.claro]);
+  const amarelo = new THREE.MeshStandardMaterial({ color: 0xf5d80f, roughness: 0.55 });
+  const cinza = new THREE.MeshStandardMaterial({ color: 0x3a3d4a, roughness: 0.6 });
+  const anel = new THREE.MeshStandardMaterial({ color: 0xd9d6ee, roughness: 0.08, transparent: true, opacity: 0.6, depthWrite: false });
+  const X = (r0, r1, x0, x1, mat, seg = 24) => b.add(new THREE.CylinderGeometry(r1, r0, x1 - x0, seg).rotateZ(-Math.PI / 2).translate((x0 + x1) / 2, BAGGY_LUER.y, 0), mat);
+  b.cyl(0.0003, -BAGGY_SPIKE, -BAGGY_SPIKE + 0.008, M.branco, 12, 0, 0, 0.0018);   // ponta aguda do spike
+  b.cyl(0.0018, -BAGGY_SPIKE + 0.008, -0.012, M.branco, 16, 0, 0, 0.0026);
+  b.cyl(0.0032, -0.012, 0, M.branco, 16, 0, 0, 0.0036);
+  b.cyl(0.0062, 0, 0.002, M.branco, 28);                               // flange
+  b.cyl(0.0056, 0.002, 0.026, M.branco, 28);                           // cubo branco
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2;          // furinhos do cubo
+    b.add(new THREE.CylinderGeometry(0.0006, 0.0006, 0.0006, 8).rotateX(Math.PI / 2).translate(0, 0, 0.0056).rotateY(a).translate(0, 0.022, 0), cinza); }
+  b.cyl(0.0054, 0.026, 0.06, amarelo, 28, 0, 0, 0.0047);               // cabo amarelo (afina para a ponta)
+  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + Math.PI / 4;   // frisos do cabo
+    b.add(new THREE.BoxGeometry(0.0012, 0.028, 0.0012).translate(0, 0.042, 0.0052).rotateY(a), amarelo); }
+  b.cyl(0.0047, 0.06, 0.066, amarelo, 28, 0, 0, 0.0064);
+  b.cyl(0.007, 0.066, 0.072, amarelo, 28);                             // tampa amarela
+  b.box(-0.0016, 0.063, 0.0062, 0.0016, 0.07, 0.0082, amarelo);        // aba da tampa
+  // conector lateral (+X): haste, anel transparente, porca com rosca e luer branco
+  X(0.0024, 0.0024, 0.004, 0.012, M.branco, 16);
+  X(0.0058, 0.0058, 0.012, 0.017, anel);
+  X(0.0062, 0.0062, 0.017, 0.027, M.branco, 12);
+  X(0.0042, 0.0042, 0.027, BAGGY_LUER.x - 0.002, M.branco);
+  X(0.0048, 0.0048, 0.034, 0.0355, M.branco); X(0.0048, 0.0048, 0.0375, 0.039, M.branco);
+  X(0.0044, 0.0044, BAGGY_LUER.x - 0.002, BAGGY_LUER.x, M.branco);
+  b.add(new THREE.CylinderGeometry(0.0024, 0.0024, 0.0004, 16).rotateZ(-Math.PI / 2).translate(BAGGY_LUER.x + 0.0001, BAGGY_LUER.y, 0), cinza);
+  // porta lateral oposta (-X), curtinha, com centro escuro
+  X(0.0036, 0.0036, -0.012, -0.004, M.branco);
+  b.add(new THREE.CylinderGeometry(0.0022, 0.0022, 0.0004, 16).rotateZ(-Math.PI / 2).translate(-0.0121, BAGGY_LUER.y, 0), cinza);
+  b.finish(g, [anel]);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, BAGGY_SPIKE + 0.003, 20).translate(0, -(BAGGY_SPIKE + 0.003) / 2 - 0.0005, 0),
+    new THREE.MeshStandardMaterial({ color: 0xf3f7f9, roughness: 0.08, transparent: true, opacity: 0.45, depthWrite: false }));
+  cap.renderOrder = 2; g.add(cap);                                     // protetor transparente do spike
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData.parts = { spikeCap: cap };
   return g;
 }
 // equipo Chemoset: tubo âmbar enrolado, câmara de gotejamento, pinça rolete laranja, portas em Y azuis e spike.
@@ -3312,17 +3337,26 @@ function buildEquipo(mounted = false) {
 }
 const EQUIPO_ON_SHAPES = [ { type: 'box', half: [0.03, 0.004, 0.03], pos: [0.048, 0.024, 0] },
   { type: 'cyl', r: 0.0075, h: 0.05, pos: [0.135, 0.01, -0.022], axis: 'x' } ];
-function bagDef() { const d = shapeDef('bag'); if (P.equipoOn) d.shapes = [...d.shapes, ...EQUIPO_ON_SHAPES]; return d; }
+const BAGGY_ON_SHAPES = [ { type: 'cyl', r: 0.0062, h: 0.072, pos: [0.139, 0.01, 0.022], axis: 'x' },
+  { type: 'cyl', r: 0.006, h: 0.036, pos: [0.114, 0.03, 0.022] } ];
+function bagDef() { const d = shapeDef('bag'); if (P.equipoOn) d.shapes = [...d.shapes, ...EQUIPO_ON_SHAPES]; if (P.baggyOn) d.shapes = [...d.shapes, ...BAGGY_ON_SHAPES]; return d; }
 function bagParts() { return P.bag.children[0].userData.parts; }
-const baggyTipWorld = () => P.baggy.localToWorld(new THREE.Vector3(0, -0.012, 0));
+const baggyTipWorld = () => P.baggy.localToWorld(new THREE.Vector3(0, -0.02, 0));
 const equipoTipWorld = () => P.equipo.localToWorld(P.equipo.children[0].userData.parts.spikeTip.clone());
 const medPortWorld = () => P.bag.localToWorld(bagParts().medPort.clone().add(new THREE.Vector3(0.008, 0, 0)));
 const infPortWorld = () => P.bag.localToWorld(bagParts().infPort.clone().add(new THREE.Vector3(0.008, 0, 0)));
 function attachBaggy() {
   const it = P.baggy;
   detachFromPlay(it); P.bag.add(it);
-  it.quaternion.setFromUnitVectors(YAXIS, new THREE.Vector3(1, 0, 0)); it.position.copy(bagParts().medPort);
+  // spike entra todo na porta de medicação; o conector lateral fica para cima (a seringa desce na vertical)
+  const bp = bagParts();
+  it.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)));
+  it.position.copy(bp.medPort).add(new THREE.Vector3(0.004, 0, 0));
+  it.children[0].userData.parts.spikeCap.visible = false;            // protetor retirado
+  it.updateMatrix();
+  bp.port = BAGGY_LUER.clone().applyMatrix4(it.matrix); bp.portAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(it.quaternion).normalize();
   P.baggyOn = true;
+  rebuildBody(P.bag, bagDef());
   czSpread?.(it, P.bag, medPortWorld());                // [CONTATO]
   SFX.trava(it.getWorldPosition(new THREE.Vector3())); fx('snap', medPortWorld());
 }
@@ -3383,7 +3417,7 @@ const SHAPES = {
   almotolia: { mass: 0.22, com: [0, 0.05, 0], shapes: [ { type: 'cyl', r: 0.029, h: 0.13, pos: [0, 0.065, 0] },
     { type: 'cyl', r: 0.0045, h: 0.04, pos: [0, 0.16, 0] } ] },
   pad: { mass: 0.02, com: [0, 0.006, 0], shapes: [ { type: 'box', half: [0.06, 0.006, 0.045], pos: [0, 0.006, 0] } ] },
-  baggy: { mass: 0.004, com: [0, 0.002, 0], shapes: [ { type: 'cyl', r: 0.0065, h: 0.046, pos: [0, 0.001, 0] } ] },     // [BAGGY]
+  baggy: { mass: 0.007, com: [0, 0.02, 0], shapes: [ { type: 'cyl', r: 0.0062, h: 0.112, pos: [0, 0.016, 0] } ] },     // [BAGGY]
   equipo: { mass: 0.03, com: [0.01, 0.004, 0], shapes: [ { type: 'box', half: [0.041, 0.0035, 0.041], pos: [0, 0.0035, 0] },
     { type: 'cyl', r: 0.0075, h: 0.075, pos: [0.08, 0.0075, 0], axis: 'x' } ] },
   bag: { mass: 0.11, com: [0, 0.01, 0], shapes: [ { type: 'box', half: [0.085, 0.01, 0.055], pos: [0, 0.01, 0] },
@@ -4133,9 +4167,9 @@ function spawnProcedure() {
   P.bag = addProcItem(buildBag(isOpen()), 'Bolsa SF 0,9% 100 mL', new THREE.Vector3(0.88, T + 0.001, -0.15), 'bag', 'plastico',
     { grip: new THREE.Vector3(0, 0.01, 0), gripMode: 'palma' });
   if (!isOpen()) {                                     // [BAGGY] Baggy access (deitado) e equipo Chemoset (enrolado)
-    P.baggy = addProcItem(buildBaggy(), 'Baggy access', new THREE.Vector3(0.735, T + 0.0066, -0.2), 'baggy', 'plastico',
-      { grip: new THREE.Vector3(0, 0.008, 0), gripMode: 'vertical' });
-    P.baggy.quaternion.setFromEuler(new THREE.Euler(0, Math.PI / 2, Math.PI / 2, 'ZYX'));
+    P.baggy = addProcItem(buildBaggy(), 'Baggy access', new THREE.Vector3(0.72, T + 0.0064, -0.255), 'baggy', 'plastico',
+      { grip: new THREE.Vector3(0, 0.03, 0), gripMode: 'vertical' });
+    P.baggy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);      // deitado: conector lateral para cima
     P.baggy.userData.home.q.copy(P.baggy.quaternion); syncBodyFromItem(P.baggy);
     P.equipo = addProcItem(buildEquipo(), 'Equipo Chemoset', new THREE.Vector3(0.99, T + 0.001, -0.24), 'equipo', 'plastico',
       { grip: new THREE.Vector3(0.06, 0.008, 0), gripMode: 'palma' });
@@ -4536,7 +4570,8 @@ function connectToBag() {
   P.bag.add(s);
   s.quaternion.setFromUnitVectors(YAXIS, bp.portAxis);
   s.position.copy(bp.port).addScaledVector(bp.portAxis, -(isOpen() ? NEEDLE_IN : CON_IN) - tipLocalY());
-  rebuildBody(P.bag, { ...bagDef(), shapes: [...bagDef().shapes, { type: 'cyl', r: 0.007, h: 0.1, pos: [bp.port.x + 0.05, bp.port.y, bp.port.z], axis: 'x' }] });
+  const sc = bp.port.clone().addScaledVector(bp.portAxis, 0.05);
+  rebuildBody(P.bag, { ...bagDef(), shapes: [...bagDef().shapes, { type: 'cyl', r: 0.007, h: 0.1, pos: [sc.x, sc.y, sc.z], ...(Math.abs(bp.portAxis.y) > 0.7 ? {} : { axis: 'x' }) }] });
   P.syrOn = 'bag';
   czSpread(s, P.bag, portWorld().p);                   // [CONTATO] agulha ↔ porta da bolsa
   fx('snap', portWorld().p);                           // [REVISÃO]
