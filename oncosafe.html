@@ -303,8 +303,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;            // [REALISMO] PCF com raio: penumbra suave e ajustável
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;                      // [REALISMO] com o reflexo da sala a cena fica mais clara: exposição um pouco menor
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
@@ -325,8 +326,8 @@ camera.position.set(-0.35, 1.5, 0.95);
 rig.add(camera);
 
 // Iluminação do laboratório: luz geral + luz principal vinda do forro (com sombras) + 2 luzes dos painéis
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3ab, 0.75));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a939b, 0.3));   // [REALISMO] menos luz chapada: o reflexo da sala (IBL) faz a luz rebatida
+const sun = new THREE.DirectionalLight(0xfff6ec, 1.8);              // LED do forro ~5000 K
 sun.position.set(0.6, 2.75, 0.8);
 sun.target.position.set(0.3, 0.6, -0.5); scene.add(sun.target);
 for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4]]) {
@@ -335,7 +336,7 @@ for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4]]) {
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);                 // [REVISÃO] sombra concentrada na área de trabalho: ~1,7 mm por pixel (antes ~6 mm)
 Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 0.1, far: 6 });
-sun.shadow.bias = -0.0005;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.003; sun.shadow.radius = 3; sun.shadow.blurSamples = 8;   // [REALISMO] sombra macia
 scene.add(sun);
 
 // ---------- Laboratório (ambiente da sala; substituível pelo .glb do SketchUp) ----------
@@ -353,6 +354,43 @@ function canvasTex(w, h, draw, repeat) {
 }
 function seeded(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
+// ===================== [REALISMO] texturas PBR procedurais (sem sombra pintada): cor, rugosidade e relevo =====================
+function valueNoise(size, cells, seed) {                  // ruído suave que repete nas bordas (tileable)
+  const r = seeded(seed), g = new Float32Array(cells * cells);
+  for (let i = 0; i < g.length; i++) g[i] = r();
+  const out = new Float32Array(size * size), sm = t => t * t * (3 - 2 * t);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = x / size * cells, fy = y / size * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = sm(fx - x0), ty = sm(fy - y0);
+    const a = g[(y0 % cells) * cells + x0 % cells], b = g[(y0 % cells) * cells + (x0 + 1) % cells];
+    const c = g[((y0 + 1) % cells) * cells + x0 % cells], d = g[((y0 + 1) % cells) * cells + (x0 + 1) % cells];
+    out[y * size + x] = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+  }
+  return out;
+}
+function fbm(size, seed, octaves = [[4, 0.5], [16, 0.3], [64, 0.2]]) {
+  const out = new Float32Array(size * size);
+  octaves.forEach(([cells, amp], i) => { const n = valueNoise(size, cells, seed + i * 31); for (let k = 0; k < out.length; k++) out[k] += n[k] * amp; });
+  return out;
+}
+function dataTex(size, fill, repeat, srgb) {               // textura a partir de pixels (RGBA)
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), im = g.createImageData(size, size); fill(im.data); g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.anisotropy = 8; return t;
+}
+function normalFromHeight(hgt, size, strength, repeat) {   // mapa de normais (relevo fino) a partir de uma altura
+  return dataTex(size, d => {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const h = (xx, yy) => hgt[((yy + size) % size) * size + (xx + size) % size];
+      const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
+      d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+    }
+  }, repeat, false);
+}
+function roughTex(base, amp, hgt, size, repeat) {          // rugosidade variando (marcas de uso, polimento irregular)
+  return dataTex(size, d => { for (let k = 0; k < size * size; k++) { const v = Math.min(1, Math.max(0, base + (hgt[k] - 0.5) * amp)) * 255; d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = v; d[k * 4 + 3] = 255; } }, repeat, false);
+}
 function buildLab() {
   const W = LAB.maxX - LAB.minX, D = LAB.maxZ - LAB.minZ, H = LAB.H;
   const g = new THREE.Group();
@@ -369,15 +407,17 @@ function buildLab() {
   const S = (o) => new THREE.MeshStandardMaterial(o);
 
   // Materiais
-  const piso = S({ roughness: 0.55, map: canvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#d3d9dc'; c.fillRect(0, 0, w, h);
-    const r = seeded(7);
-    for (let i = 0; i < 2600; i++) {
-      c.fillStyle = r() < 0.5 ? 'rgba(90,105,115,.18)' : 'rgba(255,255,255,.35)';
-      c.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 3);
-    }
-    c.strokeStyle = 'rgba(120,130,138,.35)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h);
-  }, [W / 2, D / 2]) });
+  // [REALISMO] piso vinílico clínico: grânulos coloridos, emendas soldadas a cada 2 m, brilho irregular (rugosidade) e relevo fino
+  const pisoH = fbm(512, 11, [[8, 0.35], [32, 0.35], [128, 0.3]]), pRep = [W / 2, D / 2];
+  const piso = S({ roughness: 1, metalness: 0, map: canvasTex(1024, 1024, (c, w, h) => {
+    const n = fbm(256, 5, [[4, 0.6], [12, 0.4]]);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const v = n[y * 256 + x]; c.fillStyle = `rgb(${200 + v * 16},${208 + v * 14},${212 + v * 12})`; c.fillRect(x * 4, y * 4, 4, 4); }
+    const r = seeded(7), chips = ['rgba(92,108,120,.28)', 'rgba(140,152,160,.3)', 'rgba(255,255,255,.45)', 'rgba(70,96,120,.22)', 'rgba(170,180,186,.35)'];
+    for (let i = 0; i < 6000; i++) { c.fillStyle = chips[Math.floor(r() * chips.length)]; const s2 = 1.2 + r() * r() * 4;
+      c.beginPath(); c.ellipse(r() * w, r() * h, s2, s2 * (0.5 + r() * 0.5), r() * 3, 0, 7); c.fill(); }
+    c.fillStyle = 'rgba(105,118,128,.55)'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, h);   // cordão de solda das mantas
+  }, pRep), roughnessMap: roughTex(0.42, 0.45, pisoH, 512, pRep), normalMap: normalFromHeight(pisoH, 512, 2.2, pRep) });
+  piso.normalScale.set(0.18, 0.18);
   const forro = S({ roughness: 1, map: canvasTex(256, 256, (c, w, h) => {
     c.fillStyle = '#f3f4f5'; c.fillRect(0, 0, w, h);
     const r = seeded(3); c.fillStyle = 'rgba(0,0,0,.06)';
@@ -385,11 +425,14 @@ function buildLab() {
     c.strokeStyle = '#c9ced3'; c.lineWidth = 6; c.strokeRect(0, 0, w, h);
   }, [W / 0.625, D / 0.625]) });
   forro.emissive = new THREE.Color(0xffffff); forro.emissiveMap = forro.map; forro.emissiveIntensity = 0.45;  // forro claro
-  const parede = S({ color: 0xe8ecef, roughness: 0.9 });
+  const parH = fbm(256, 23, [[32, 0.5], [96, 0.5]]);         // [REALISMO] tinta acrílica com leve casca de laranja
+  const parede = S({ color: 0xe8ecef, roughness: 0.9, roughnessMap: roughTex(0.88, 0.18, parH, 256, [3, 2]), normalMap: normalFromHeight(parH, 256, 3, [3, 2]) });
+  parede.normalScale.set(0.04, 0.04);
   const rodape = S({ color: 0x7f8992, roughness: 0.6 });
   const faixa = S({ color: 0x005b9a, roughness: 0.5 });
   const branco = S({ color: 0xf3f5f6, roughness: 0.55 });
-  const tampo = S({ color: 0x2a2e33, roughness: 0.3 });
+  const tampH = fbm(256, 41, [[6, 0.6], [24, 0.4]]);          // [REALISMO] epóxi preto: brilho com marcas de uso
+  const tampo = S({ color: 0x24282d, roughness: 1, roughnessMap: roughTex(0.2, 0.3, tampH, 256, [4, 1]), envMapIntensity: 1.2 });
   const escuro = S({ color: 0x3a4047, roughness: 0.6 });
   const inox = S({ color: 0xc9cdd2, metalness: 0.9, roughness: 0.25 });
   const vidro = S({ color: 0xcfe4ec, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
@@ -4020,7 +4063,7 @@ function placeEnvProp(p) {
   const s = p.h / sz.y; m.scale.setScalar(s); m.position.set(-c.x * s, -bb.min.y * s, -c.z * s);
   g.add(m); g.position.set(p.x, p.y, p.z); g.rotation.y = p.ry; g.name = 'meshy_' + p.k;
   m.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; /* decoração: sem sombra projetada */ o.matrixAutoUpdate = true; } });
-  scene.add(g); g.updateMatrixWorld(true);
+  scene.add(g); g.updateMatrixWorld(true); if (typeof scheduleRoomEnv === 'function') scheduleRoomEnv();
   g.traverse(o => { o.matrixAutoUpdate = false; });        // estático: sem recalcular matrizes a cada quadro
 }
 for (const [k, b64] of Object.entries(ENV_GLB)) {
@@ -4034,6 +4077,27 @@ for (const [k, b64] of Object.entries(ENV_GLB)) {
     for (const p of ENV_PROPS) if (p.k === k) placeEnvProp(p);
   }, err => console.warn('Meshy ' + k + ':', err));
 }
+// ===================== [REALISMO] reflexos da própria sala: captura 360° do laboratório (uma vez, não a cada quadro) =====================
+const roomCubeRT = new THREE.WebGLCubeRenderTarget(256);
+const roomCubeCam = new THREE.CubeCamera(0.05, 20, roomCubeRT);
+roomCubeCam.position.set(0, 1.45, 0.35); scene.add(roomCubeCam);
+const roomPMREM = new THREE.PMREMGenerator(renderer);
+let roomEnvRT = null, roomEnvTimer = 0;
+function captureRoomEnv() {
+  if (renderer.xr.isPresenting) { roomEnvTimer = setTimeout(captureRoomEnv, 3000); return; }   // no VR espera sair (é rápido no PC)
+  const hidden = [];
+  for (const it of (typeof items !== 'undefined' ? items : [])) if (it.visible) { it.visible = false; hidden.push(it); }   // itens soltos não "pintam" o reflexo
+  roomCubeCam.update(renderer, scene);
+  for (const it of hidden) it.visible = true;
+  const rt = roomPMREM.fromCubemap(roomCubeRT.texture);
+  scene.environment = rt.texture; if (roomEnvRT) roomEnvRT.dispose(); roomEnvRT = rt;
+  scene.traverse(o => {                                  // a sala é quase toda branca: luz rebatida forte demais deixa tudo chapado
+    for (const m of [].concat(o.material || [])) { if (m.envMapIntensity === undefined) continue;
+      if (m.userData.envB === undefined) m.userData.envB = m.envMapIntensity;
+      m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? 1.0 : 0.42); }
+  });
+}
+function scheduleRoomEnv(ms = 600) { clearTimeout(roomEnvTimer); roomEnvTimer = setTimeout(captureRoomEnv, ms); }
 function almoLabel() {                                    // rótulo com texto (o do Meshy vem liso de propósito)
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0294, 0.0294, 0.05, 40, 1, true),
     canvasMat(512, 160, (c, w, h) => {
@@ -6637,6 +6701,7 @@ window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czOb
 // ---------- Loop ----------
 const clock = new THREE.Clock();
 const hoverPrev = [null, null];                        // [POLIMENTO]
+scheduleRoomEnv(1500);                                  // [REALISMO] primeira captura dos reflexos da sala
 renderer.setAnimationLoop(() => {
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
   const time = clock.elapsedTime;
