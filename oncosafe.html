@@ -2264,7 +2264,7 @@ function dressSash(parts) {
   for (const p of parts) (p.material.name === 'vidro' ? gBox : cBox).expandByObject(p);
   gBox.translate(off); cBox.translate(off);
   const glassMat = new THREE.MeshPhysicalMaterial({ name: 'vidro', color: 0xeef9ff, metalness: 0, roughness: 0.03,
-    transparent: true, opacity: 0.08, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });
+    transparent: true, opacity: 0.115, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });   // [VIDRO] tom do vidro duplo (pedido do usuário)
   const frameMat = new THREE.MeshPhysicalMaterial({ name: 'caixilho', color: 0xf6fafd, metalness: 0, roughness: 0.08,
     transparent: true, opacity: 0.1, clearcoat: 1, envMapIntensity: 1.2, side: THREE.FrontSide, depthWrite: false });
   for (const p of parts) {
