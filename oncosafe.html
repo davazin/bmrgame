@@ -2292,6 +2292,11 @@ function dressSash(parts) {
   ext.raycast = () => {};                            // não interfere no clique/pega da alça
   add(new THREE.BoxGeometry(gw, 0.004, 0.008), edge, 0, gBox.max.y + EXT - 0.002, gz, 2);
   for (const x of [gBox.min.x + 0.002, gBox.max.x - 0.002]) add(new THREE.BoxGeometry(0.004, gh + EXT, 0.008), edge, x, gy + EXT / 2, gz, 2);
+  // [VIDRO] vidro fixo superior (como numa janela de duas folhas), logo atrás do vidro móvel: com o vidro todo embaixo
+  // o topo dele fica abaixo do painel frontal; esta faixa fixa cobre do topo mais baixo até dentro do painel, sem fresta.
+  { const y0 = gBox.max.y + EXT + SASH_MIN - 0.03, y1 = 1.62, fz = gz - 0.007;
+    const fix = new THREE.Mesh(new THREE.PlaneGeometry(gw, y1 - y0), glassMat); fix.position.set(0, (y0 + y1) / 2, fz); fix.renderOrder = 2; fix.raycast = () => {}; capelaRef.add(fix);
+    for (const x of [gBox.min.x + 0.002, gBox.max.x - 0.002]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.004, y1 - y0, 0.006), edge); e.position.set(x, (y0 + y1) / 2, fz); e.renderOrder = 2; e.raycast = () => {}; capelaRef.add(e); } }
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
   const band = (x0, wd, a) => {
     const gr = g.createLinearGradient(x0, 0, x0 + wd, 0);
