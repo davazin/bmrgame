@@ -470,57 +470,297 @@ function buildLab() {
   trim(0, 0.1, rodape, 0.015);
   trim(1.02, 1.1, faixa);
 
-  // Bancadas com gabinetes, tampo em epóxi preto e armários aéreos com porta de vidro
+  // ===================== [DETALHES] bancadas, pia, estufa, armários e itens com mais detalhe =====================
+  const frente = S({ color: 0xf7f8f9, roughness: 0.42 });                 // frentes de gaveta/porta (laminado)
+  const aluminio = S({ color: 0xb9bec4, metalness: 0.85, roughness: 0.35 });
+  const vidroArm = S({ color: 0xdfeef4, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false });
+  const vidroLab = S({ color: 0xeaf5f9, roughness: 0.05, transparent: true, opacity: 0.38, depthWrite: false });
+  const vidroPorta = S({ color: 0x3a4650, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.42, depthWrite: false });
+  const plast = S({ color: 0xf1f1ee, roughness: 0.5 });
+  const borracha = S({ color: 0x1c1f22, roughness: 0.85 });
+  const latao = S({ color: 0xb8923a, metalness: 0.9, roughness: 0.3 });
+  const amarelo = S({ color: 0xf2c200, roughness: 0.5 });
+  const papel = S({ color: 0xfafafa, roughness: 0.9 });
+  const agar = S({ color: 0xc9844f, roughness: 0.3 });
+  const liquido = S({ color: 0x8fc6e8, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false });
+  const sabao = S({ color: 0xf3a7c6, roughness: 0.2, transparent: true, opacity: 0.75, depthWrite: false });
+  const tampaCores = [0x1f6fb2, 0xc62828, 0x2e7d32, 0xf2c200, 0x6a3fa0, 0xffffff].map(c => S({ color: c, roughness: 0.45 }));
+  const pastaCores = [0x1f6fb2, 0x2e7d32, 0xc62828, 0x37474f, 0xef6c00].map(c => S({ color: c, roughness: 0.5 }));
+  // Atlas de rótulos (8 x 4 células de 128 px): reagentes, caixas, extintor, lombadas
+  const RT = [
+    ['NaCl 0,9%', '#1f6fb2'], ['Álcool 70%', '#2e7d32'], ['Glicose 5%', '#ef6c00'], ['Água p/ inj.', '#0097a7'],
+    ['Hipoclorito 1%', '#c62828'], ['Tampão PBS', '#6a3fa0'], ['Clorexidina', '#ad1457'], ['Ringer lac.', '#455a64'],
+    ['Luvas nitrílicas', '#6a3fa0'], ['Seringas 10 mL', '#1f6fb2'], ['Agulhas 25x7', '#2e7d32'], ['Gaze estéril', '#0097a7'],
+    ['Máscaras PFF2', '#455a64'], ['Ponteiras 200µL', '#ef6c00'], ['Swabs', '#ad1457'], ['Tubos 15 mL', '#c62828']];
+  const atlas = canvasTex(1024, 512, (c) => {
+    const cell = (i, f) => { c.save(); c.translate((i % 8) * 128, Math.floor(i / 8) * 128); c.beginPath(); c.rect(0, 0, 128, 128); c.clip(); f(); c.restore(); };
+    const lines = (y0, n, w = 90) => { c.fillStyle = 'rgba(40,40,40,.45)'; for (let k = 0; k < n; k++) c.fillRect(14, y0 + k * 9, w - (k % 3) * 18, 3); };
+    RT.forEach(([t, col], i) => cell(i, () => {
+      c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, 128, 128);
+      c.fillStyle = col; c.fillRect(0, 0, 128, i < 8 ? 30 : 40);
+      c.fillStyle = '#fff'; c.font = `bold ${i < 8 ? 15 : 14}px system-ui, sans-serif`; c.textAlign = 'center';
+      c.fillText(i < 8 ? 'BMR LAB' : 'BMR Medical', 64, i < 8 ? 21 : 26);
+      c.fillStyle = '#1d2329'; c.font = 'bold 15px system-ui, sans-serif'; c.fillText(t, 64, i < 8 ? 52 : 66);
+      lines(i < 8 ? 64 : 80, 4);
+      if (i < 8) { c.fillStyle = '#fff'; c.strokeStyle = '#d32f2f'; c.lineWidth = 3; c.save(); c.translate(104, 108); c.rotate(Math.PI / 4);
+        c.fillRect(-9, -9, 18, 18); c.strokeRect(-9, -9, 18, 18); c.restore(); c.fillStyle = '#111'; c.fillRect(102, 101, 4, 9); c.fillRect(102, 112, 4, 3); }
+      else { c.fillStyle = '#111'; for (let k = 0; k < 22; k++) c.fillRect(70 + k * 2.4, 104, k % 3 ? 1.2 : 2, 16); }
+    }));
+    cell(16, () => {                                         // rótulo do extintor (PQS ABC)
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#c62828'; c.fillRect(0, 0, 128, 24);
+      c.fillStyle = '#fff'; c.font = 'bold 15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('EXTINTOR', 64, 18);
+      c.fillStyle = '#111'; c.font = 'bold 13px system-ui, sans-serif'; c.fillText('PQS  ABC  6 kg', 64, 42);
+      [['A', '#2e7d32', 0], ['B', '#c62828', 1], ['C', '#1f6fb2', 2]].forEach(([l, col, k]) => {
+        const x = 30 + k * 34; c.fillStyle = col; c.beginPath();
+        if (k === 0) { c.moveTo(x, 50); c.lineTo(x + 13, 74); c.lineTo(x - 13, 74); } else if (k === 1) c.rect(x - 12, 51, 24, 22); else c.arc(x, 62, 12, 0, 7);
+        c.fill(); c.fillStyle = '#fff'; c.font = 'bold 14px system-ui'; c.fillText(l, x, 69); });
+      lines(84, 4, 100);
+    });
+    cell(17, () => {                                         // mostrador do manômetro
+      c.fillStyle = '#ddd'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill();
+      c.lineWidth = 14; [['#c62828', 3.6, 4.2], ['#2e7d32', 4.2, 5.2], ['#c62828', 5.2, 5.8]].forEach(([col, a0, a1]) => { c.strokeStyle = col; c.beginPath(); c.arc(64, 64, 44, a0, a1); c.stroke(); });
+      c.strokeStyle = '#111'; c.lineWidth = 5; c.beginPath(); c.moveTo(64, 64); c.lineTo(64 + Math.cos(4.7) * 46, 64 + Math.sin(4.7) * 46); c.stroke();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(64, 64, 7, 0, 7); c.fill();
+    });
+    ['POP', 'FISPQ', 'REGISTROS', 'MANUAIS'].forEach((t, k) => cell(18 + k, () => {   // lombadas de pastas
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1d2329'; c.font = 'bold 26px system-ui'; c.textAlign = 'center';
+      c.save(); c.translate(64, 64); c.rotate(-Math.PI / 2); c.fillText(t, 0, 9); c.restore();
+    }));
+    cell(23, () => {                                         // placa da estufa
+      c.fillStyle = '#e9edf0'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#005b9a'; c.font = 'bold 22px system-ui'; c.textAlign = 'center';
+      c.fillText('BMR', 64, 52); c.fillStyle = '#3a4047'; c.font = 'bold 13px system-ui'; c.fillText('INCUBADORA', 64, 76); c.fillText('37 °C · CO₂', 64, 96);
+    });
+    cell(24, () => {                                         // risco biológico
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2c200'; c.strokeStyle = '#111'; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(64, 12); c.lineTo(118, 106); c.lineTo(10, 106); c.closePath(); c.fill(); c.stroke();
+      c.lineWidth = 5; for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * 2.094; c.beginPath(); c.arc(64 + Math.cos(a) * 13, 74 + Math.sin(a) * 13, 12, 0, 7); c.stroke(); }
+      c.fillStyle = '#111'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.fillText('INFECTANTE', 64, 122);
+    });
+    cell(25, () => { c.fillStyle = '#f2c200'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.font = 'bold 18px system-ui'; c.textAlign = 'center';
+      c.fillText('INSPEÇÃO', 64, 34); lines(50, 6, 100); c.fillStyle = '#111'; c.fillText('12/2026', 64, 118); });
+    cell(26, () => { c.fillStyle = '#f2c200'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.font = 'bold 13px system-ui'; c.textAlign = 'center';
+      c.fillText('PERFURO-', 64, 30); c.fillText('CORTANTE', 64, 46); c.lineWidth = 4; c.strokeStyle = '#111';
+      c.beginPath(); c.moveTo(64, 58); c.lineTo(100, 118); c.lineTo(28, 118); c.closePath(); c.stroke(); c.font = 'bold 34px system-ui'; c.fillText('!', 64, 114); });
+  });
+  const rotulo = S({ map: atlas, roughness: 0.55 });
+  const cellUV = (geo, i) => { const uv = geo.attributes.uv, u0 = (i % 8) / 8, v0 = 1 - (Math.floor(i / 8) + 1) / 4;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 8, v0 + uv.getY(k) / 4); return geo; };
+  const rbox = (x0, y0, z0, x1, y1, z1, mat, r = 0.006, seg = 1) => {
+    const rr = Math.min(r, (x1 - x0) / 2.05, (y1 - y0) / 2.05, (z1 - z0) / 2.05);
+    put(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, seg, rr), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  };
+  const cyl = (r, len, axis, x, y, z, mat, seg = 16, r2 = r) => { const c = new THREE.CylinderGeometry(r2, r, len, seg);
+    if (axis === 'x') c.rotateZ(Math.PI / 2); else if (axis === 'z') c.rotateX(Math.PI / 2); put(c, mat, x, y, z); };
+  const lathe = (pts, x, y, z, mat, seg = 16) => put(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), mat, x, y, z);
+  const tube = (pts, r, mat, seg = 20, rs = 8) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, rs, false), mat, 0, 0, 0);
+  const label = (i, w, h, x, y, z, ry = 0) => put(cellUV(new THREE.PlaneGeometry(w, h), i), rotulo, x, y, z, ry);
+  const band = (i, r, y0, y1, x, z, arc = 1.8, face = 0) => put(cellUV(new THREE.CylinderGeometry(r, r, y1 - y0, 14, 1, true, face - arc / 2, arc), i), rotulo, x, (y0 + y1) / 2, z);
+  const barHandle = (xc, y, z, len) => {                   // puxador em barra com dois apoios
+    cyl(0.006, len, 'x', xc, y, z + 0.03, inox, 10);
+    for (const s of [-1, 1]) cyl(0.005, 0.03, 'z', xc + s * (len / 2 - 0.015), y, z + 0.015, inox, 8);
+  };
+  // Itens de laboratório reutilizados nas prateleiras e bancadas
+  const bottle = (x, y, z, r, h, mat, capMat, li) => {
+    lathe([[0, 0], [r * 0.92, 0], [r, r * 0.12], [r, h * 0.7], [r * 0.82, h * 0.8], [r * 0.45, h * 0.86], [r * 0.42, h * 0.92], [0, h * 0.92]], x, y, z, mat, 14);
+    cyl(r * 0.5, h * 0.12, 'y', x, y + h * 0.96, z, capMat, 12);
+    if (li >= 0) band(li, r * 1.01, y + h * 0.2, y + h * 0.6, x, z);
+  };
+  const erlen = (x, y, z, r, h) => {
+    lathe([[0, 0.002], [r, 0.002], [r * 1.02, 0.012], [r * 0.36, h * 0.78], [r * 0.32, h], [r * 0.36, h * 1.02]], x, y, z, vidroLab, 16);
+    lathe([[0, 0.004], [r * 0.95, 0.004], [r * 0.98, 0.012], [r * 0.75, h * 0.3], [0, h * 0.3]], x, y, z, liquido, 14);
+  };
+  const beaker = (x, y, z, r, h, cheio) => {
+    lathe([[0, 0.002], [r, 0.002], [r, h], [r * 1.06, h * 1.02]], x, y, z, vidroLab, 16);
+    if (cheio) cyl(r * 0.96, h * cheio, 'y', x, y + h * cheio / 2 + 0.003, z, liquido, 14);
+  };
+  const petri = (x, y, z, n) => { for (let k = 0; k < n; k++) { const yy = y + k * 0.013;
+    cyl(0.044, 0.012, 'y', x, yy + 0.006, z, vidroLab, 16); cyl(0.041, 0.004, 'y', x, yy + 0.003, z, agar, 14); } };
+  const tipBox = (x, y, z, mat) => { rbox(x - 0.06, y, z - 0.045, x + 0.06, y + 0.05, z + 0.045, mat, 0.004);
+    rbox(x - 0.058, y + 0.05, z - 0.043, x + 0.058, y + 0.075, z + 0.043, vidroLab, 0.004); };
+  const pisseta = (x, y, z, li) => {
+    lathe([[0, 0], [0.034, 0], [0.036, 0.01], [0.036, 0.11], [0.026, 0.135], [0.014, 0.14], [0, 0.14]], x, y, z, plast, 14);
+    cyl(0.016, 0.02, 'y', x, y + 0.15, z, tampaCores[li % 6], 12);
+    tube([[x, y + 0.16, z], [x, y + 0.2, z], [x, y + 0.215, z + 0.03], [x, y + 0.2, z + 0.06]], 0.003, plast, 10, 6);
+    if (li >= 0) band(li, 0.0365, y + 0.03, y + 0.09, x, z);
+  };
+  const tubeRack = (x, y, z) => {
+    rbox(x - 0.1, y, z - 0.04, x + 0.1, y + 0.012, z + 0.04, plast, 0.003);
+    rbox(x - 0.1, y + 0.06, z - 0.04, x + 0.1, y + 0.07, z + 0.04, plast, 0.003);
+    for (const s of [-1, 1]) rbox(x + s * 0.095 - 0.005, y, z - 0.04, x + s * 0.095 + 0.005, y + 0.07, z + 0.04, plast, 0.002);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) {
+      const tx = x - 0.075 + i * 0.03, tz = z - 0.018 + j * 0.036;
+      cyl(0.008, 0.1, 'y', tx, y + 0.055, tz, vidroLab, 10); cyl(0.0095, 0.018, 'y', tx, y + 0.112, tz, tampaCores[(i + j * 2) % 6], 10);
+    }
+  };
+
+  // Bancadas com gabinetes, tampo em epóxi preto e armários aéreos com portas de correr em vidro
   for (const b of benchesLab) {
     const z0 = LAB.minZ, z1 = LAB.minZ + 0.65, { x0, x1 } = b;
+    const xs = x1 - 0.55, zc = z0 + 0.36, hole = b.sink ? { x0: xs - 0.22, x1: xs + 0.22, z0: zc - 0.17, z1: zc + 0.17 } : null;
     box(x0 + 0.02, 0, z0, x1 - 0.02, 0.1, z1 - 0.07, escuro);         // rodapé recuado
-    box(x0, 0.1, z0, x1, 0.86, z1 - 0.02, branco);                    // gabinete
-    const n = Math.max(1, Math.round((x1 - x0) / 0.5)), dw = (x1 - x0) / n;
+    box(x0 + 0.02, 0.098, z1 - 0.075, x1 - 0.02, 0.1, z1 - 0.07, aluminio);
+    // gabinete (com vão para a cuba da pia)
+    box(x0, 0.1, z0, x1, 0.66, z1 - 0.025, branco);
+    if (hole) { box(x0, 0.66, z0, hole.x0 - 0.02, 0.86, z1 - 0.025, branco); box(hole.x1 + 0.02, 0.66, z0, x1, 0.86, z1 - 0.025, branco); }
+    else box(x0, 0.66, z0, x1, 0.86, z1 - 0.025, branco);
+    const n = Math.max(1, Math.round((x1 - x0) / 0.5)), dw = (x1 - x0) / n, fz = z1 - 0.025;
     for (let i = 0; i < n; i++) {
-      const xa = x0 + i * dw, xc = xa + dw / 2;
-      if (i > 0) box(xa - 0.003, 0.12, z1 - 0.021, xa + 0.003, 0.845, z1 - 0.017, escuro);
-      box(xc - 0.07, 0.745, z1 - 0.02, xc + 0.07, 0.758, z1 + 0.004, inox);   // puxador da gaveta
-      box(xc - 0.07, 0.58, z1 - 0.02, xc + 0.07, 0.593, z1 + 0.004, inox);    // puxador da porta
+      const xa = x0 + i * dw, xb = xa + dw, xc = xa + dw / 2;
+      rbox(xa + 0.002, 0.696, fz, xb - 0.002, 0.852, fz + 0.019, frente, 0.004);   // frente da gaveta
+      rbox(xa + 0.002, 0.104, fz, xb - 0.002, 0.692, fz + 0.019, frente, 0.004);   // porta
+      barHandle(xc, 0.79, fz + 0.019, 0.16);
+      cyl(0.006, 0.18, 'y', xa + (i % 2 ? 0.05 : dw - 0.05), 0.56, fz + 0.049, inox, 10);   // puxador vertical da porta
+      for (const yy of [0.47, 0.65]) cyl(0.005, 0.03, 'z', xa + (i % 2 ? 0.05 : dw - 0.05), yy, fz + 0.034, inox, 8);
     }
-    box(x0 + 0.01, 0.678, z1 - 0.021, x1 - 0.01, 0.684, z1 - 0.017, escuro);
-    box(x0 - 0.01, 0.86, z0, x1 + 0.01, BENCH_TOP, z1 + 0.02, tampo);
-    box(x0, BENCH_TOP, z0, x1, 1.0, z0 + 0.015, tampo);                // espelho do tampo
+    // tampo epóxi com borda arredondada (recortado na pia) e espelho
+    if (hole) {
+      rbox(x0 - 0.01, 0.86, z0, hole.x0, BENCH_TOP, z1 + 0.02, tampo, 0.008);
+      rbox(hole.x1, 0.86, z0, x1 + 0.01, BENCH_TOP, z1 + 0.02, tampo, 0.008);
+      box(hole.x0 - 0.005, 0.86, z0, hole.x1 + 0.005, BENCH_TOP, hole.z0, tampo);
+      rbox(hole.x0 - 0.005, 0.86, hole.z1, hole.x1 + 0.005, BENCH_TOP, z1 + 0.02, tampo, 0.008);
+    } else rbox(x0 - 0.01, 0.86, z0, x1 + 0.01, BENCH_TOP, z1 + 0.02, tampo, 0.008, 2);
+    rbox(x0, BENCH_TOP - 0.01, z0, x1, 1.0, z0 + 0.015, tampo, 0.005);   // espelho do tampo
     // armário aéreo
     const za = z0 + 0.35, y0 = 1.5, y1 = 2.2;
     box(x0, y0, z0, x1, y1, z0 + 0.02, branco);
-    box(x0, y0, z0, x0 + 0.02, y1, za, branco); box(x1 - 0.02, y0, z0, x1, y1, za, branco);
-    box(x0, y0, z0, x1, y0 + 0.02, za, branco); box(x0, y1 - 0.02, z0, x1, y1, za, branco);
-    box(x0 + 0.02, 1.84, z0 + 0.02, x1 - 0.02, 1.86, za - 0.02, branco);
-    for (let i = 1; i < n; i++) box(x0 + i * dw - 0.012, y0, za - 0.012, x0 + i * dw + 0.012, y1, za, branco);
-    box(x0 + 0.02, y0 + 0.02, za - 0.01, x1 - 0.02, y1 - 0.02, za - 0.004, vidro);
-    // frascos e caixas nas prateleiras
+    rbox(x0, y0, z0, x0 + 0.02, y1, za, branco, 0.004); rbox(x1 - 0.02, y0, z0, x1, y1, za, branco, 0.004);
+    rbox(x0, y0, z0, x1, y0 + 0.02, za, branco, 0.004); rbox(x0 - 0.01, y1 - 0.02, z0, x1 + 0.01, y1 + 0.01, za + 0.012, branco, 0.005);
+    box(x0 + 0.02, 1.84, z0 + 0.02, x1 - 0.02, 1.86, za - 0.04, branco);
+    box(x0 + 0.02, 1.84, za - 0.045, x1 - 0.02, 1.862, za - 0.04, aluminio);      // fita de borda da prateleira
+    for (let i = 1; i < n; i++) box(x0 + i * dw - 0.01, y0, z0 + 0.02, x0 + i * dw + 0.01, y1, za - 0.035, branco);
+    box(x0 + 0.03, y0 - 0.006, za - 0.06, x1 - 0.03, y0, za - 0.04, led);          // fita de LED sob o armário
+    box(x0 + 0.02, y0 + 0.02, za - 0.035, x1 - 0.02, y0 + 0.032, za, aluminio);    // trilhos das portas
+    box(x0 + 0.02, y1 - 0.032, za - 0.035, x1 - 0.02, y1 - 0.02, za, aluminio);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) {                     // 2 portas de correr por módulo
+      const dx0 = x0 + 0.02 + i * dw + k * (dw / 2 - 0.03), dx1 = dx0 + dw / 2 + 0.01, dz = za - (k ? 0.03 : 0.012), fy0 = y0 + 0.032, fy1 = y1 - 0.032, f = 0.016;
+      box(dx0, fy0, dz - 0.006, dx1, fy0 + f, dz, aluminio); box(dx0, fy1 - f, dz - 0.006, dx1, fy1, dz, aluminio);
+      box(dx0, fy0, dz - 0.006, dx0 + f, fy1, dz, aluminio); box(dx1 - f, fy0, dz - 0.006, dx1, fy1, dz, aluminio);
+      box(dx0 + f, fy0 + f, dz - 0.004, dx1 - f, fy1 - f, dz - 0.002, vidroArm);
+      const hx = k ? dx1 - 0.03 : dx0 + 0.03; box(hx - 0.006, 1.74, dz, hx + 0.006, 1.96, dz + 0.012, aluminio);   // puxador
+    }
+    // itens nas prateleiras: frascos com rótulo, caixas, pastas, vidraria e caixas de ponteiras
     const r = seeded(Math.round((x0 + 5) * 100));
     for (const shelf of [y0 + 0.02, 1.86]) {
-      for (let x = x0 + 0.08; x < x1 - 0.08; x += 0.07 + r() * 0.06) {
-        const k = r(), z = z0 + 0.1 + r() * 0.12;
-        if (k < 0.45) cylY(0.025 + r() * 0.015, shelf, shelf + 0.09 + r() * 0.08, x, z, k < 0.25 ? ambar : branco, 12);
-        else if (k < 0.85) { const w = 0.05 + r() * 0.05, h = 0.07 + r() * 0.1; box(x - w / 2, shelf, z - 0.04, x + w / 2, shelf + h, z + 0.04, caixaCores[Math.floor(r() * 5)]); x += w / 2; }
+      for (let x = x0 + 0.07; x < x1 - 0.1;) {
+        const k = r(), z = z0 + 0.13 + r() * 0.06;
+        if (k < 0.3) { const rr = 0.022 + r() * 0.014, hh = 0.1 + r() * 0.09, li = Math.floor(r() * 8);
+          bottle(x + rr, shelf, z, rr, hh, r() < 0.45 ? ambar : plast, tampaCores[Math.floor(r() * 6)], li); x += rr * 2 + 0.015; }
+        else if (k < 0.55) { const w = 0.07 + r() * 0.06, h = 0.08 + r() * 0.1, d = 0.1 + r() * 0.06, li = 8 + Math.floor(r() * 8);
+          rbox(x, shelf, z - d / 2, x + w, shelf + h, z + d / 2, plast, 0.003);
+          label(li, w * 0.92, Math.min(h * 0.9, w * 0.92), x + w / 2, shelf + h / 2, z + d / 2 + 0.001); x += w + 0.012; }
+        else if (k < 0.68) { const nb = 3 + Math.floor(r() * 3);                         // pastas de arquivo
+          for (let j = 0; j < nb; j++) { const bx = x + j * 0.042, hh = 0.27;
+            rbox(bx, shelf, z - 0.12, bx + 0.038, shelf + hh, z + 0.1, pastaCores[(j + Math.floor(k * 50)) % 5], 0.003);
+            label(18 + (j % 4), 0.026, 0.12, bx + 0.019, shelf + 0.16, z + 0.1011); }
+          x += nb * 0.042 + 0.015; }
+        else if (k < 0.8) { const rr = 0.035 + r() * 0.015; erlen(x + rr, shelf, z, rr, 0.13 + r() * 0.05); x += rr * 2 + 0.02; }
+        else if (k < 0.9) { tipBox(x + 0.06, shelf, z, tampaCores[Math.floor(r() * 4)]); x += 0.135; }
+        else { const rr = 0.03 + r() * 0.012; beaker(x + rr, shelf, z, rr, 0.08 + r() * 0.03, r() < 0.5 ? 0.4 : 0); x += rr * 2 + 0.02; }
+        x += r() * 0.03;
       }
     }
-    if (b.sink) {                                          // pia em inox com torneira
-      const xs = x1 - 0.55, zc = z0 + 0.36;
-      box(xs - 0.26, BENCH_TOP - 0.004, zc - 0.21, xs + 0.26, BENCH_TOP + 0.004, zc + 0.21, inox);
-      box(xs - 0.22, BENCH_TOP + 0.004, zc - 0.17, xs + 0.22, BENCH_TOP + 0.006, zc + 0.17, escuro);
-      cylY(0.016, BENCH_TOP, 1.2, xs, z0 + 0.09, inox);
-      box(xs - 0.012, 1.19, z0 + 0.08, xs + 0.012, 1.215, z0 + 0.3, inox);
-      cylY(0.012, 1.14, 1.2, xs, z0 + 0.29, inox);
-      box(xs + 0.33, 1.12, z0, xs + 0.43, 1.3, z0 + 0.09, branco);      // saboneteira
-      box(xs - 0.62, 1.08, z0, xs - 0.32, 1.42, z0 + 0.12, branco);     // papel-toalha
-      box(xs - 0.6, 1.1, z0 + 0.12, xs - 0.34, 1.13, z0 + 0.125, escuro);
+    if (b.sink) {                                          // pia: cuba funda em inox, torneira bica alta e acionamento por cotovelo
+      const tb = BENCH_TOP, bot = tb - 0.21, zb = z0 + 0.09;
+      box(hole.x0, bot, hole.z0, hole.x1, bot + 0.006, hole.z1, inox);                       // fundo
+      box(hole.x0 - 0.006, bot, hole.z0, hole.x0, tb, hole.z1, inox); box(hole.x1, bot, hole.z0, hole.x1 + 0.006, tb, hole.z1, inox);
+      box(hole.x0, bot, hole.z0 - 0.006, hole.x1, tb, hole.z0, inox); box(hole.x0, bot, hole.z1, hole.x1, tb, hole.z1 + 0.006, inox);
+      rbox(hole.x0 - 0.045, tb - 0.001, hole.z0 - 0.045, hole.x1 + 0.045, tb + 0.005, hole.z0, inox, 0.002);   // borda (aba) da cuba
+      rbox(hole.x0 - 0.045, tb - 0.001, hole.z1, hole.x1 + 0.045, tb + 0.005, hole.z1 + 0.04, inox, 0.002);
+      rbox(hole.x0 - 0.045, tb - 0.001, hole.z0, hole.x0, tb + 0.005, hole.z1, inox, 0.002);
+      rbox(hole.x1, tb - 0.001, hole.z0, hole.x1 + 0.045, tb + 0.005, hole.z1, inox, 0.002);
+      cyl(0.038, 0.003, 'y', xs, bot + 0.0075, zc + 0.05, inox, 20); cyl(0.03, 0.004, 'y', xs, bot + 0.0075, zc + 0.05, escuro, 20);   // ralo
+      for (const s of [-1, 0, 1]) box(xs - 0.026, bot + 0.0095, zc + 0.05 + s * 0.012 - 0.002, xs + 0.026, bot + 0.0105, zc + 0.05 + s * 0.012 + 0.002, inox);
+      cyl(0.028, 0.02, 'y', xs, tb + 0.01, zb, inox, 18);                                   // base da torneira
+      tube([[xs, tb + 0.015, zb], [xs, tb + 0.2, zb], [xs, tb + 0.33, zb + 0.04], [xs, tb + 0.345, zb + 0.11], [xs, tb + 0.31, zb + 0.18], [xs, tb + 0.23, zb + 0.2]], 0.011, inox, 32, 10);
+      cyl(0.0135, 0.025, 'y', xs, tb + 0.22, zb + 0.2, inox, 14); cyl(0.009, 0.004, 'y', xs, tb + 0.206, zb + 0.2, escuro, 12);   // arejador
+      for (const s of [-1, 1]) {                                                            // alavancas de cotovelo
+        cyl(0.02, 0.05, 'y', xs + s * 0.11, tb + 0.025, zb, inox, 16); cyl(0.012, 0.02, 'y', xs + s * 0.11, tb + 0.06, zb, inox, 12);
+        const lv = new THREE.BoxGeometry(0.012, 0.012, 0.17); lv.rotateY(s * 0.35); put(lv, inox, xs + s * 0.11 + s * 0.028, tb + 0.065, zb + 0.08);
+        cyl(0.006, 0.012, 'y', xs + s * 0.11, tb + 0.074, zb, s < 0 ? vermelho : azul, 10);
+      }
+      // saboneteira com visor e alavanca
+      rbox(xs + 0.33, 1.12, z0, xs + 0.43, 1.32, z0 + 0.09, plast, 0.015, 2);
+      box(xs + 0.36, 1.17, z0 + 0.09, xs + 0.40, 1.26, z0 + 0.0915, sabao);
+      rbox(xs + 0.34, 1.11, z0 + 0.05, xs + 0.42, 1.135, z0 + 0.1, escuro, 0.006);
+      cyl(0.005, 0.015, 'y', xs + 0.38, 1.1, z0 + 0.045, escuro, 8);
+      // dispenser de papel-toalha com visor, chave e folha saindo
+      rbox(xs - 0.62, 1.08, z0, xs - 0.32, 1.42, z0 + 0.12, plast, 0.02, 2);
+      box(xs - 0.53, 1.28, z0 + 0.119, xs - 0.41, 1.36, z0 + 0.1215, vidroEscuro);
+      cyl(0.008, 0.006, 'z', xs - 0.47, 1.39, z0 + 0.122, inox, 12);
+      box(xs - 0.6, 1.085, z0 + 0.06, xs - 0.34, 1.09, z0 + 0.11, escuro);
+      box(xs - 0.56, 1.0, z0 + 0.094, xs - 0.38, 1.085, z0 + 0.097, papel);
+      // coletor de perfurocortantes (amarelo) no canto da bancada
+      rbox(2.7, tb, z0 + 0.04, 2.9, tb + 0.2, z0 + 0.19, amarelo, 0.006, 2);
+      rbox(2.7, tb + 0.2, z0 + 0.04, 2.9, tb + 0.23, z0 + 0.19, borracha, 0.006);
+      label(26, 0.14, 0.14, 2.8, tb + 0.1, z0 + 0.191);
+      pisseta(1.86, tb, z0 + 0.42, 1); tipBox(2.03, tb, z0 + 0.3, tampaCores[0]);
+    } else {
+      // tomadas na parede acima do espelho
+      for (const ox of [x0 + 0.2, (x0 + x1) / 2 + 0.05, x1 - 0.2]) {
+        rbox(ox - 0.06, 1.08, z0, ox + 0.06, 1.16, z0 + 0.012, plast, 0.004);
+        for (const s of [-1, 1]) { cyl(0.016, 0.004, 'z', ox + s * 0.028, 1.12, z0 + 0.013, s < 0 ? plast : vermelho, 16); cyl(0.003, 0.003, 'z', ox + s * 0.028 - 0.006, 1.12, z0 + 0.015, escuro, 6); cyl(0.003, 0.003, 'z', ox + s * 0.028 + 0.006, 1.12, z0 + 0.015, escuro, 6); }
+      }
+      tubeRack(x0 + 0.17, BENCH_TOP, z0 + 0.42);
+      pisseta(-2.12, BENCH_TOP, z0 + 0.45, 3); beaker(-1.98, BENCH_TOP, z0 + 0.42, 0.035, 0.09, 0.5);
+      rbox(-1.36, BENCH_TOP, z0 + 0.18, -1.14, BENCH_TOP + 0.075, z0 + 0.3, plast, 0.004);       // caixa de luvas
+      label(8, 0.2, 0.068, -1.25, BENCH_TOP + 0.0375, z0 + 0.301);
+      rbox(-1.38, BENCH_TOP, z0 + 0.38, -1.14, BENCH_TOP + 0.006, z0 + 0.58, escuro, 0.002);   // prancheta com formulário
+      box(-1.37, BENCH_TOP + 0.006, z0 + 0.39, -1.15, BENCH_TOP + 0.008, z0 + 0.565, papel);
+      box(-1.3, BENCH_TOP + 0.006, z0 + 0.375, -1.22, BENCH_TOP + 0.016, z0 + 0.4, inox);
     }
   }
   // [MESHY-SALA] microscópio e centrífuga agora são modelos do Meshy (ENV_PROPS)
   const tb = BENCH_TOP;
-  // Estufa na bancada da direita
-  box(1.15, tb, LAB.minZ + 0.03, 1.75, 1.4, LAB.minZ + 0.6, equip);
-  box(1.19, tb + 0.05, LAB.minZ + 0.6, 1.6, 1.36, LAB.minZ + 0.606, vidroEscuro);
-  box(1.63, tb + 0.12, LAB.minZ + 0.6, 1.72, 1.32, LAB.minZ + 0.606, escuro);
-  box(1.645, 1.22, LAB.minZ + 0.606, 1.705, 1.27, LAB.minZ + 0.609, azul);
+  // [DETALHES] estufa/incubadora ao lado da pia: câmara interna em inox, prateleiras aramadas com placas de Petri, porta de vidro com moldura,
+  // dobradiças, puxador, painel de controle com display, botões e chave liga/desliga, pés e grelhas de ventilação
+  {
+    const ex0 = 1.15, ex1 = 1.75, ez0 = LAB.minZ + 0.03, ez1 = LAB.minZ + 0.6, ey1 = 1.4, cx1 = 1.59;
+    for (const [fx, fz] of [[ex0 + 0.04, ez0 + 0.04], [ex1 - 0.04, ez0 + 0.04], [ex0 + 0.04, ez1 - 0.04], [ex1 - 0.04, ez1 - 0.04]]) cyl(0.016, 0.016, 'y', fx, tb + 0.008, fz, borracha, 12);
+    const eb = tb + 0.016;
+    rbox(ex0, eb, ez0, ex0 + 0.025, ey1, ez1, equip, 0.01, 2);                     // lateral esquerda
+    rbox(ex0, ey1 - 0.03, ez0, cx1 + 0.01, ey1, ez1, equip, 0.01, 2);              // teto
+    rbox(ex0, eb, ez0, cx1 + 0.01, eb + 0.035, ez1, equip, 0.01, 2);               // base
+    box(ex0, eb, ez0, cx1, ey1, ez0 + 0.02, equip);                                // fundo
+    rbox(cx1, eb, ez0, ex1, ey1, ez1, equip, 0.012, 2);                            // coluna de controle
+    box(ex0 + 0.025, eb + 0.035, ez0 + 0.02, ex0 + 0.03, ey1 - 0.03, ez1 - 0.03, inox);    // câmara interna em inox
+    box(cx1 - 0.005, eb + 0.035, ez0 + 0.02, cx1, ey1 - 0.03, ez1 - 0.03, inox);
+    box(ex0 + 0.03, ey1 - 0.035, ez0 + 0.02, cx1 - 0.005, ey1 - 0.03, ez1 - 0.03, inox);
+    box(ex0 + 0.03, eb + 0.035, ez0 + 0.02, cx1 - 0.005, eb + 0.04, ez1 - 0.03, inox);
+    box(ex0 + 0.03, eb + 0.04, ez0 + 0.02, cx1 - 0.005, ey1 - 0.035, ez0 + 0.025, inox);
+    box(ex0 + 0.025, eb + 0.035, ez1 - 0.03, cx1, eb + 0.045, ez1 - 0.004, borracha); box(ex0 + 0.025, ey1 - 0.04, ez1 - 0.03, cx1, ey1 - 0.03, ez1 - 0.004, borracha);   // vedação
+    box(ex0 + 0.025, eb + 0.035, ez1 - 0.03, ex0 + 0.035, ey1 - 0.03, ez1 - 0.004, borracha); box(cx1 - 0.01, eb + 0.035, ez1 - 0.03, cx1, ey1 - 0.03, ez1 - 0.004, borracha);
+    for (const sy of [eb + 0.15, eb + 0.29]) {                                    // prateleiras aramadas
+      box(ex0 + 0.035, sy, ez0 + 0.03, cx1 - 0.01, sy + 0.004, ez0 + 0.034, inox); box(ex0 + 0.035, sy, ez1 - 0.07, cx1 - 0.01, sy + 0.004, ez1 - 0.066, inox);
+      for (let k = 0; k < 9; k++) { const wx = ex0 + 0.045 + k * (cx1 - ex0 - 0.07) / 8; box(wx - 0.002, sy, ez0 + 0.03, wx + 0.002, sy + 0.004, ez1 - 0.066, inox); }
+      for (let k = 0; k < 3; k++) petri(ex0 + 0.1 + k * 0.13, sy + 0.004, ez0 + 0.2 + (k % 2) * 0.13, 2 + (k + (sy > 1.1 ? 1 : 0)) % 3);
+    }
+    // porta: moldura arredondada + vidro fumê
+    const dz0 = ez1 - 0.004, dz1 = ez1 + 0.026, dx0 = ex0 + 0.008, dx1 = cx1 - 0.004, dy0 = eb + 0.01, dy1 = ey1 - 0.008, fw = 0.045;
+    rbox(dx0, dy0, dz0, dx1, dy0 + fw, dz1, equip, 0.008); rbox(dx0, dy1 - fw, dz0, dx1, dy1, dz1, equip, 0.008);
+    rbox(dx0, dy0, dz0, dx0 + fw, dy1, dz1, equip, 0.008); rbox(dx1 - fw, dy0, dz0, dx1, dy1, dz1, equip, 0.008);
+    box(dx0 + fw, dy0 + fw, dz1 - 0.012, dx1 - fw, dy1 - fw, dz1 - 0.008, vidroPorta);
+    for (const hy of [dy0 + 0.07, dy1 - 0.07]) cyl(0.009, 0.05, 'y', dx0 - 0.002, hy, dz1 - 0.004, aluminio, 12);    // dobradiças
+    cyl(0.009, 0.24, 'y', dx1 - 0.022, (dy0 + dy1) / 2, dz1 + 0.03, aluminio, 12);                                 // puxador
+    for (const s of [-1, 1]) cyl(0.006, 0.03, 'z', dx1 - 0.022, (dy0 + dy1) / 2 + s * 0.1, dz1 + 0.015, aluminio, 8);
+    // painel de controle
+    rbox(cx1 + 0.012, 1.13, ez1, ex1 - 0.012, 1.37, ez1 + 0.008, escuro, 0.006);
+    label(23, 0.09, 0.09, (cx1 + ex1) / 2, 1.068, ez1 + 0.0005);
+    const bcol = [azul, escuro, escuro, vermelho];
+    for (let k = 0; k < 4; k++) { cyl(0.009, 0.006, 'z', cx1 + 0.04 + (k % 2) * 0.06, 1.19 - Math.floor(k / 2) * 0.035 + 0.035, ez1 + 0.011, bcol[k] === escuro ? plast : bcol[k], 14); }
+    rbox(cx1 + 0.05, eb + 0.06, ez1, cx1 + 0.11, eb + 0.1, ez1 + 0.012, borracha, 0.004);            // chave liga/desliga
+    box(cx1 + 0.055, eb + 0.08, ez1 + 0.012, cx1 + 0.105, eb + 0.096, ez1 + 0.016, S({ color: 0x43a047, roughness: 0.4 }));
+    for (let k = 0; k < 6; k++) box(ex0 + 0.08 + k * 0.07, ey1, ez0 + 0.12, ex0 + 0.12 + k * 0.07, ey1 + 0.002, ez0 + 0.3, escuro);   // ventilação no teto
+    for (let k = 0; k < 5; k++) box(ex1, eb + 0.1 + k * 0.03, ez0 + 0.1, ex1 + 0.002, eb + 0.11 + k * 0.03, ez0 + 0.4, escuro);         // ventilação lateral
+  }
+  // [DETALHES] lixeira de resíduo infectante com pedal, ao lado da pia
+  {
+    const lx = 1.8, lz = LAB.minZ + 0.86;
+    lathe([[0, 0.01], [0.13, 0.01], [0.135, 0.02], [0.15, 0.42], [0, 0.42]], lx, 0, lz, plast, 20);
+    lathe([[0, 0.425], [0.158, 0.425], [0.158, 0.44], [0.12, 0.46], [0, 0.462]], lx, 0, lz, plast, 20);
+    cyl(0.135, 0.012, 'y', lx, 0.006, lz, escuro, 20);
+    rbox(lx - 0.07, 0.005, lz + 0.11, lx + 0.07, 0.03, lz + 0.2, escuro, 0.008);
+    band(24, 0.147, 0.18, 0.33, lx, lz, 1.2, 0);
+  }
 
   // [MESHY-SALA] geladeira de medicamentos agora é modelo do Meshy (ENV_PROPS)
 
@@ -533,9 +773,30 @@ function buildLab() {
   box(dx - 0.047, 1.25, door.z0 + 0.35, dx - 0.044, 1.75, door.z1 - 0.35, vidroEscuro);
   box(dx - 0.1, 1.02, door.z0 + 0.08, dx - 0.045, 1.045, door.z0 + 0.22, inox);
   box(dx - 0.012, 1.05, door.z0 - 0.3, dx, 1.15, door.z0 - 0.2, branco);
-  cylY(0.085, 0.55, 1.02, dx - 0.12, 0.35, vermelho, 20);
-  cylY(0.03, 1.02, 1.1, dx - 0.12, 0.35, escuro, 12);
-  box(dx - 0.012, 1.25, 0.2, dx, 1.5, 0.5, vermelho);
+  // [DETALHES] extintor PQS em suporte de parede: corpo com cúpula, rótulo, válvula com alavancas, manômetro, pino e lacre,
+  // mangueira até o difusor preso no corpo, etiqueta de inspeção e sinalização no piso
+  {
+    const cx = dx - 0.1, cz = 0.35, by = 0.8;
+    lathe([[0, 0], [0.07, 0], [0.078, 0.006], [0.08, 0.02], [0.08, 0.4], [0.076, 0.435], [0.062, 0.462], [0.036, 0.48], [0.022, 0.486], [0, 0.486]], cx, by, cz, vermelho, 28);
+    lathe([[0, -0.004], [0.083, -0.004], [0.083, 0.03], [0.079, 0.032], [0, 0.032]], cx, by, cz, borracha, 28);   // sapata
+    band(16, 0.0805, by + 0.1, by + 0.36, cx, cz, 2.0, -Math.PI / 2);                                           // rótulo virado para a sala
+    box(dx - 0.012, by + 0.28, cz - 0.05, dx, by + 0.42, cz + 0.05, escuro);                                     // suporte de parede
+    box(cx + 0.06, by + 0.33, cz - 0.02, dx - 0.012, by + 0.37, cz + 0.02, escuro);
+    put(new THREE.CylinderGeometry(0.084, 0.084, 0.03, 28, 1, true), escuro, cx, by + 0.35, cz);                 // cinta
+    cyl(0.02, 0.03, 'y', cx, by + 0.5, cz, latao, 14);                                                          // gargalo
+    rbox(cx - 0.03, by + 0.512, cz - 0.022, cx + 0.03, by + 0.56, cz + 0.022, escuro, 0.006);                    // corpo da válvula
+    const alav = (y, ang, len) => { const g2 = new THREE.BoxGeometry(len, 0.01, 0.03); g2.translate(-len / 2, 0, 0); g2.rotateZ(ang); put(g2, escuro, cx + 0.01, y, cz); };
+    alav(by + 0.56, 0.0, 0.13); alav(by + 0.575, -0.32, 0.13);                                                    // alça fixa e gatilho
+    cyl(0.019, 0.014, 'x', cx - 0.034, by + 0.535, cz - 0.0, inox, 18);                                          // manômetro
+    put(cellUV(new THREE.CircleGeometry(0.016, 18), 17), rotulo, cx - 0.0415, by + 0.535, cz, -Math.PI / 2);
+    put(new THREE.TorusGeometry(0.011, 0.0018, 6, 16), amarelo, cx - 0.004, by + 0.552, cz + 0.03);             // pino de segurança
+    cyl(0.002, 0.02, 'z', cx - 0.004, by + 0.552, cz + 0.016, inox, 6);
+    tube([[cx, by + 0.53, cz + 0.022], [cx, by + 0.51, cz + 0.07], [cx - 0.012, by + 0.42, cz + 0.096], [cx - 0.022, by + 0.25, cz + 0.098], [cx - 0.03, by + 0.12, cz + 0.094]], 0.0085, borracha, 28, 8);
+    cyl(0.013, 0.07, 'y', cx - 0.03, by + 0.09, cz + 0.094, borracha, 12, 0.009);                                  // difusor
+    box(cx - 0.05, by + 0.115, cz + 0.07, cx - 0.01, by + 0.13, cz + 0.11, escuro);                              // presilha
+    const tag = new THREE.PlaneGeometry(0.04, 0.06); cellUV(tag, 25); tag.rotateZ(0.12); put(tag, rotulo, cx - 0.045, by + 0.49, cz + 0.03, -Math.PI / 2);
+    box(dx - 0.012, 1.52, cz - 0.15, dx, 1.82, cz + 0.15, vermelho);                                              // placa fotoluminescente
+  }
 
   // Painéis de LED e grelhas de ar no forro
   for (const x of [-1.8, 0, 1.8]) for (const z of [-0.75, 1.6]) {
@@ -549,9 +810,10 @@ function buildLab() {
 
   // Une as geometrias por material
   for (const [mat, geos] of parts) {
-    const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+    const mixed = geos.some(q => q.index) && geos.some(q => !q.index);      // [DETALHES] torna compatível antes de unir
+    const mesh = new THREE.Mesh(mergeGeometries(mixed ? geos.map(q => q.index ? q.toNonIndexed() : q) : geos), mat);
     mesh.receiveShadow = mat !== led;
-    mesh.castShadow = !(mat === piso || mat === forro || mat === parede || mat === led || mat === vidro);
+    mesh.castShadow = !(mat === piso || mat === forro || mat === parede || mat === led || mat.transparent || mat === rotulo);
     g.add(mesh);
   }
 
@@ -575,10 +837,39 @@ function buildLab() {
     c.fillStyle = '#005b9a'; c.fillRect(0, 0, 420, 140);
     c.fillStyle = '#fff'; c.font = 'bold 44px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('LABORATÓRIO', 210, 88);
   }), dx - 0.05, 1.95, (door.z0 + door.z1) / 2, -Math.PI / 2);
-  plane(0.26, 0.24, canvasTex(260, 240, (c) => {
-    c.fillStyle = '#c62828'; c.fillRect(0, 0, 260, 240);
-    c.fillStyle = '#fff'; c.font = 'bold 40px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('EXTINTOR', 130, 135);
-  }), dx - 0.014, 1.375, 0.35, -Math.PI / 2);
+  plane(0.28, 0.28, canvasTex(280, 280, (c) => {           // [DETALHES] placa de extintor (pictograma + texto)
+    c.fillStyle = '#c62828'; c.fillRect(0, 0, 280, 280);
+    c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(10, 10, 260, 260);
+    c.fillStyle = '#fff'; c.beginPath(); c.roundRect(112, 70, 56, 130, 22); c.fill();     // corpo
+    c.fillRect(128, 50, 24, 24); c.fillRect(120, 42, 52, 10); c.fillRect(160, 34, 40, 8);  // válvula e alavanca
+    c.lineWidth = 9; c.strokeStyle = '#fff'; c.lineCap = 'round'; c.beginPath(); c.moveTo(150, 52); c.bezierCurveTo(205, 60, 205, 140, 186, 186); c.stroke();
+    c.beginPath(); c.moveTo(70, 70); c.lineTo(70, 180); c.moveTo(48, 110); c.lineTo(70, 70); c.lineTo(92, 110); c.stroke();      // seta
+    c.font = 'bold 34px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('EXTINTOR', 140, 250);
+  }), dx - 0.014, 1.67, 0.35, -Math.PI / 2);
+  {                                                          // [DETALHES] demarcação no piso sob o extintor (vermelho com borda amarela)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshStandardMaterial({ roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(256, 256, (c) => {
+      c.fillStyle = '#f2c200'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#c62828'; c.fillRect(36, 36, 184, 184);
+      const r = seeded(9); c.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 400; i++) c.fillRect(r() * 256, r() * 256, 2, 2);
+    }) }));
+    m.rotation.x = -Math.PI / 2; m.position.set(dx - 0.35, 0.0015, 0.35); m.receiveShadow = true; g.add(m);
+  }
+  {                                                          // [DETALHES] display da incubadora (emissivo)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.06), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(220, 120, (c) => {
+      c.fillStyle = '#061418'; c.fillRect(0, 0, 220, 120);
+      c.fillStyle = '#5ef0ff'; c.font = 'bold 54px ui-monospace, monospace'; c.textAlign = 'right'; c.fillText('37.0', 170, 64);
+      c.font = 'bold 22px system-ui'; c.fillText('°C', 206, 40);
+      c.fillStyle = '#8fd18f'; c.font = 'bold 20px ui-monospace, monospace'; c.textAlign = 'left'; c.fillText('SET 37.0  CO₂ 5.0%', 12, 104);
+    }) }));
+    m.position.set(1.67, 1.31, LAB.minZ + 0.6 + 0.0095); g.add(m);
+  }
+  plane(0.24, 0.17, canvasTex(480, 340, (c) => {            // [DETALHES] cartaz de higienização das mãos acima da pia
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 480, 340); c.fillStyle = '#005b9a'; c.fillRect(0, 0, 480, 64);
+    c.fillStyle = '#fff'; c.font = 'bold 30px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('HIGIENIZE AS MÃOS', 240, 44);
+    for (let i = 0; i < 6; i++) { const x = 80 + (i % 3) * 160, y = 130 + Math.floor(i / 3) * 120;
+      c.fillStyle = '#e3f2fd'; c.beginPath(); c.arc(x, y, 46, 0, 7); c.fill();
+      c.fillStyle = '#f2c9a8'; c.beginPath(); c.ellipse(x - 12, y + 4, 16, 26, -0.4 + i * 0.3, 0, 7); c.ellipse(x + 12, y - 2, 16, 26, 0.4 - i * 0.2, 0, 7); c.fill();
+      c.fillStyle = '#005b9a'; c.beginPath(); c.arc(x - 34, y - 34, 14, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 18px system-ui'; c.fillText(String(i + 1), x - 34, y - 28); }
+  }), 2.4, 1.39, LAB.minZ + 0.002, 0);
   const clock = plane(0.34, 0.34, canvasTex(340, 340, (c) => {
     c.fillStyle = '#fff'; c.beginPath(); c.arc(170, 170, 160, 0, 7); c.fill();
     c.lineWidth = 12; c.strokeStyle = '#3a4047'; c.stroke();
@@ -643,6 +934,7 @@ colliders.push(new THREE.Box3(V3(-1.8, BENCH_TOP, LAB.minZ + 0.12), V3(-1.44, BE
 colliders.push(new THREE.Box3(V3(1.15, BENCH_TOP, LAB.minZ), V3(1.75, 1.4, LAB.minZ + 0.61)));                     // estufa
 colliders.push(new THREE.Box3(V3(LAB.minX, 0, 0.3), V3(LAB.minX + 0.7, 1.85, 0.95)));
 colliders.push(new THREE.Box3(V3(LAB.minX + 0.2, 0, 1.33), V3(LAB.minX + 0.7, 0.9, 2.17)));     // [MESHY-SALA] carrinho inox
+colliders.push(new THREE.Box3(V3(1.64, 0, LAB.minZ + 0.7), V3(1.96, 0.47, LAB.minZ + 1.02)));   // [DETALHES] lixeira com pedal
 for (const [x, z] of [[-2.05, -0.42], [2.35, -0.40]]) colliders.push(new THREE.Box3(V3(x - 0.19, 0, z - 0.19), V3(x + 0.19, 0.62, z + 0.19)));   // banquetas                             // geladeira
 
 // Luz interna da capela
