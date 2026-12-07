@@ -2290,7 +2290,11 @@ function dressSash(parts) {
   const EXT = Math.min(-SASH_MIN - 0.01, 2.085 - SASH_MAX - gBox.max.y);
   const ext = add(new THREE.PlaneGeometry(gw, EXT), glassMat, 0, gBox.max.y + EXT / 2, gz, 2);
   ext.raycast = () => {};                            // não interfere no clique/pega da alça
-  add(new THREE.BoxGeometry(gw, 0.004, 0.008), edge, 0, gBox.max.y + EXT - 0.002, gz, 2);
+  { // [VIDRO] barra superior igual à de baixo (mesma cor, espessura e filetes), no topo da extensão
+    const ch = cBox.max.y - cBox.min.y, ty = gBox.max.y + EXT - ch / 2;
+    const bar = add(new THREE.BoxGeometry(w, ch, dz), frameMat, 0, ty, zc); bar.raycast = () => {};
+    for (const y of [ty - ch / 2 + 0.0015, ty + ch / 2 - 0.0015]) add(new THREE.BoxGeometry(w, 0.003, dz), chrome, 0, y, zc).raycast = () => {};
+    for (const x of [cBox.min.x + 0.003, cBox.max.x - 0.003]) add(new THREE.BoxGeometry(0.006, ch, dz), chrome, x, ty, zc).raycast = () => {}; }
   for (const x of [gBox.min.x + 0.002, gBox.max.x - 0.002]) add(new THREE.BoxGeometry(0.004, gh + EXT, 0.008), edge, x, gy + EXT / 2, gz, 2);
   // [VIDRO] vidro fixo superior (como numa janela de duas folhas), logo atrás do vidro móvel: com o vidro todo embaixo
   // o topo dele fica abaixo do painel frontal; esta faixa fixa cobre do topo mais baixo até dentro do painel, sem fresta.
