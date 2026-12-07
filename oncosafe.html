@@ -1055,9 +1055,9 @@ function buildLab() {
     c.strokeStyle = '#1f4e8c'; c.lineWidth = 3; c.strokeRect(40, 100, 760, 500);
     ['', 'SEG', 'TER', 'QUA', 'QUI', 'SEX'].forEach((d, i) => { c.beginPath(); c.moveTo(40 + i * 127, 100); c.lineTo(40 + i * 127, 600); c.stroke(); c.fillText(d, 52 + i * 127, 140); });
     for (let k = 1; k < 5; k++) { c.beginPath(); c.moveTo(40, 100 + k * 100); c.lineTo(800, 100 + k * 100); c.stroke(); }
-    const r = seeded(17), nomes = ['Ana', 'Bruno', 'Carla', 'Davi', 'Elisa', 'Fábio'];
-    c.font = '30px "Comic Sans MS", system-ui'; ['Manhã', 'Tarde', 'Noite', 'Limpeza'].forEach((t, k) => { c.fillStyle = '#c62828'; c.fillText(t, 48, 255 + k * 100);
-      for (let i = 1; i < 6; i++) { c.fillStyle = r() < 0.5 ? '#222' : '#1f4e8c'; c.fillText(nomes[Math.floor(r() * 6)], 54 + i * 127, 255 + k * 100); } });
+    const r = seeded(17), nomes = ['Ana B.', 'Luana C.', 'Mateus L.', 'Luiz M.', 'Giovanna E.'];
+    c.font = '24px "Comic Sans MS", system-ui'; ['Manhã', 'Tarde', 'Noite', 'Limpeza'].forEach((t, k) => { c.fillStyle = '#c62828'; c.fillText(t, 48, 255 + k * 100);
+      for (let i = 1; i < 6; i++) { c.fillStyle = r() < 0.5 ? '#222' : '#1f4e8c'; c.fillText(nomes[(i + k * 2) % 5], 48 + i * 127, 255 + k * 100, 118); } });
     c.fillStyle = '#2e7d32'; c.font = 'bold 32px "Comic Sans MS", system-ui'; c.fillText('Lembretes:', 840, 150);
     c.fillStyle = '#222'; c.font = '26px "Comic Sans MS", system-ui'; ['• UV 15 min/dia', '• Trocar pré-filtro', '• Validar capela', '  até 20/12', '• Inventário EPI'].forEach((t, k) => c.fillText(t, 840, 200 + k * 46));
     [['#f2c200', 860, 470], ['#ff8a80', 980, 500], ['#80d8ff', 900, 560]].forEach(([col, x, y]) => { c.fillStyle = col; c.fillRect(x, y, 110, 90); c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x + 12, y + 28, 80, 4); c.fillRect(x + 12, y + 46, 60, 4); });
@@ -1066,7 +1066,10 @@ function buildLab() {
   {                                                          // [DETALHES] tela do computador (emissiva)
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(880, 512, (c) => {
       c.fillStyle = '#eef3f7'; c.fillRect(0, 0, 880, 512); c.fillStyle = '#005b9a'; c.fillRect(0, 0, 880, 56);
-      c.fillStyle = '#fff'; c.font = 'bold 26px system-ui'; c.fillText('BMR Farmácia · Validação de prescrição', 20, 38);
+      c.fillStyle = '#fff'; c.font = 'bold 26px system-ui'; c.font = 'bold 24px system-ui'; c.fillText('BMR Farmácia · Validação', 20, 38);
+      c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.roundRect(610, 12, 256, 34, 17); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(630, 29, 12, 0, 7); c.fill(); c.fillStyle = '#005b9a'; c.font = 'bold 13px system-ui'; c.textAlign = 'center'; c.fillText('ML', 630, 34);
+      c.fillStyle = '#fff'; c.font = '18px system-ui'; c.textAlign = 'left'; c.fillText('Mateus Lunardello', 650, 35);
       c.fillStyle = '#dfe7ee'; c.fillRect(0, 56, 190, 456); c.fillStyle = '#3a4047'; c.font = '20px system-ui';
       ['Prescrições', 'Fila de preparo', 'Rótulos', 'Estoque', 'Relatórios'].forEach((t, k) => { if (k === 1) { c.fillStyle = '#b3d4ee'; c.fillRect(0, 70 + k * 46, 190, 40); c.fillStyle = '#3a4047'; } c.fillText(t, 18, 97 + k * 46); });
       c.font = 'bold 22px system-ui'; c.fillText('Fila de preparo — hoje', 214, 96);
