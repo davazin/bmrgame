@@ -330,7 +330,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a939b, 0.3));   // [REALISMO] m
 const sun = new THREE.DirectionalLight(0xfff6ec, 1.8);              // LED do forro ~5000 K
 sun.position.set(0.6, 2.75, 0.8);
 sun.target.position.set(0.3, 0.6, -0.5); scene.add(sun.target);
-for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4]]) {
+for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4], [0, 2.3]]) {   // [REALISMO2] 3ª luz: painéis do fundo da sala
   const p = new THREE.PointLight(0xfff8f0, 3, 6, 2); p.position.set(x, 2.6, z); scene.add(p);
 }
 sun.castShadow = true;
@@ -338,6 +338,16 @@ sun.shadow.mapSize.set(2048, 2048);                 // [REVISÃO] sombra concent
 Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 0.1, far: 6 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.003; sun.shadow.radius = 3; sun.shadow.blurSamples = 8;   // [REALISMO] sombra macia
 scene.add(sun);
+// [REALISMO2] sombra da sala inteira no PC (mapa 4096); no Quest volta a cobrir só a área de trabalho (2048) para manter o desempenho
+function setShadowFocus(vr) {
+  const s = sun.shadow, e = vr ? 1.7 : 4.3, m = vr ? 2048 : 4096;
+  Object.assign(s.camera, { left: -e, right: e, top: e, bottom: -e, near: vr ? 0.1 : -4, far: vr ? 6 : 9 }); s.camera.updateProjectionMatrix();
+  s.normalBias = vr ? 0.003 : 0.004;
+  if (s.mapSize.x !== m) { s.mapSize.set(m, m); if (s.map) { s.map.dispose(); s.map = null; } }
+}
+setShadowFocus(false);
+renderer.xr.addEventListener('sessionstart', () => setShadowFocus(true));
+renderer.xr.addEventListener('sessionend', () => setShadowFocus(false));
 
 // ---------- Laboratório (ambiente da sala; substituível pelo .glb do SketchUp) ----------
 // Sala: x de -3 a 3, z de -1,4 (parede atrás da capela) a 3, pé-direito 2,8 m
@@ -486,6 +496,15 @@ function buildLab() {
   const sabao = S({ color: 0xf3a7c6, roughness: 0.2, transparent: true, opacity: 0.75, depthWrite: false });
   const tampaCores = [0x1f6fb2, 0xc62828, 0x2e7d32, 0xf2c200, 0x6a3fa0, 0xffffff].map(c => S({ color: c, roughness: 0.45 }));
   const pastaCores = [0x1f6fb2, 0x2e7d32, 0xc62828, 0x37474f, 0xef6c00].map(c => S({ color: c, roughness: 0.5 }));
+  // [REALISMO2] micro-superfície: inox/alumínio escovados (riscos finos numa direção) e plásticos com textura de molde
+  const brushH = (() => { const r = seeded(77), n = 256, h = new Float32Array(n * n), row = new Float32Array(n);
+    for (let y = 0; y < n; y++) row[y] = r();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = row[y] * 0.6 + row[(y + 3) % n] * 0.25 + r() * 0.15;
+    return h; })();
+  const brushN = normalFromHeight(brushH, 256, 1.4, [1, 1]), plH = fbm(256, 91, [[16, 0.4], [64, 0.6]]), plN = normalFromHeight(plH, 256, 2, [3, 3]);
+  const micro = (m, base, amp, H2, N, rep2, ns) => { m.roughness = 1; m.roughnessMap = roughTex(base, amp, H2, 256, rep2); m.normalMap = N; m.normalScale.set(ns, ns); m.needsUpdate = true; };
+  micro(inox, 0.24, 0.22, brushH, brushN, [1, 1], 0.12); micro(aluminio, 0.34, 0.2, brushH, brushN, [1, 1], 0.1);
+  for (const [m, b] of [[plast, 0.5], [branco, 0.55], [frente, 0.42], [equip, 0.52], [amarelo, 0.5]]) micro(m, b, 0.16, plH, plN, [3, 3], 0.05);
   // Atlas de rótulos (8 x 4 células de 128 px): reagentes, caixas, extintor, lombadas
   const RT = [
     ['NaCl 0,9%', '#1f6fb2'], ['Álcool 70%', '#2e7d32'], ['Glicose 5%', '#ef6c00'], ['Água p/ inj.', '#0097a7'],
@@ -799,7 +818,9 @@ function buildLab() {
   box(dx - 0.06, 0, door.z1, dx, 2.2, door.z1 + 0.08, batente);
   box(dx - 0.06, 2.12, door.z0 - 0.08, dx, 2.2, door.z1 + 0.08, batente);
   box(dx - 0.045, 0, door.z0, dx - 0.005, 2.12, door.z1, portaMat);
-  box(dx - 0.047, 1.25, door.z0 + 0.35, dx - 0.044, 1.75, door.z1 - 0.35, vidroEscuro);
+  box(dx - 0.047, 1.25, door.z0 + 0.35, dx - 0.044, 1.75, door.z1 - 0.35, S({ color: 0xdfe6ea, roughness: 0.55, metalness: 0.05 }));   // [REALISMO2] visor jateado
+  for (const [y0, y1, z0, z1] of [[1.23, 1.25, door.z0 + 0.33, door.z1 - 0.33], [1.75, 1.77, door.z0 + 0.33, door.z1 - 0.33], [1.23, 1.77, door.z0 + 0.33, door.z0 + 0.35], [1.23, 1.77, door.z1 - 0.35, door.z1 - 0.33]]) box(dx - 0.052, y0, z0, dx - 0.044, y1, z1, batente);
+  box(dx - 0.05, 0.02, door.z0 + 0.02, dx - 0.044, 0.3, door.z1 - 0.02, inox);   // chapa de proteção (chute)
   box(dx - 0.1, 1.02, door.z0 + 0.08, dx - 0.045, 1.045, door.z0 + 0.22, inox);
   box(dx - 0.012, 1.05, door.z0 - 0.3, dx, 1.15, door.z0 - 0.2, branco);
   // [DETALHES] extintor PQS em suporte de parede: corpo com cúpula, rótulo, válvula com alavancas, manômetro, pino e lacre,
@@ -832,7 +853,9 @@ function buildLab() {
     const zw = LAB.maxZ, ZF = Math.PI;                             // tudo virado para dentro da sala (-z)
     const roxo = S({ color: 0x5e2d91, roughness: 0.5 }), laranja = S({ color: 0xef6c00, roughness: 0.5 }), cinza = S({ color: 0x8a959e, roughness: 0.55 });
     const laminado = S({ color: 0xdedbd5, roughness: 0.5 }), tecidoA = S({ color: 0x7e57c2, roughness: 0.9 }), tecidoB = S({ color: 0x4f8fcf, roughness: 0.9 });
-    const assento = S({ color: 0x2b3138, roughness: 0.8 }), verde = S({ color: 0x1b7f3b, roughness: 0.4 });
+    const tecH = (() => { const n = 128, h = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = 0.5 + 0.25 * Math.sin(x * 1.6) * Math.sin(y * 1.6); return h; })(), tecN = normalFromHeight(tecH, 128, 1.5, [6, 6]);
+    for (const m of [tecidoA, tecidoB]) { m.normalMap = tecN; m.normalScale.set(0.25, 0.25); m.sheen = 0; }
+    const assento = S({ color: 0x2b3138, roughness: 0.8, normalMap: tecN }), _m = [micro(laminado, 0.5, 0.18, plH, plN, [3, 3], 0.04), micro(laranja, 0.5, 0.16, plH, plN, [3, 3], 0.05), micro(cinza, 0.55, 0.16, plH, plN, [3, 3], 0.05), micro(roxo, 0.5, 0.16, plH, plN, [3, 3], 0.05)], verde = S({ color: 0x1b7f3b, roughness: 0.4 });
     // 1) Estação de paramentação: painel, prateleira com EPIs e aventais pendurados
     const px0 = -2.9, px1 = -2.0;
     rbox(px0, 0.95, zw - 0.02, px1, 1.95, zw, plast, 0.006);
@@ -841,11 +864,21 @@ function buildLab() {
     [[36, 0.2], [37, 0.2], [38, 0.24], [8, 0.2]].reduce((x, [li, w]) => { rbox(x, 1.645, zw - 0.26, x + w - 0.02, 1.645 + 0.11, zw - 0.04, plast, 0.003);
       label(li, w - 0.03, 0.1, x + (w - 0.02) / 2, 1.70, zw - 0.261, ZF); return x + w; }, px0 + 0.03);
     label(39, 0.3, 0.1, (px0 + px1) / 2, 1.88, zw - 0.021, ZF);
-    for (let k = 0; k < 4; k++) {
-      const hx = px0 + 0.14 + k * 0.205;
+    for (let k = 0; k < 3; k++) {
+      const hx = px0 + 0.18 + k * 0.27;
       cyl(0.006, 0.07, 'z', hx, 1.42, zw - 0.055, inox, 8); cyl(0.01, 0.012, 'z', hx, 1.42, zw - 0.09, inox, 10);
-      const gw = new THREE.CylinderGeometry(0.075, 0.15, 0.8, 12, 1); gw.scale(1, 1, 0.28); put(gw, k % 2 ? tecidoB : tecidoA, hx, 1.0, zw - 0.09);
-      const om = new THREE.SphereGeometry(0.08, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); om.scale(1, 0.35, 0.3); put(om, k % 2 ? tecidoB : tecidoA, hx, 1.4, zw - 0.09);
+      const tm = k % 2 ? tecidoB : tecidoA, H2 = 0.86, top = 1.43;                  // avental: corpo com dobras, ombros, gola e mangas
+      const gw = new THREE.LatheGeometry([[0.2, 0], [0.19, 0.2], [0.17, 0.45], [0.165, 0.62], [0.185, 0.74], [0.17, 0.8], [0.09, 0.84], [0.045, H2]].map(([a, b]) => new THREE.Vector2(a, b)), 28);
+      const pa = gw.attributes.position;
+      for (let v = 0; v < pa.count; v++) { const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v), th = Math.atan2(x, z), f = 1 + (0.07 * Math.sin(th * 9 + k) + 0.03 * Math.sin(th * 17)) * Math.pow(Math.max(0, 1 - y / H2), 1.5);
+        pa.setXYZ(v, x * f * 0.6, y, z * f * 0.22); }
+      gw.computeVertexNormals(); put(gw, tm, hx, top - H2, zw - 0.075);
+      for (const sd of [-1, 1]) {
+        const sl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.16, 0.78], [0.2, 0.62], [0.2, 0.4], [0.17, 0.24]].map(([a, b]) => new THREE.Vector3(sd * a * 0.62, b, 0))), 12, 0.034, 10, false);
+        sl.scale(1, 1, 0.45); put(sl, tm, hx, top - H2, zw - 0.065);
+        put(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10, 1, true).scale(1, 1, 0.5), branco, hx + sd * 0.105, top - H2 + 0.215, zw - 0.065);   // punho
+      }
+      put(new THREE.TorusGeometry(0.045, 0.008, 6, 16).rotateX(Math.PI / 2 - 0.25).scale(1, 1, 0.6), tm, hx, top - 0.005, zw - 0.075);       // gola
     }
     // 2) Mesa de apoio administrativo com computador, teclado, mouse, impressora de etiquetas e cadeira
     const mx0 = -1.75, mx1 = -0.55, mz0 = zw - 0.62, mh = 0.75;
@@ -879,13 +912,22 @@ function buildLab() {
     rbox(mx0, 1.25, zw - 0.025, mx1, 1.95, zw, aluminio, 0.006);                                              // moldura do quadro branco
     box(mx0 + 0.15, 1.235, zw - 0.07, mx1 - 0.15, 1.25, zw - 0.02, aluminio);                                  // calha
     for (const [cx2, cc] of [[-1.5, azul], [-1.42, vermelho], [-1.34, escuro]]) cyl(0.007, 0.12, 'x', cx2, 1.258, zw - 0.045, cc, 8);
-    // 3) Pass-box em inox embutido na parede (intertravado, com visor)
-    const bx = 0.45, by0 = 0.95, by1 = 1.6, bw = 0.33;
-    rbox(bx - bw, by0, zw - 0.06, bx + bw, by1, zw, inox, 0.01, 2);
-    rbox(bx - bw + 0.04, by0 + 0.04, zw - 0.075, bx + bw - 0.04, by1 - 0.04, zw - 0.055, inox, 0.008);
-    box(bx - 0.15, by0 + 0.2, zw - 0.0765, bx + 0.15, by1 - 0.12, zw - 0.0745, vidroEscuro);
-    cyl(0.008, 0.22, 'y', bx + bw - 0.08, (by0 + by1) / 2, zw - 0.105, inox, 12);
-    for (const s of [-1, 1]) cyl(0.006, 0.03, 'z', bx + bw - 0.08, (by0 + by1) / 2 + s * 0.08, zw - 0.09, inox, 8);
+    // 3) Pass-box em inox embutido na parede: câmara visível pelo visor, bandeja perfurada, lâmpada UV, porta com moldura e intertravamento
+    const bx = 0.45, by0 = 0.95, by1 = 1.6, bw = 0.33, bd = 0.2, f2 = 0.05;
+    rbox(bx - bw, by0, zw - bd, bx - bw + f2, by1, zw, inox, 0.008); rbox(bx + bw - f2, by0, zw - bd, bx + bw, by1, zw, inox, 0.008);
+    rbox(bx - bw, by0, zw - bd, bx + bw, by0 + f2, zw, inox, 0.008); rbox(bx - bw, by1 - f2, zw - bd, bx + bw, by1, zw, inox, 0.008);
+    box(bx - bw + f2, by0 + f2, zw - 0.01, bx + bw - f2, by1 - f2, zw, inox);                              // fundo da câmara
+    box(bx - bw + f2 + 0.02, by0 + f2 + 0.004, zw - bd + 0.03, bx + bw - f2 - 0.02, by0 + f2 + 0.012, zw - 0.02, aluminio);   // bandeja
+    for (let k = 0; k < 9; k++) box(bx - 0.2 + k * 0.05 - 0.002, by0 + f2 + 0.012, zw - bd + 0.035, bx - 0.2 + k * 0.05 + 0.002, by0 + f2 + 0.013, zw - 0.025, escuro);
+    rbox(bx - 0.12, by0 + f2 + 0.012, zw - 0.15, bx + 0.08, by0 + f2 + 0.03, zw - 0.05, plast, 0.008, 2);     // bolsa embalada aguardando
+    box(bx - 0.1, by0 + f2 + 0.03, zw - 0.14, bx + 0.06, by0 + f2 + 0.031, zw - 0.06, papel);
+    cyl(0.01, 0.44, 'x', bx, by1 - f2 - 0.02, zw - 0.06, S({ color: 0xc9b8ff, emissive: 0x6a4cff, emissiveIntensity: 0.35, roughness: 0.2 }), 10);   // lâmpada UV
+    const dz = zw - bd - 0.004;                                                                                // porta
+    rbox(bx - bw + 0.01, by0 + 0.01, dz - 0.02, bx - bw + 0.06, by1 - 0.01, dz, inox, 0.006); rbox(bx + bw - 0.06, by0 + 0.01, dz - 0.02, bx + bw - 0.01, by1 - 0.01, dz, inox, 0.006);
+    rbox(bx - bw + 0.01, by0 + 0.01, dz - 0.02, bx + bw - 0.01, by0 + 0.06, dz, inox, 0.006); rbox(bx - bw + 0.01, by1 - 0.06, dz - 0.02, bx + bw - 0.01, by1 - 0.01, dz, inox, 0.006);
+    box(bx - bw + 0.06, by0 + 0.06, dz - 0.012, bx + bw - 0.06, by1 - 0.06, dz - 0.008, vidroArm);
+    cyl(0.008, 0.22, 'y', bx + bw - 0.035, (by0 + by1) / 2, dz - 0.05, inox, 12);
+    for (const s2 of [-1, 1]) { cyl(0.006, 0.03, 'z', bx + bw - 0.035, (by0 + by1) / 2 + s2 * 0.08, dz - 0.035, inox, 8); cyl(0.01, 0.06, 'y', bx - bw + 0.005, (by0 + by1) / 2 + s2 * 0.2, dz - 0.01, inox, 10); }
     rbox(bx - 0.15, by1 + 0.03, zw - 0.03, bx + 0.15, by1 + 0.12, zw, plast, 0.006);
     label(33, 0.12, 0.08, bx - 0.06, by1 + 0.075, zw - 0.031, ZF);
     for (const [ox, cor] of [[0.06, 0x43a047], [0.11, 0xc62828]]) cyl(0.012, 0.006, 'z', bx + ox, by1 + 0.075, zw - 0.033, S({ color: cor, emissive: cor, emissiveIntensity: ox < 0.1 ? 1.4 : 0.15 }), 12);
@@ -894,16 +936,26 @@ function buildLab() {
     box(1.04, 1.43, zw - 0.185, 1.42, 1.445, zw - 0.17, escuro);
     label(27, 0.3, 0.3, 1.23, 1.22, zw - 0.181, ZF);
     cyl(0.012, 0.01, 'z', 1.42, 1.22, zw - 0.186, amarelo, 10);
-    label(28, 0.2, 0.2, 1.72, 1.62, zw - 0.002, ZF);
-    cyl(0.014, 0.95, 'y', 1.72, 0.48, zw - 0.06, verde, 12);
-    cyl(0.014, 0.16, 'z', 1.72, 0.95, zw - 0.13, verde, 12);
-    for (const s of [-1, 1]) lathe([[0, 0], [0.012, 0], [0.04, 0.035], [0.043, 0.04]], 1.72 + s * 0.05, 0.96, zw - 0.2, verde, 16);
-    box(1.69, 0.9, zw - 0.32, 1.75, 0.92, zw - 0.2, amarelo);                                                 // alavanca de acionamento
-    cyl(0.05, 0.01, 'z', 1.72, 0.48, zw - 0.005, inox, 16);
+    label(28, 0.2, 0.2, 1.72, 1.55, zw - 0.002, ZF);
+    { // lava-olhos de pedestal: base, coluna, bacia em inox, 2 esguichos com tampas, alavanca-bandeira e entrada d'água da parede
+      const ex = 1.72, ez = zw - 0.2, ey = 0.9;
+      rbox(ex - 0.11, 0, ez - 0.11, ex + 0.11, 0.012, ez + 0.11, verde, 0.004); cyl(0.045, 0.03, 'y', ex, 0.027, ez, verde, 18);
+      cyl(0.022, ey - 0.04, 'y', ex, (ey - 0.04) / 2 + 0.02, ez, verde, 14);
+      cyl(0.03, 0.05, 'y', ex, ey - 0.04, ez, verde, 16);
+      lathe([[0.02, 0], [0.05, 0.004], [0.11, 0.035], [0.135, 0.06], [0.142, 0.068], [0.137, 0.07], [0.13, 0.064], [0.105, 0.042], [0.045, 0.012], [0, 0.01]], ex, ey - 0.02, ez, inox, 28);
+      for (const sd of [-1, 1]) { cyl(0.012, 0.04, 'y', ex + sd * 0.045, ey + 0.01, ez, aluminio, 12); cyl(0.018, 0.01, 'y', ex + sd * 0.045, ey + 0.035, ez, amarelo, 14); }
+      cyl(0.01, 0.2, 'z', ex + 0.07, ey - 0.06, ez - 0.07, verde, 8);
+      rbox(ex + 0.04, ey - 0.08, ez - 0.22, ex + 0.1, ey + 0.02, ez - 0.17, amarelo, 0.008);              // bandeira de acionamento
+      tube([[ex, 0.5, ez], [ex, 0.5, ez + 0.08], [ex, 0.5, zw - 0.02]], 0.014, verde, 6, 10); cyl(0.04, 0.01, 'z', ex, 0.5, zw - 0.005, inox, 16);
+    }
     // 5) Coletores de resíduo químico (quimioterápico) e comum
     rbox(2.0, 0.06, zw - 0.55, 2.5, 0.92, zw - 0.06, laranja, 0.02, 2);
     rbox(1.98, 0.92, zw - 0.57, 2.52, 0.97, zw - 0.04, S({ color: 0xc75500, roughness: 0.5 }), 0.015, 2);
-    for (const s of [-1, 1]) cyl(0.05, 0.04, 'x', 2.25 + s * 0.2, 0.05, zw - 0.12, borracha, 16);
+    for (const s of [-1, 1]) { cyl(0.05, 0.04, 'x', 2.25 + s * 0.2, 0.05, zw - 0.12, borracha, 16); cyl(0.022, 0.042, 'x', 2.25 + s * 0.2, 0.05, zw - 0.12, cinza, 12); }
+    for (const sx of [2.0, 2.5]) for (const zz of [zw - 0.45, zw - 0.3, zw - 0.15]) box(sx - 0.006, 0.12, zz - 0.012, sx + 0.006, 0.88, zz + 0.012, laranja);   // nervuras
+    for (const xx of [2.12, 2.38]) box(xx - 0.012, 0.12, zw - 0.556, xx + 0.012, 0.88, zw - 0.544, laranja);
+    cyl(0.012, 0.3, 'x', 2.25, 0.94, zw - 0.6, S({ color: 0xc75500, roughness: 0.5 }), 10);                          // alça da tampa
+    cyl(0.014, 0.48, 'x', 2.25, 0.955, zw - 0.04, cinza, 10);                                                            // dobradiça
     box(2.08, 0.06, zw - 0.6, 2.42, 0.075, zw - 0.55, escuro);
     label(31, 0.3, 0.3, 2.25, 0.6, zw - 0.551, ZF);
     rbox(2.6, 0, zw - 0.36, 2.92, 0.62, zw - 0.04, cinza, 0.02, 2); rbox(2.59, 0.62, zw - 0.37, 2.93, 0.65, zw - 0.03, escuro, 0.012);
