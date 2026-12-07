@@ -64,6 +64,11 @@
   #reportModal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
   #reportModal .foot button { width: auto; margin: 0; padding: 10px 20px; border-radius: 10px; border: 0; font-size: 15px; font-weight: 700; cursor: pointer; background: #005b9a; color: #fff; }
   #reportModal .foot button + button { background: #e3e8ee; color: #1b2632; }
+  #reportModal .score { display: inline-block; min-width: 38px; text-align: center; padding: 1px 6px; border-radius: 10px; font-weight: 700; font-size: 12.5px; }
+  #reportModal .s-ok { background: #e3f5e9; color: #1b7f3b; } #reportModal .s-mid { background: #fff3dc; color: #a35a00; } #reportModal .s-bad { background: #fde5e1; color: #c62828; }
+  #reportModal .big { display: flex; gap: 14px; align-items: center; margin: 6px 0 4px; } #reportModal .big b { font-size: 38px; }
+  #reportModal .errItem { border-left: 4px solid #c62828; background: #fff6f4; border-radius: 6px; padding: 7px 10px; margin: 6px 0; font-size: 13.5px; }
+  #reportModal .errItem.soft { border-color: #ef6c00; background: #fff9f0; } #reportModal .errItem .ok { color: #1b7f3b; margin-top: 3px; }
   @media print {
     body > *:not(#reportModal) { display: none !important; }
     #reportModal { position: static; display: block !important; background: #fff; padding: 0; }
@@ -1070,6 +1075,28 @@ function buildLab() {
     for (let i = -4; i <= 4; i++) box(x - 0.22, H - 0.02, z + i * 0.05 - 0.008, x + 0.22, H - 0.015, z + i * 0.05 + 0.008, escuro);
   }
 
+  // [DESEMPENHO] materiais lisos (sem textura, opacos, sem brilho próprio) com a mesma rugosidade e o mesmo metal viram
+  // um só material, com a cor gravada em cada vértice: a sala fica igual e o Quest desenha bem menos peças por quadro
+  const plain = m => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap &&
+    !m.emissiveMap && !m.alphaMap && !m.aoMap && !m.transparent && m.opacity === 1 && m.emissive.getHex() === 0 && !m.vertexColors &&
+    ![led, piso, forro, parede, rotulo].includes(m);
+  const shared = new Map();
+  for (const [mat, geos] of [...parts]) {
+    if (!plain(mat)) continue;
+    const k = [mat.roughness, mat.metalness, mat.envMapIntensity, mat.side, mat.flatShading].join('|');
+    if (!shared.has(k)) shared.set(k, { mat: S({ vertexColors: true, roughness: mat.roughness, metalness: mat.metalness, envMapIntensity: mat.envMapIntensity, side: mat.side, flatShading: mat.flatShading }), geos: [] });
+    const c = mat.color;
+    for (const q of geos) {
+      for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a);
+      if (!q.attributes.normal) q.computeVertexNormals();
+      const n = q.attributes.position.count, col = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) { col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; }
+      q.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      shared.get(k).geos.push(q);
+    }
+    parts.delete(mat); mat.dispose();
+  }
+  for (const { mat, geos } of shared.values()) parts.set(mat, geos);
   // Une as geometrias por material
   for (const [mat, geos] of parts) {
     const mixed = geos.some(q => q.index) && geos.some(q => !q.index);      // [DETALHES] torna compatível antes de unir
@@ -1194,12 +1221,11 @@ function makeTable({ x, z, w, d, h, color, isTarget }) {
   const mat = new THREE.MeshStandardMaterial({ color, roughness: .25, metalness: .9 });  // mesa auxiliar em inox
   const top = new THREE.Mesh(new RoundedBoxGeometry(w, 0.04, d, 2, 0.006), mat);         // [POLIMENTO] borda chanfrada
   top.position.y = h - 0.02; top.castShadow = top.receiveShadow = true; top.userData.brush = true; g.add(top);
-  const legGeo = new RoundedBoxGeometry(0.05, h - 0.04, 0.05, 2, 0.008);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const leg = new THREE.Mesh(legGeo, mat);
-    leg.position.set(sx * (w / 2 - 0.05), (h - 0.04) / 2, sz * (d / 2 - 0.05));
-    leg.castShadow = true; g.add(leg);
-  }
+  const legs = [];                                        // [DESEMPENHO] as 4 pernas numa malha só
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    legs.push(new RoundedBoxGeometry(0.05, h - 0.04, 0.05, 2, 0.008).translate(sx * (w / 2 - 0.05), (h - 0.04) / 2, sz * (d / 2 - 0.05)));
+  const leg = new THREE.Mesh(mergeGeometries(legs), mat);
+  leg.castShadow = true; g.add(leg);
   g.position.set(x, 0, z);
   scene.add(g);
   const s = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: h, isTarget, group: g };
@@ -1526,6 +1552,8 @@ function applyHighlights(next) {
 
 // ---------- Mãos com luvas nitrílicas azuis ----------
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
+const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd9d4ea, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });   // [LUVAS] avental lilás-claro
+const _fa = new THREE.Vector3();
 const _UP = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _s = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _czGlove = new THREE.Color(0x9fd83a);
 class GloveHand {
@@ -1535,7 +1563,18 @@ class GloveHand {
     this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), this.mat, 32);
     this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, false), this.mat, 32);
     this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), this.mat);
-    for (const m of [this.spheres, this.cyls, this.palm]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
+    // [LUVAS] cano longo da luva (dobrado sobre a manga) e manga do avental impermeável, como no preparo de quimioterápico
+    this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.027, 1, 18, 1, true), this.mat);
+    this.cuffRim = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0028, 6, 22).rotateX(Math.PI / 2), this.mat);
+    this.sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.031, 1, 18, 1, true), sleeveMat);
+    for (const m of [this.spheres, this.cyls, this.palm, this.cuff, this.cuffRim, this.sleeve]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
+  }
+  // punho: luva sobre o pulso + cano + manga do avental, na direção do antebraço (dir unitário, do pulso para o cotovelo)
+  forearm(w, dir) {
+    this.bone(w, _fa.copy(w).addScaledVector(dir, 0.07), 0.026);
+    const seg = (m, a, b, sx = 1) => { m.position.copy(w).addScaledVector(dir, (a + b) / 2); m.quaternion.setFromUnitVectors(_UP, dir); m.scale.set(sx, b - a, sx); };
+    seg(this.cuff, 0.055, 0.125); seg(this.sleeve, 0.11, 0.33);
+    this.cuffRim.position.copy(w).addScaledVector(dir, 0.125); this.cuffRim.quaternion.copy(this.cuff.quaternion);   // borda enrolada do cano
   }
   begin() { this.ns = 0; this.nc = 0; }
   // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' (verde)
@@ -1591,7 +1630,7 @@ function drawTrackedGlove(glove, joints) {
   glove.sphere(w, 0.022);
   // punho da luva, na direção do antebraço (+Z da articulação do pulso)
   _d.set(0, 0, 1).applyQuaternion(joints['wrist'].quaternion);
-  glove.bone(w, w.clone().addScaledVector(_d, 0.1), 0.026);
+  glove.forearm(w, _d);                                  // [LUVAS]
   glove.end();
   glove.palm.position.addVectors(w, mp).multiplyScalar(0.5);
   glove.palm.quaternion.copy(mm.quaternion);
@@ -1621,7 +1660,7 @@ function drawControllerGlove(glove, curl, left) {
   glove.chain(THUMB_OPEN.map((a, k) => mir(a.clone().lerp(THUMB_FIST[k], curl))), [0.012, 0.011, 0.0095, 0.0085]);
   const w = mir(WRIST.clone());
   glove.sphere(w, 0.022);
-  glove.bone(w, w.clone().add(V(0, 0.1, 0)), 0.026);
+  glove.forearm(w, V(0, 1, 0));                          // [LUVAS] cano da luva + manga do avental
   glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   // eixos da palma: X ao longo dos nós dos dedos, -Y saindo da palma, -Z em direção aos dedos
@@ -1918,7 +1957,7 @@ function drawControllerGlove2(glove, c, pinch, left) {
   glove.chain(th, [0.012, 0.011, 0.0095, 0.0085]);
   const w = mir(WRIST.clone());
   glove.sphere(w, 0.022);
-  glove.bone(w, w.clone().add(V(0, 0.1, 0)), 0.026);
+  glove.forearm(w, V(0, 1, 0));                          // [LUVAS] cano da luva + manga do avental
   glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   _m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0));
@@ -2746,6 +2785,7 @@ const listener = new THREE.AudioListener();
 camera.add(listener);
 const actx = listener.context;
 let loopsStarted = false, humGain = null, slideGain = null, whiteBuf = null;
+let humOsc = [], turbGain = null, roomGain = null;           // [SOM] motor com partida/parada, ar turbulento e ar-condicionado da sala
 function unlockAudio() {
   if (actx.state !== 'running') actx.resume().catch(() => {});
   startLoops();
@@ -2771,9 +2811,18 @@ function startLoops() {
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
   n.connect(lp).connect(mix);
   for (const [f, v] of [[118, 0.05], [236, 0.018]]) {
-    const o = actx.createOscillator(); o.frequency.value = f;
-    const g = actx.createGain(); g.gain.value = v; o.connect(g).connect(mix); o.start();
+    const o = actx.createOscillator(); o.frequency.value = capelaOn ? f : f * 0.35;
+    const g = actx.createGain(); g.gain.value = v; o.connect(g).connect(mix); o.start(); humOsc.push([o, f]);
   }
+  // [SOM] chiado de ar turbulento: cresce quando o vidro passa do limite (o fluxo laminar se desfaz)
+  const tn = actx.createBufferSource(); tn.buffer = noiseBuffer(false); tn.loop = true;
+  const tbp = actx.createBiquadFilter(); tbp.type = 'bandpass'; tbp.frequency.value = 1300; tbp.Q.value = 0.6;
+  turbGain = actx.createGain(); turbGain.gain.value = 0; tn.connect(tbp).connect(turbGain).connect(mix); tn.start();
+  // [SOM] ar-condicionado da sala: ruído grave e baixo, sem direção (só para a sala não ficar "muda")
+  const rn = actx.createBufferSource(); rn.buffer = noiseBuffer(true); rn.loop = true; rn.playbackRate.value = 0.7;
+  const rlp = actx.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 320;
+  roomGain = actx.createGain(); roomGain.gain.value = 0; rn.connect(rlp).connect(roomGain).connect(listener.getInput()); rn.start();
+  roomGain.gain.setTargetAtTime(0.05, actx.currentTime, 1.5);
   humGain = actx.createGain(); humGain.gain.value = 0;
   mix.connect(humGain);
   hum.setNodeSource(humGain);
@@ -2839,7 +2888,13 @@ const SFX = {
   completo: () => sfxAt(null, (o, t) => [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12))),
   liga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1000, 0.1, 0.05, 'square', 0.02); tone(o, t, 1500, 0.15, 0.05, 'square', 0.13); }),
   desliga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1500, 0.1, 0.05, 'square', 0.02); tone(o, t, 1000, 0.15, 0.05, 'square', 0.13); }),
-  alarme: pos => sfxAt(pos, (o, t) => tone(o, t, 2700, 0.16, 0.06, 'square')),
+  alarme: pos => sfxAt(pos, (o, t) => { tone(o, t, 2700, 0.17, 0.07, 'square'); tone(o, t, 2150, 0.17, 0.07, 'square', 0.2); }),   // [SOM] bipe duplo (alto-baixo)
+  erro: pos => sfxAt(pos, (o, t) => { tone(o, t, 196, 0.12, 0.12, 'square'); tone(o, t, 165, 0.16, 0.12, 'square', 0.15); }),       // [SOM] erro: dois tons graves
+  bolha: (pos, k) => sfxAt(pos, (o, t) => { const f = 420 + Math.random() * 500, oo = actx.createOscillator(), g = actx.createGain();
+    oo.frequency.setValueAtTime(f, t); oo.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.035);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03 + 0.06 * k, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    oo.connect(g).connect(o); oo.start(t); oo.stop(t + 0.07); }),
+  sopro: (pos, k) => sfxAt(pos, (o, t) => noiseHit(o, t, 2400, 1.5, 0.06, 0.02 + 0.05 * k)),
 };
 function impactSound(item, speed) {
   (SFX[item.userData.kind] || SFX.vidro)(item.getWorldPosition(new THREE.Vector3()), speed);
@@ -3131,6 +3186,9 @@ function updateCapela(dt, time) {
   lamp.intensity += ((capelaOn ? 1.7 : 0.25) - lamp.intensity) * Math.min(1, dt * 6);
   ledStrip.material.color.setHex(capelaOn ? 0xffffff : 0x5a6066);
   if (humGain) humGain.gain.setTargetAtTime(capelaOn ? 0.32 : 0, actx.currentTime, capelaOn ? 0.5 : 0.25);
+  if (humOsc.length && humOsc.on !== capelaOn) {                 // [SOM] o motor sobe/desce de rotação ao ligar/desligar
+    humOsc.on = capelaOn; for (const [o, f] of humOsc) o.frequency.setTargetAtTime(capelaOn ? f : f * 0.35, actx.currentTime, capelaOn ? 0.6 : 0.9); }
+  if (turbGain) turbGain.gain.setTargetAtTime(capelaOn ? (sashStatus() === 'alto' ? 0.16 : 0.02) : 0, actx.currentTime, 0.4);
   airflow.visible = capelaOn || airflow.material.opacity > 0.01;
   airflow.material.opacity += (k * 0.5 - airflow.material.opacity) * Math.min(1, dt * 2);
   if (airflow.visible) {
@@ -3145,7 +3203,9 @@ function updateCapela(dt, time) {
   // alarme se o vidro estiver acima da altura de trabalho com a capela ligada
   if (capelaOn && sashStatus() === 'alto') {
     alarmTimer -= dt;
-    if (alarmTimer <= 0) { SFX.alarme(powerBtn.getWorldPosition(_btn)); alarmTimer = 0.7; }
+    if (alarmTimer <= 0) { SFX.alarme(powerBtn.getWorldPosition(_btn)); alarmTimer = 0.9;
+      for (let i = 0; i < 2; i++) if (sources[i]) pulse(i, 0.35 * GRAB.hapticIntensity, 60); }   // [TÁTIL] o alarme também vibra
+    ledStrip.material.color.setHex(Math.floor(time * 3) % 2 ? 0xff5a4a : 0xffffff);              // [SOM] barra de LED pisca em vermelho
   } else alarmTimer = 0;
   // destaques do tutorial
   const pulseK = 0.5 + 0.5 * Math.sin(time * 6);
@@ -3159,7 +3219,7 @@ function updateCapela(dt, time) {
 // [CONTROLES] no Quest, os primeiros passos mostram o desenho dos controles com o botão em destaque
 // e só avançam quando você aperta o botão pedido (grip, gatilho, pinça firme).
 const TUT = [
-  { id: 'welcome', all: 'Bem-vindo ao laboratório\nBMR Medical!\nPrimeiro, conheça os controles.', pc: 'Bem-vindo ao laboratório\nBMR Medical!\nTutorial rápido de 30 segundos.', auto: 4 },
+  { id: 'welcome', all: 'Bem-vindo ao laboratório\nBMR Medical!\nPrimeiro, conheça os controles.', pc: 'Bem-vindo ao laboratório\nBMR Medical!\nTreino rápido de 1 minuto:\npegar, girar e soltar.', auto: 4 },
   { id: 'c_grip', vr: 'GRIP: botão lateral (dedo médio)\nSegura itens com a mão inteira.\nAperte o grip agora.', ev: 'c_grip', hl: ['grip'] },
   { id: 'c_trig', vr: 'GATILHO: dedo indicador\nAperta os botões da mesa e pinça leve.\nAperte o gatilho agora.', ev: 'c_trig', hl: ['trig'] },
   { id: 'c_pinch', vr: 'PINÇA FIRME: gatilho + polegar no A/X\nPuxa o êmbolo e encaixa o OncoSafe.\nFaça a pinça firme agora.', ev: 'c_pinch', hl: ['trig', 'ax'] },
@@ -3169,7 +3229,9 @@ const TUT = [
   { id: 'power', vr: 'Ligue a capela: toque com o dedo\nno botão verde ao lado do logo.', pc: 'Clique no botão verde ao lado\ndo logo para ligar a capela.', ev: 'power' },
   { id: 'grab', vr: 'Pegue um item na mesa de inox:\naproxime a mão e aperte o grip.', hand: 'Pegue um item na mesa de inox:\nfeche a mão sobre ele.',
     pc: 'Clique e arraste um item\nda mesa de inox.', ev: 'grab', hl: ['grip'] },
-  { id: 'place', all: 'Leve o item para dentro\nda capela e solte sobre a bancada.', ev: 'place' },
+  // [TUTORIAL] treino de 1 minuto: pegar → girar → soltar no alvo (antes do procedimento)
+  { id: 'rotate', vr: 'Gire o item na mão:\nvire o punho até ele ficar\nde cabeça para baixo.', hand: 'Gire o item na mão:\nvire o punho até ele ficar\nde cabeça para baixo.', ev: 'rotate', auto: 25 },
+  { id: 'place', all: 'Solte o item no alvo verde\ndentro da capela.', ev: 'place', auto: 30 },
   { id: 'sash', vr: 'Segure a alça prateada do vidro com o grip\ne mova a mão para subir ou descer.', hand: 'Feche a mão na alça prateada\ndo vidro e mova a mão.',
     pc: 'Arraste a alça prateada do vidro\npara cima ou para baixo.', ev: 'sash', auto: 12, hl: ['grip'] },
   { id: 'end', all: 'Pronto! Agora siga o procedimento\nno painel ao lado da capela.', auto: 4 },
@@ -3214,21 +3276,52 @@ function drawQuestCtrl(g, cx, cy, s, side, hl = [], pulse = 1, labels = false) {
   }
   g.restore();
 }
-const tut = { step: -1, t: 0, mode: 'pc', panel: null, canvas: null, tex: null, lastKey: '' };
+const tut = { step: -1, t: 0, mode: 'pc', panel: null, canvas: null, tex: null, lastKey: '', item: null, q0: null };
+// [TUTORIAL] alvo verde na bancada da capela (passo "soltar") e detecção do giro do item na mão
+let tutRing = null;
+const TUT_TARGET = new THREE.Vector3(0, 0, -0.45 - 0.43), _tq = new THREE.Quaternion();
+function tutPractice(s, dt) {
+  const hi = held.find(Boolean) || (typeof dragging !== 'undefined' && dragging) || null;
+  if (hi) tut.item = hi;
+  if (s.id === 'rotate') {
+    if (!hi) { tut.q0 = null; return; }
+    hi.getWorldQuaternion(_tq);
+    if (!tut.q0 || tut.qItem !== hi) { tut.q0 = _tq.clone(); tut.qItem = hi; return; }
+    if (tut.t > 0.6 && _tq.angleTo(tut.q0) > 1.9) { SFX.confirma(); fx('click', null, [0, 1]); tutNext(); }
+  }
+  if (!tutRing) {
+    tutRing = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color: 0x3fe08a, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false });
+    tutRing.add(new THREE.Mesh(new THREE.RingGeometry(0.095, 0.11, 48).rotateX(-Math.PI / 2), m));
+    tutRing.add(new THREE.Mesh(new THREE.CircleGeometry(0.095, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3fe08a, transparent: true, opacity: 0.16, depthWrite: false, toneMapped: false })));
+    tutRing.renderOrder = 5; tutRing.visible = false; scene.add(tutRing);
+  }
+  const show = s.id === 'place';
+  tutRing.visible = show;
+  if (!show) return;
+  TUT_TARGET.y = table.top + 0.003; tutRing.position.copy(TUT_TARGET);
+  tutRing.scale.setScalar(1 + 0.06 * Math.sin(performance.now() / 180));
+  const it = tut.item;
+  if (it && !hi && tut.t > 0.5) {
+    const p = it.getWorldPosition(_tt);
+    if (Math.hypot(p.x - TUT_TARGET.x, p.z - TUT_TARGET.z) < 0.14 && p.y < table.top + 0.2 && p.y > table.top - 0.05) { SFX.confirma(); fx('place', null, [0, 1]); tutNext(); }
+  }
+}
 const tutEl = document.getElementById('tutorial'), tutText = document.getElementById('tutText');
 function tutStepId() { return tut.step >= 0 ? TUT[tut.step].id : null; }
-function tutSeen(mode) { try { return localStorage.getItem('bmr_tut2_' + mode) === '1'; } catch (e) { return false; } }
+function tutSeen(mode) { try { return localStorage.getItem('bmr_tut3_' + mode) === '1'; } catch (e) { return false; } }
 function startTutorial(mode) {
   tut.mode = mode; tut.step = 0; tut.t = 0; tut.lastKey = '';
   if (mode === 'pc') tutEl.classList.add('show');
 }
 function endTutorial() {
-  try { localStorage.setItem('bmr_tut2_' + tut.mode, '1'); } catch (e) {}
+  try { localStorage.setItem('bmr_tut3_' + tut.mode, '1'); } catch (e) {}
+  if (tutRing) tutRing.visible = false;
   tut.step = -1; tutEl.classList.remove('show');
   if (tut.panel) tut.panel.visible = false;
 }
 function tutNext() {
-  tut.step++; tut.t = 0;
+  tut.step++; tut.t = 0; tut.q0 = null;
   if (tut.step >= TUT.length) endTutorial();
 }
 function tutEvent(name) {
@@ -3276,6 +3369,7 @@ function updateTutorial(dt) {
   const s = TUT[tut.step];
   if (s.id === 'power' && capelaOn && tut.t > 1) tutNext();
   else if (s.auto && tut.t > s.auto) tutNext();
+  else tutPractice(s, dt);                                  // [TUTORIAL] girar e soltar no alvo
   if (tut.step < 0) return;
   let text = tutText_();
   while (text === null && tut.step >= 0) { tutNext(); if (tut.step < 0) return; text = tutText_(); }
@@ -3634,7 +3728,9 @@ const I18N = {
   'Descontamine a bancada com um lenço AlcoolPrep (álcool 70%)': ['Decontaminate the surface with an AlcoolPrep pad (70% alcohol)', 'Descontamine la mesa con una toallita AlcoolPrep (alcohol 70%)'],
   'Arraste um lenço sobre toda a bancada (e as manchas)': ['Drag a pad over the whole surface (and the stains)', 'Arrastre una toallita por toda la mesa (y las manchas)'],
   // tutorial
-  'Bem-vindo ao laboratório\nBMR Medical!\nTutorial rápido de 30 segundos.': ['Welcome to the\nBMR Medical lab!\nQuick 30-second tutorial.', '¡Bienvenido al laboratorio\nBMR Medical!\nTutorial rápido de 30 segundos.'],
+  'Bem-vindo ao laboratório\nBMR Medical!\nTreino rápido de 1 minuto:\npegar, girar e soltar.': ['Welcome to the\nBMR Medical lab!\nQuick 1-minute practice:\npick up, rotate and release.', '¡Bienvenido al laboratorio\nBMR Medical!\nPráctica rápida de 1 minuto:\ntomar, girar y soltar.'],
+  'Gire o item na mão:\nvire o punho até ele ficar\nde cabeça para baixo.': ['Rotate the item in your hand:\nturn your wrist until it is\nupside down.', 'Gire el objeto en la mano:\ngire la muñeca hasta que quede\nboca abajo.'],
+  'Solte o item no alvo verde\ndentro da capela.': ['Release the item on the green\ntarget inside the hood.', 'Suelte el objeto en el objetivo\nverde dentro de la cabina.'],
   'Analógico esquerdo: andar\nAnalógico direito: girar': ['Left stick: move\nRight stick: turn', 'Stick izquierdo: caminar\nStick derecho: girar'],
   'Olhe em volta: você pode\ncaminhar pelo espaço real.': ['Look around: you can\nwalk in the real space.', 'Mire alrededor: puede\ncaminar por el espacio real.'],
   'Arraste o fundo com o mouse para girar\ne use a roda para aproximar.': ['Drag the background to orbit\nand use the wheel to zoom.', 'Arrastre el fondo para girar\ny use la rueda para acercar.'],
@@ -4287,8 +4383,9 @@ const WASTE = WASTES[0];                                 // compatibilidade (gui
     const t = 0.01, H = W.h;
     const parts = [[0, H / 2, -W.d / 2 + t / 2, W.w, H, t], [0, H / 2, W.d / 2 - t / 2, W.w, H, t],
                    [-W.w / 2 + t / 2, H / 2, 0, t, H, W.d], [W.w / 2 - t / 2, H / 2, 0, t, H, W.d], [0, t / 2, 0, W.w, t, W.d]];
+    const walls = [];
     for (const [x, y, z, w, h, d] of parts) {
-      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.45), wm); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m);
+      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.45), wm); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m); walls.push(m);
       colliders.push(new THREE.Box3(new THREE.Vector3(W.x + x - w / 2, W.y + y - h / 2, W.z + z - d / 2), new THREE.Vector3(W.x + x + w / 2, W.y + y + h / 2, W.z + z + d / 2)));
     }
     const lm = new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.55, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
@@ -4299,8 +4396,31 @@ const WASTE = WASTES[0];                                 // compatibilidade (gui
     fold.geometry.groups = fold.geometry.groups.filter((g, k) => k !== 2 && k !== 3); fold.material = Array(6).fill(fold.material);
     fold.position.y = H - 0.028; box.add(fold);
     const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, 0.05), pm); pedal.position.set(0, 0.03, W.d / 2 + 0.022); pedal.castShadow = true; box.add(pedal);
+    mergeMeshes(walls, box); mergeMeshes([inner], box); mergeMeshes([fold], box);   // [DESEMPENHO]
   }
 })();
+// [DESEMPENHO] une malhas estáticas de um mesmo grupo numa só: cada material vira um trecho contíguo do índice,
+// então uma caixa de 6 faces com 2 materiais custa 2 draw calls em vez de 6 (e as paredes da lixeira, 1 em vez de 5)
+function mergeMeshes(list, parent) {
+  const mats = [], idxBy = [], pos = [], nor = [], uv = [], hasUV = list.every(m => m.geometry.attributes.uv);
+  let base = 0, cast = false, recv = false;
+  for (const m of list) {
+    m.updateMatrix(); const g = m.geometry.clone().applyMatrix4(m.matrix), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+    const ml = [].concat(m.material), idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, k) => k);
+    const groups = Array.isArray(m.material) && g.groups.length ? g.groups : [{ start: 0, count: idx.length, materialIndex: 0 }];
+    for (const gr of groups) { const mt = ml[gr.materialIndex]; if (!mt) continue; let k = mats.indexOf(mt); if (k < 0) { k = mats.push(mt) - 1; idxBy.push([]); }
+      for (let j = gr.start; j < gr.start + gr.count; j++) idxBy[k].push(idx[j] + base); }
+    for (let v = 0; v < P.count; v++) { pos.push(P.getX(v), P.getY(v), P.getZ(v)); nor.push(N.getX(v), N.getY(v), N.getZ(v)); if (hasUV) uv.push(U.getX(v), U.getY(v)); }
+    base += P.count; cast ||= m.castShadow; recv ||= m.receiveShadow; m.parent?.remove(m); g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (hasUV) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const all = []; idxBy.forEach((a, k) => { geo.addGroup(all.length, a.length, k); for (const v of a) all.push(v); });
+  geo.setIndex(all); if (mats.length === 1) geo.clearGroups();
+  const out = new THREE.Mesh(geo, mats.length === 1 ? mats[0] : mats); out.castShadow = cast; out.receiveShadow = recv; parent.add(out);
+  return out;
+}
 // [COLETOR] caixa de papelão branca com faixas laranja, rótulo de resíduo quimioterápico/perfurocortante,
 // saco laranja por dentro, aba de fechamento aberta para trás e alça de transporte na lateral
 function buildSharpsBox(W) {
@@ -4330,9 +4450,10 @@ function buildSharpsBox(W) {
   const front = side(W.w, H, true), lat = side(W.d, H, false);
   const parts = [[0, H / 2, W.d / 2 - t / 2, W.w, H, t, front, 4], [0, H / 2, -W.d / 2 + t / 2, W.w, H, t, front, 5],
                  [-W.w / 2 + t / 2, H / 2, 0, t, H, W.d, lat, 1], [W.w / 2 - t / 2, H / 2, 0, t, H, W.d, lat, 0], [0, t / 2, 0, W.w, t, W.d, plain, -1]];
+  const walls = [];
   for (const [x, y, z, w, h, d, mat, face] of parts) {
     const mats = Array(6).fill(plain); if (face >= 0) mats[face] = mat;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m); walls.push(m);
     colliders.push(new THREE.Box3(new THREE.Vector3(W.x + x - w / 2, W.y + y - h / 2, W.z + z - d / 2), new THREE.Vector3(W.x + x + w / 2, W.y + y + h / 2, W.z + z + d / 2)));
   }
   const lm = new THREE.MeshStandardMaterial({ color: W.liner, roughness: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
@@ -4348,6 +4469,7 @@ function buildSharpsBox(W) {
   const flapG = new THREE.Group(); flapG.position.set(0, H, -W.d / 2); flapG.rotation.x = -1.9; box.add(flapG);
   const flap = new THREE.Mesh(new THREE.BoxGeometry(W.w, 0.003, W.d * 0.9), [plain, plain, flapMat, flapMat, plain, plain]);
   flap.position.z = W.d * 0.45; flap.castShadow = true; flapG.add(flap);
+  mergeMeshes(walls, box); mergeMeshes([inner], box); mergeMeshes([fold], box); mergeMeshes([flap], flapG);   // [DESEMPENHO]
 }
 // [REVISÃO] paredes do coletor com 15 mm na física (6 mm visuais + 9 mm por fora): itens rápidos não atravessam
 (function thickenWasteWalls() {
@@ -4601,7 +4723,7 @@ function markGauzeFallen(g) {                          // caiu no chão: contami
   g.userData.fallen = true; g.name = isWiper(g) ? 'Wiper (caiu no chão)' : 'Lenço (caiu no chão)';
   g.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color?.setHex(0x9c8f78); } });
   setHint(isWiper(g) ? 'O wiper caiu no chão: está contaminado. Descarte-o e pegue outro.' : 'Um lenço caiu no chão: está contaminado. Descarte-o e abra outro AlcoolPrep.', 4000);
-  R.err.gaze++;                                        // [RELATÓRIO]
+  R.err.gaze++; logError('gaze', g.getWorldPosition(new THREE.Vector3()));   // [RELATÓRIO]
 }
 // ===================== [ALMOTOLIA] limpeza da bancada: álcool 70% da almotolia + wiper =====================
 // (1) despeje álcool 70% na bancada com a almotolia (incline o bico para baixo sobre a bancada; no PC, arraste-a
@@ -5139,6 +5261,7 @@ function setStroke(s) {
   }
   s = THREE.MathUtils.clamp(s, 0, STROKE_MAX);
   let d = (s - P.stroke) * ML_PER_M;
+  const liq0 = P.syr.liq, air0 = P.syr.air;                 // [SOM] para o som do líquido e do ar passando pelo bico
   const ctx = P.syrOn, inv = ctx === 'vial' && vialInverted();
   if (d > 0) {                                        // puxando o êmbolo
     if (ctx === 'bag') d = 0;                         // não aspira da bolsa
@@ -5167,6 +5290,17 @@ function setStroke(s) {
   P.syr.liq = Math.max(0, P.syr.liq); P.syr.air = Math.max(0, P.syr.air);
   P.stroke = syringeML() / ML_PER_M;
   updateVolumes();
+  strokeSfx(Math.abs(P.syr.liq - liq0), Math.abs(P.syr.air - air0));
+}
+// [SOM] líquido entrando/saindo da seringa: bolhinhas; ar: sopro curto. Volume pelo ritmo do êmbolo.
+function strokeSfx(dl, da) {
+  const now = performance.now();
+  P.sLiq = (P.sLiq || 0) + dl; P.sAir = (P.sAir || 0) + da;
+  if (now - (P.sLast || 0) < 45) return;
+  const rate = (P.sLiq + P.sAir) / Math.max(0.045, (now - (P.sLast || now - 100)) / 1000);   // mL/s
+  const k = Math.min(1, rate / 3);
+  if (P.sLiq > 0.05) { SFX.bolha(syrTipWorld(), k); P.sLiq = 0; P.sLast = now; }
+  else if (P.sAir > 0.2) { SFX.sopro(syrTipWorld(), k); P.sAir = 0; P.sLast = now; }
 }
 function updateVolumes() {
   if (!P.syringe) return;
@@ -5429,7 +5563,7 @@ function checkAsepsis() {
   for (const sf of surfaces) if (!sf.off && tip.x > sf.minX && tip.x < sf.maxX && tip.z > sf.minZ && tip.z < sf.maxZ) top = Math.max(top ?? -9, sf.top);
   if (top === null) return;
   if (tip.y < top + 0.0035) {
-    if (!P.asepTouch) { P.asepTouch = true; if (R) R.err.assep = (R.err.assep || 0) + 1;
+    if (!P.asepTouch) { P.asepTouch = true; if (R) R.err.assep = (R.err.assep || 0) + 1; logError('assep', tip);
       setHint('Quebra de técnica asséptica: a ponta estéril do conector tocou a bancada.', 3500); fx('deny', tip, [0, 1]); }
   } else if (tip.y > top + 0.02) P.asepTouch = false;
 }
@@ -6157,6 +6291,7 @@ function emitAerosol(pos, amount, dir = null) {      // amount ~ "unidades" de e
     aero.push({ p: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.004)), v, life: 3 + Math.random() * 3, age: 0, escaped: false });
   }
   P.emitted = (P.emitted || 0) + n;
+  if (n > 4 && performance.now() - (P.aeroLogT || 0) > 3000) { P.aeroLogT = performance.now(); logError('aerossol', null, true); }   // [RELATÓRIO]
   if (n > 4) sfxAt(pos, (o, t) => noiseHit(o, t, 5000, 1.2, 0.025, 0.12 + Math.min(0.25, amount * 0.02)));
 }
 function addStain(p, onPad) {
@@ -6278,6 +6413,7 @@ function czMark(t, lvl, worldP, viaContact = true) {
   if (t.glove !== undefined) czGloveTint();
   if (viaContact) {
     P.contactN = (P.contactN || 0) + 1;
+    if (performance.now() - (P.czLogT || 0) > 3000) { P.czLogT = performance.now(); logError('contato', null, true); }   // [RELATÓRIO]
     if (!P.czHinted) { P.czHinted = true; setHint(t.glove !== undefined ? 'Luva contaminada! Tudo o que ela tocar também fica contaminado.'
       : 'Contaminação por contato: o que está contaminado espalha para o que toca.', 4500); }
   }
@@ -6945,7 +7081,7 @@ function updateSlosh(dt) {
 
 // ===================== [RELATÓRIO] Registro do treinamento: tempos, dicas e ocorrências =====================
 function resetReport() {
-  R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { gaze: 0, chao: 0, vidro: 0, assep: 0 },
+  R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { gaze: 0, chao: 0, vidro: 0, assep: 0 }, errLog: [], stepHints: {},
     skipped: new Set(), floorFlag: new Set(), sashHigh: false, done: false, total: 0, vr: false, pendingShow: false, mode: MODE, end: null };
 }
 function reportTick() {
@@ -6957,16 +7093,16 @@ function reportTick() {
   if (renderer.xr.isPresenting) R.vr = true;
   if (P.allDone) return;
   const h = P.hint;
-  if (h && !jumping) { if (!R.hintLast[h] || now - R.hintLast[h] > 3000) R.hints[h] = (R.hints[h] || 0) + 1; R.hintLast[h] = now; }
+  if (h && !jumping) { if (!R.hintLast[h] || now - R.hintLast[h] > 3000) { R.hints[h] = (R.hints[h] || 0) + 1; const sid = curStep(); R.stepHints[sid] = (R.stepHints[sid] || 0) + 1; } R.hintLast[h] = now; }
   const wp = new THREE.Vector3();
   for (const it of P.objs) {                            // item (que não é lenço) caído no chão
     if (!items.includes(it) || P.discarded.has(it) || heldOrMouse(it) || it.userData.toWaste || isGauze(it)) continue;
     it.getWorldPosition(wp);
-    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; } }
+    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp); } }
     else if (wp.y > 0.5) R.floorFlag.delete(it);
   }
   const hi = capelaOn && sashStatus() === 'alto';      // vidro acima do limite com a capela ligada
-  if (hi && !R.sashHigh) R.err.vidro++; R.sashHigh = hi;
+  if (hi && !R.sashHigh) { R.err.vidro++; logError('vidro', null, true); } R.sashHigh = hi;   // [TÁTIL] o alarme já soa e vibra
 }
 function reportStep(id) {
   if (!R) return;
@@ -6990,7 +7126,8 @@ function snapReport() {
   return { id: Date.now(), date: (R.end || new Date()).toISOString(), mode: R.mode, vr: R.vr, done, total, skipped: [...R.skipped],
     stepDur: { ...R.stepDur }, hints: { ...R.hints }, err: { ...R.err },
     contam: R.contam || { total: P.contam || 0, gloves: P.gloveHits || 0, escaped: P.escapedN || 0, stains: stains.length },
-    uv: R.uv || { ...uvCounts(), left: stains.length }, steps: STEPS.filter(st => st.id !== 'fim').map(st => ({ id: st.id, fase: st.fase, vr: st.vr })), name: '' };
+    uv: R.uv || { ...uvCounts(), left: stains.length }, errLog: (R.errLog || []).slice(0, 200), stepHints: { ...(R.stepHints || {}) },
+    perf: PERF.cnt ? { avg: Math.round(PERF.sum / PERF.cnt), min: Math.round(PERF.min) } : null, steps: STEPS.filter(st => st.id !== 'fim').map(st => ({ id: st.id, fase: st.fase, vr: st.vr })), name: '' };
 }
 function loadReports() { try { return JSON.parse(localStorage.getItem('bmr_relatorios') || '[]'); } catch (e) { return []; } }
 function saveReport(r) { const all = loadReports(); all.unshift(r); try { localStorage.setItem('bmr_relatorios', JSON.stringify(all.slice(0, 40))); } catch (e) {} }
@@ -7011,6 +7148,75 @@ function reportErrors(r) {
     ['Objetos contaminados (gotícula ou contato)', c.objs || 0],
   ];
 }
+// [RELATÓRIO2] erros com o momento, o passo e a forma correta; nota de 0 a 100 por passo
+// [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
+const ERR_INFO = {
+  chao:     ['Item caiu no chão', 'Mantenha os itens dentro da capela, sobre o campo, e apoie antes de soltar. Item que caiu no chão é descartado.'],
+  gaze:     ['Lenço/wiper caiu no chão', 'Descarte o lenço que caiu e use um novo: o que toca o chão está contaminado.'],
+  assep:    ['Quebra de técnica asséptica', 'A ponta estéril do conector não pode encostar em nada: segure-a no ar até conectar.'],
+  vidro:    ['Vidro acima do limite com a capela ligada', 'Trabalhe com o vidro na altura de trabalho (alarme desligado): acima dela o fluxo laminar deixa de proteger você.', true],
+  aerossol: ['Liberação de aerossol', 'Com sistema fechado (OncoSafe) o fármaco não escapa. No sistema aberto, aspire devagar e nunca expulse ar/líquido com a agulha no ar.', true],
+  contato:  ['Contaminação por contato', 'Troque a luva contaminada e não encoste itens contaminados em superfícies limpas.', true],
+};
+Object.assign(I18N, {
+  'Item caiu no chão': ['Item fell on the floor', 'Un objeto cayó al suelo'],
+  'Mantenha os itens dentro da capela, sobre o campo, e apoie antes de soltar. Item que caiu no chão é descartado.': ['Keep items inside the cabinet, on the pad, and set them down before letting go. An item that hits the floor is discarded.', 'Mantenga los objetos dentro de la cabina, sobre el campo, y apóyelos antes de soltarlos. Lo que cae al suelo se descarta.'],
+  'Lenço/wiper caiu no chão': ['Wipe fell on the floor', 'La toallita cayó al suelo'],
+  'Descarte o lenço que caiu e use um novo: o que toca o chão está contaminado.': ['Discard the wipe that fell and use a new one: whatever touches the floor is contaminated.', 'Deseche la toallita que cayó y use una nueva: lo que toca el suelo está contaminado.'],
+  'Quebra de técnica asséptica': ['Aseptic technique break', 'Ruptura de la técnica aséptica'],
+  'A ponta estéril do conector não pode encostar em nada: segure-a no ar até conectar.': ['The sterile connector tip must not touch anything: hold it in the air until you connect it.', 'La punta estéril del conector no puede tocar nada: manténgala en el aire hasta conectar.'],
+  'Vidro acima do limite com a capela ligada': ['Sash above the limit with the cabinet on', 'Vidrio por encima del límite con la cabina encendida'],
+  'Trabalhe com o vidro na altura de trabalho (alarme desligado): acima dela o fluxo laminar deixa de proteger você.': ['Work with the sash at working height (alarm off): above it the laminar flow no longer protects you.', 'Trabaje con el vidrio a la altura de trabajo (alarma apagada): por encima, el flujo laminar ya no lo protege.'],
+  'Liberação de aerossol': ['Aerosol release', 'Liberación de aerosol'],
+  'Com sistema fechado (OncoSafe) o fármaco não escapa. No sistema aberto, aspire devagar e nunca expulse ar/líquido com a agulha no ar.': ['With a closed system (OncoSafe) the drug does not escape. In an open system, draw slowly and never expel air/liquid with the needle in the air.', 'Con sistema cerrado (OncoSafe) el fármaco no escapa. En sistema abierto, aspire despacio y nunca expulse aire/líquido con la aguja al aire.'],
+  'Contaminação por contato': ['Contact contamination', 'Contaminación por contacto'],
+  'Troque a luva contaminada e não encoste itens contaminados em superfícies limpas.': ['Change the contaminated glove and do not touch clean surfaces with contaminated items.', 'Cambie el guante contaminado y no apoye objetos contaminados en superficies limpias.'],
+  'Nota': ['Score', 'Nota'], 'Nota geral': ['Overall score', 'Nota general'], 'Dicas': ['Hints', 'Pistas'], 'Erros': ['Errors', 'Errores'],
+  'Erros e como fazer certo': ['Errors and how to do it right', 'Errores y cómo hacerlo bien'], 'Nenhum erro registrado. Ótimo trabalho!': ['No errors recorded. Great job!', 'Ningún error registrado. ¡Excelente trabajo!'],
+  'Correto': ['Correct', 'Correcto'], 'no passo': ['at step', 'en el paso'], 'Exportar CSV': ['Export CSV', 'Exportar CSV'], 'Exportar JSON': ['Export JSON', 'Exportar JSON'],
+  'Desempenho no óculos': ['Headset performance', 'Rendimiento en el visor'], 'média': ['average', 'media'], 'mínimo': ['minimum', 'mínimo'],
+  'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
+  'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
+});
+function logError(kind, pos = null, quiet = false) {
+  if (!R || jumping || P.allDone) return;
+  (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
+  if (quiet) return;
+  SFX.erro(null);                                       // [SOM] dois tons graves
+  for (let i = 0; i < 2; i++) if (sources[i]) {          // [TÁTIL] vibração dupla e forte = erro (diferente do clique de acerto)
+    pulse(i, 0.95 * GRAB.hapticIntensity, 90); setTimeout(() => pulse(i, 0.95 * GRAB.hapticIntensity, 110), 170); }
+}
+function stepScores(r) {
+  const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
+  for (const st of r.steps) {
+    if (sk.has(st.id) || r.stepDur[st.id] === undefined) { out[st.id] = null; continue; }
+    const errs = log.filter(e => e.step === st.id), soft = errs.filter(e => ERR_INFO[e.k]?.[2]).length;
+    out[st.id] = Math.max(0, 100 - 8 * Math.min(5, (r.stepHints || {})[st.id] || 0) - 20 * (errs.length - soft) - 5 * Math.min(6, soft));
+  }
+  return out;
+}
+function overallScore(r) { const v = Object.values(stepScores(r)).filter(x => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; }
+const scoreCls = s => s === null ? '' : s >= 85 ? 's-ok' : s >= 60 ? 's-mid' : 's-bad';
+const scoreCol = s => s === null ? '#9aa3ab' : s >= 85 ? '#7fe0a6' : s >= 60 ? '#ffcc80' : '#ff8a65';
+function stepTitle(r, id) { const k = r.steps.findIndex(s => s.id === id); return k < 0 ? id : `${k + 1}. ${T(r.steps[k].vr)}`; }
+// exportação: CSV (abre no Excel/Planilhas) ou JSON (dados completos)
+function downloadFile(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function exportReport(r, fmt) {
+  const base = `oncosafe-${(r.name || 'participante').replace(/[^\w\-]+/g, '_')}-${new Date(r.date).toISOString().slice(0, 16).replace(/[:T]/g, '-')}`;
+  if (fmt === 'json') return downloadFile(base + '.json', JSON.stringify({ ...r, scores: stepScores(r), nota: overallScore(r) }, null, 2), 'application/json');
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, sc = stepScores(r), sk = new Set(r.skipped), log = r.errLog || [], rows = [];
+  rows.push(['Participante', r.name || ''], ['Data', new Date(r.date).toLocaleString()], ['Sistema', r.mode], ['Plataforma', r.vr ? 'Meta Quest' : 'PC'],
+    ['Tempo total (s)', Math.round(r.total)], ['Nota geral', overallScore(r) ?? ''], []);
+  rows.push(['#', 'Passo', 'Fase', 'Tempo (s)', 'Dicas', 'Erros', 'Nota', 'Pulado']);
+  r.steps.forEach((st, k) => rows.push([k + 1, T(st.vr), T(st.fase), r.stepDur[st.id] !== undefined ? r.stepDur[st.id].toFixed(1) : '', (r.stepHints || {})[st.id] || 0,
+    log.filter(e => e.step === st.id).length, sc[st.id] ?? '', sk.has(st.id) ? 'sim' : '']));
+  rows.push([], ['Tempo (s)', 'Passo', 'Erro', 'Como fazer certo']);
+  for (const e of log) rows.push([e.t, stepTitle(r, e.step), T(ERR_INFO[e.k]?.[0] || e.k), T(ERR_INFO[e.k]?.[1] || '')]);
+  downloadFile(base + '.csv', '﻿' + rows.map(x => x.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+}
 function uvLineOf(c) {
   const n = c.bench + c.floor + c.glove + c.air;
   if (!n) return T('Luz UV: nenhuma fluoresceína detectada ✓');
@@ -7020,7 +7226,9 @@ function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatór
   const r = snapReport(), H = 600, ph = reportPhases(r), er = reportErrors(r), F = 'system-ui, sans-serif';
   const hintsN = Object.values(r.hints).reduce((a, b) => a + b, 0);
   const top = Object.entries(r.hints).sort((a, b) => b[1] - a[1])[0];
-  const occ = er.reduce((a, e) => a + e[1], 0), open = isOpen();
+  const occ = er.reduce((a, e) => a + e[1], 0), open = isOpen(), nota = overallScore(r);
+  const errCount = {}; for (const e of r.errLog || []) if (!ERR_INFO[e.k]?.[2]) errCount[e.k] = (errCount[e.k] || 0) + 1;
+  const mainErr = Object.entries(errCount).sort((a, b) => b[1] - a[1])[0];
   const rgba = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
   const card = (x, y, w, h, fill, stroke, rad = 16) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill();
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); } };
@@ -7037,7 +7245,7 @@ function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatór
   // indicadores principais
   const ok = '#7fe0a6', warn = '#ffcc80', bad = '#ff8a65';
   const kpis = [['watch', T('Tempo total'), mmss2(r.total), '#4fd1ff'], ['cap', T('Dicas mostradas'), String(hintsN), hintsN ? warn : ok],
-    ['clip', T('Passos pulados'), String(r.skipped.length), r.skipped.length ? warn : ok], ['shield', T('Ocorrências'), String(occ), occ ? bad : ok]];
+    ['clip', T('Nota geral'), nota === null ? '—' : String(nota), scoreCol(nota)], ['shield', T('Ocorrências'), String(occ), occ ? bad : ok]];   // [RELATÓRIO2]
   const kw = (W - 48 - 36) / 4;
   kpis.forEach(([ic, lab, val, col], i) => { const x = 24 + i * (kw + 12), y = 118;
     card(x, y, kw, 68, 'rgba(255,255,255,0.06)', 'rgba(150,200,235,0.16)');
@@ -7067,8 +7275,12 @@ function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatór
     g.textAlign = 'center'; g.fillStyle = col; g.font = `bold 18px ${F}`; g.fillText(n ? String(n) : '0 ✓', rx + rw - 41, y); g.textAlign = 'left'; });
   // rodapé: dica mais frequente, faixa da luz UV e faixa do próximo participante
   let y = cy + cardH + 8;
-  const note = [r.skipped.length ? T('* fase com passos pulados') : '', top ? `${T('Dica mais frequente')}: ${T(top[0])} (${top[1]}×)` : ''].filter(Boolean);
-  if (note.length) { drawIco(g, 'cap', 26, y + 1, 22, warn); g.fillStyle = warn; g.font = `19px ${F}`; g.fillText(note.reverse().join('   ·   '), 56, y + 19, W - 84); y += 28; }
+  const note = mainErr ? [`${T('Principal erro')}: ${T(ERR_INFO[mainErr[0]][0])} (${mainErr[1]}×) → ${T(ERR_INFO[mainErr[0]][1])}`]
+    : [r.skipped.length ? T('* fase com passos pulados') : '', top ? `${T('Dica mais frequente')}: ${T(top[0])} (${top[1]}×)` : ''].filter(Boolean);
+  if (mainErr) { drawIco(g, 'shield', 26, y + 1, 22, bad); g.fillStyle = bad; g.font = `bold 19px ${F}`;
+    g.fillText(`${T('Principal erro')}: ${T(ERR_INFO[mainErr[0]][0])} (${mainErr[1]}×)`, 56, y + 19, W - 84);
+    g.fillStyle = ok; g.font = `17px ${F}`; g.fillText(`✓ ${T(ERR_INFO[mainErr[0]][1])}`, 56, y + 42, W - 84); y += 52; }
+  else if (note.length) { drawIco(g, 'cap', 26, y + 1, 22, warn); g.fillStyle = warn; g.font = `19px ${F}`; g.fillText(note.reverse().join('   ·   '), 56, y + 19, W - 84); y += 28; }
   const sh = Math.min(40, (H - 14 - y - 6) / 2);
   const strip = (ic, txt, col, fill) => { const h = sh;
     card(24, y, W - 48, h, fill, rgba(col, 0.45), 12); drawIco(g, ic, 36, y + h / 2 - 13, 26, col);
@@ -7084,7 +7296,7 @@ function showReport(id = null) {
   let r = id !== null ? hist.find(x => x.id === id) : null;
   if (!r) { if (R && R.started && !R.done) r = snapReport(); else r = hist[0]; }
   if (!r) { setHint('Ainda não há dados: comece o procedimento.', 2500); return; }
-  const done = r.done, sk = new Set(r.skipped), d = new Date(r.date);
+  const done = r.done, sk = new Set(r.skipped), d = new Date(r.date), sc = stepScores(r), nota = overallScore(r), log = r.errLog || [];
   const hints = Object.entries(r.hints).sort((a, b) => b[1] - a[1]);
   const dt = x => { const k = new Date(x.date); return `${k.toLocaleDateString()} ${k.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
   document.getElementById('reportCard').innerHTML = `
@@ -7099,19 +7311,26 @@ function showReport(id = null) {
       <tr><td>${T('Plataforma')}</td><td>${r.vr ? 'Meta Quest (VR)' : T('Computador (mouse)')}</td></tr>
       <tr><td>${T('Situação')}</td><td>${done ? T('Concluído') : T('Em andamento')}${sk.size ? ' · ' + T('treino parcial (passos pulados)') : ''}</td></tr>
       <tr><td><b>${T('Tempo total')}</b></td><td><b>${mmss2(r.total)}</b></td></tr>
+      ${r.perf ? `<tr><td>${T('Desempenho no óculos')}</td><td>${r.perf.avg} fps (${T('média')}) · ${r.perf.min} fps (${T('mínimo')})</td></tr>` : ''}
     </table>
+    <div class="big"><span style="white-space:nowrap">${T('Nota geral')}:</span><b class="score ${scoreCls(nota)}" style="font-size:30px;padding:4px 14px">${nota ?? '—'}</b><span style="font-size:12.5px;color:#5b6b7a">${T('Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.')}</span></div>
     <h3>${T('Tempo por fase')}</h3>
     <table class="grid"><tr><th>${T('Fase')}</th><th>${T('Tempo')}</th><th>${T('Passos')}</th></tr>
       ${reportPhases(r).map(f => `<tr><td>${T(f.fase)}</td><td>${mmss2(f.t)}</td><td>${f.n}${f.skipped ? ` (${f.skipped} ${T('pulados')})` : ''}</td></tr>`).join('')}</table>
     <h3>${T('Tempo por passo')}</h3>
-    <table class="grid small"><tr><th>#</th><th>${T('Passo')}</th><th>${T('Tempo')}</th></tr>
-      ${r.steps.map((st, k) => `<tr><td>${k + 1}</td><td>${esc(T(st.vr))}${sk.has(st.id) ? ' <i>(' + T('pulado') + ')</i>' : ''}</td><td>${r.stepDur[st.id] !== undefined ? mmss2(r.stepDur[st.id]) : '—'}</td></tr>`).join('')}</table>
+    <table class="grid small"><tr><th>#</th><th>${T('Passo')}</th><th>${T('Tempo')}</th><th>${T('Dicas')}</th><th>${T('Erros')}</th><th>${T('Nota')}</th></tr>
+      ${r.steps.map((st, k) => { const ne = log.filter(e => e.step === st.id).length, s = sc[st.id];
+        return `<tr><td>${k + 1}</td><td>${esc(T(st.vr))}${sk.has(st.id) ? ' <i>(' + T('pulado') + ')</i>' : ''}</td><td>${r.stepDur[st.id] !== undefined ? mmss2(r.stepDur[st.id]) : '—'}</td><td>${(r.stepHints || {})[st.id] || 0}</td><td class="${ne ? 'bad' : ''}">${ne}</td><td>${s === null ? '—' : `<span class="score ${scoreCls(s)}">${s}</span>`}</td></tr>`; }).join('')}</table>
+    <h3>${T('Erros e como fazer certo')}</h3>
+    ${log.length ? log.map(e => { const inf = ERR_INFO[e.k] || [e.k, '']; return `<div class="errItem ${inf[2] ? 'soft' : ''}"><b>${mmss2(e.t)} · ${esc(T(inf[0]))}</b> — ${T('no passo')} ${esc(stepTitle(r, e.step))}<div class="ok">✓ ${T('Correto')}: ${esc(T(inf[1]))}</div></div>`; }).join('') : `<p>${T('Nenhum erro registrado. Ótimo trabalho!')}</p>`}
     <h3>${T('Dicas que apareceram')}</h3>
     ${hints.length ? `<table class="grid small"><tr><th>${T('Dica')}</th><th>${T('Vezes')}</th></tr>${hints.map(([h, n]) => `<tr><td>${esc(T(h))}</td><td>${n}</td></tr>`).join('')}</table>` : `<p>${T('Nenhuma dica foi necessária.')}</p>`}
     <h3>${T('Ocorrências e contaminação')}</h3>
     <table class="grid small">${reportErrors(r).map(([t, n]) => `<tr><td>${T(t)}</td><td class="${n ? 'bad' : 'good'}">${n}</td></tr>`).join('')}</table>
     <p class="uvline">${uvLineOf(r.uv)}</p>
-    <div class="foot noPrint"><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repClose">${T('Fechar')}</button></div>`;
+    <div class="foot noPrint"><button id="repCsv">${T('Exportar CSV')}</button><button id="repJson">${T('Exportar JSON')}</button><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repClose">${T('Fechar')}</button></div>`;
+  document.getElementById('repCsv').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'csv');
+  document.getElementById('repJson').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'json');
   repEl.classList.add('show');
   const sel = document.getElementById('repSel'); if (sel) sel.onchange = e => showReport(e.target.value ? +e.target.value : null);
   document.getElementById('repName').oninput = e => renameReport(r.id, e.target.value);
@@ -7299,7 +7518,50 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut }; // acesso para depuração no console
+window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, drawControllerGlove, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
+
+// ===================== [DESEMPENHO] Quest: sombras mais leves, foveação adaptativa e medidor de FPS =====================
+// No óculos: a sala (paredes, armários, bancadas do fundo) não projeta sombra, só a capela, as mesas e os itens;
+// o mapa de sombra é refeito a cada 2 quadros; a foveação sobe sozinha se o quadro passar do tempo de 72 Hz e
+// volta a cair quando sobra folga. ?fps no endereço mostra o FPS (no óculos, abaixo do olhar).
+const PERF = { frames: 0, acc: 0, n: 0, fps: 0, worst: 0, fov: 0.35, slowT: 0, fastT: 0, sum: 0, cnt: 0, min: 999,
+  show: new URLSearchParams(location.search).has('fps'), el: null, mesh: null, cv: null, tex: null };
+function perfSession(on) {
+  environment.traverse(o => { if (!o.isMesh) return;
+    if (on) { if (o.userData.cs0 === undefined) o.userData.cs0 = o.castShadow; o.castShadow = false; }
+    else if (o.userData.cs0 !== undefined) o.castShadow = o.userData.cs0; });
+  renderer.shadowMap.autoUpdate = !on; renderer.shadowMap.needsUpdate = true;
+  PERF.fov = 0.35; PERF.slowT = PERF.fastT = 0; PERF.sum = PERF.cnt = 0; PERF.min = 999;
+  if (on) { renderer.xr.setFoveation(PERF.fov);
+    const s = renderer.xr.getSession();
+    try { if (s?.updateTargetFrameRate && (!s.supportedFrameRates || [...s.supportedFrameRates].includes(72))) s.updateTargetFrameRate(72).catch(() => {}); } catch (e) {} }
+}
+renderer.xr.addEventListener('sessionstart', () => perfSession(true));
+renderer.xr.addEventListener('sessionend', () => perfSession(false));
+function perfTick(raw) {
+  PERF.frames++;
+  if (renderer.xr.isPresenting) renderer.shadowMap.needsUpdate = (PERF.frames & 1) === 0;
+  if (raw <= 0 || raw > 0.5) return;
+  PERF.acc += raw; PERF.n++; PERF.worst = Math.max(PERF.worst, raw);
+  if (PERF.acc < 0.5) return;
+  PERF.fps = PERF.n / PERF.acc; const worst = PERF.worst; PERF.acc = 0; PERF.n = 0; PERF.worst = 0;
+  if (renderer.xr.isPresenting) {
+    PERF.sum += PERF.fps; PERF.cnt++; PERF.min = Math.min(PERF.min, PERF.fps);
+    // meio segundo abaixo de ~66 fps: foveação +0,15 (até 1); 4 s acima de ~70 fps: −0,1 (até 0,35)
+    if (PERF.fps < 66) { PERF.fastT = 0; if (PERF.fov < 1) { PERF.fov = Math.min(1, PERF.fov + 0.15); renderer.xr.setFoveation(PERF.fov); } }
+    else if (PERF.fps > 70) { PERF.fastT += 0.5; if (PERF.fastT >= 4 && PERF.fov > 0.35) { PERF.fastT = 0; PERF.fov = Math.max(0.35, PERF.fov - 0.1); renderer.xr.setFoveation(PERF.fov); } }
+  }
+  if (!PERF.show) return;
+  const txt = `${PERF.fps.toFixed(0)} fps · pior ${(worst * 1000).toFixed(0)} ms · ${renderer.info.render.calls} draws` + (renderer.xr.isPresenting ? ` · fov ${PERF.fov.toFixed(2)}` : '');
+  if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(10,20,30,.75);color:#7fe0a6;font:bold 13px system-ui;padding:4px 8px;border-radius:6px;pointer-events:none'; document.body.appendChild(PERF.el); }
+  PERF.el.textContent = txt;
+  if (!PERF.mesh) { PERF.cv = document.createElement('canvas'); PERF.cv.width = 512; PERF.cv.height = 64; PERF.tex = new THREE.CanvasTexture(PERF.cv);
+    PERF.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.02), new THREE.MeshBasicMaterial({ map: PERF.tex, transparent: true, depthTest: false, toneMapped: false }));
+    PERF.mesh.position.set(0, -0.2, -0.7); PERF.mesh.renderOrder = 99; camera.add(PERF.mesh); }
+  const g = PERF.cv.getContext('2d'); g.clearRect(0, 0, 512, 64); g.fillStyle = 'rgba(10,20,30,.8)'; g.beginPath(); g.roundRect(0, 0, 512, 64, 14); g.fill();
+  g.fillStyle = PERF.fps >= 70 ? '#7fe0a6' : PERF.fps >= 60 ? '#ffcc80' : '#ff8a65'; g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.fillText(txt, 256, 43, 496);
+  PERF.tex.needsUpdate = true; PERF.mesh.visible = renderer.xr.isPresenting;
+}
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
@@ -7352,6 +7614,7 @@ renderer.setAnimationLoop(() => {
   grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
   czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas
   updateRim(dt);                                      // [POLIMENTO]
+  perfTick(raw);                                      // [DESEMPENHO]
   renderer.render(scene, camera);
   grabVisualEnd();
 });
