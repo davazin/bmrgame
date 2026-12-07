@@ -492,7 +492,7 @@ function buildLab() {
     ['Hipoclorito 1%', '#c62828'], ['Tampão PBS', '#6a3fa0'], ['Clorexidina', '#ad1457'], ['Ringer lac.', '#455a64'],
     ['Luvas nitrílicas', '#6a3fa0'], ['Seringas 10 mL', '#1f6fb2'], ['Agulhas 25x7', '#2e7d32'], ['Gaze estéril', '#0097a7'],
     ['Máscaras PFF2', '#455a64'], ['Ponteiras 200µL', '#ef6c00'], ['Swabs', '#ad1457'], ['Tubos 15 mL', '#c62828']];
-  const atlas = canvasTex(1024, 512, (c) => {
+  const atlas = canvasTex(1024, 640, (c) => {
     const cell = (i, f) => { c.save(); c.translate((i % 8) * 128, Math.floor(i / 8) * 128); c.beginPath(); c.rect(0, 0, 128, 128); c.clip(); f(); c.restore(); };
     const lines = (y0, n, w = 90) => { c.fillStyle = 'rgba(40,40,40,.45)'; for (let k = 0; k < n; k++) c.fillRect(14, y0 + k * 9, w - (k % 3) * 18, 3); };
     RT.forEach(([t, col], i) => cell(i, () => {
@@ -541,10 +541,39 @@ function buildLab() {
     cell(26, () => { c.fillStyle = '#f2c200'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.font = 'bold 13px system-ui'; c.textAlign = 'center';
       c.fillText('PERFURO-', 64, 30); c.fillText('CORTANTE', 64, 46); c.lineWidth = 4; c.strokeStyle = '#111';
       c.beginPath(); c.moveTo(64, 58); c.lineTo(100, 118); c.lineTo(28, 118); c.closePath(); c.stroke(); c.font = 'bold 34px system-ui'; c.fillText('!', 64, 114); });
+    // [DETALHES] fundo da sala
+    const sign = (i, bg, fg, rows, ico) => cell(i, () => { c.fillStyle = bg; c.fillRect(0, 0, 128, 128); c.fillStyle = fg; c.textAlign = 'center';
+      rows.forEach(([t, y, sz]) => { c.font = `bold ${sz}px system-ui, sans-serif`; c.fillText(t, 64, y); }); if (ico) ico(); });
+    sign(27, '#5e2d91', '#fff', [['KIT DE', 22, 14], ['DERRAMAMENTO', 40, 14], ['QUIMIOTERÁPICOS', 58, 12]], () => {
+      c.strokeStyle = '#f2c200'; c.lineWidth = 6; c.beginPath(); c.moveTo(64, 70); c.lineTo(96, 122); c.lineTo(32, 122); c.closePath(); c.stroke();
+      c.fillStyle = '#f2c200'; c.font = 'bold 30px system-ui'; c.fillText('!', 64, 116); });
+    sign(28, '#1b7f3b', '#fff', [['LAVA-OLHOS', 116, 16]], () => { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(64, 56, 40, 22, 0, 0, 7); c.fill();
+      c.fillStyle = '#1b7f3b'; c.beginPath(); c.arc(64, 56, 15, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 56, 6, 0, 7); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 4; for (const s of [-1, 0, 1]) { c.beginPath(); c.moveTo(64 + s * 18, 20); c.lineTo(64 + s * 12, 30); c.stroke(); } });
+    cell(29, () => { c.fillStyle = '#ccc'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill();   // manômetro diferencial (Pa)
+      c.strokeStyle = '#111'; c.lineWidth = 2; for (let k = 0; k <= 10; k++) { const a = 2.36 + k * 0.471; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54); c.stroke(); }
+      c.strokeStyle = '#2e7d32'; c.lineWidth = 6; c.beginPath(); c.arc(64, 64, 40, 3.3, 4.7); c.stroke();
+      c.strokeStyle = '#c62828'; c.lineWidth = 3; c.beginPath(); c.moveTo(64, 64); c.lineTo(64 + Math.cos(3.9) * 50, 64 + Math.sin(3.9) * 50); c.stroke();
+      c.fillStyle = '#111'; c.font = 'bold 14px system-ui'; c.textAlign = 'center'; c.fillText('Pa', 64, 100); c.font = '10px system-ui'; c.fillText('0 – 50', 64, 88); });
+    cell(30, () => { c.fillStyle = '#e8eaec'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#9fb3a0'; c.fillRect(12, 14, 104, 78);
+      c.fillStyle = '#1d2a1d'; c.font = 'bold 26px ui-monospace, monospace'; c.textAlign = 'right'; c.fillText('21.8°', 108, 46); c.fillText('48%', 108, 82);
+      c.font = 'bold 11px system-ui'; c.textAlign = 'center'; c.fillStyle = '#3a4047'; c.fillText('TERMO-HIGRÔMETRO', 64, 114); });
+    sign(31, '#ef6c00', '#fff', [['RESÍDUO QUÍMICO', 24, 13], ['QUIMIOTERÁPICO', 42, 13], ['GRUPO B', 120, 12]], () => {
+      c.fillStyle = '#fff'; c.beginPath(); c.moveTo(64, 52); c.lineTo(98, 106); c.lineTo(30, 106); c.closePath(); c.fill();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(64, 84, 9, 0, 7); c.fill(); c.fillRect(54, 92, 20, 5); });
+    cell(32, () => { c.fillStyle = '#2a2e33'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#4a5058';      // teclado
+      for (let rr = 0; rr < 5; rr++) for (let k = 0; k < 14; k++) c.fillRect(3 + k * 8.9, 24 + rr * 17, 7.5, 14); c.fillRect(30, 24 + 5 * 17, 60, 14); });
+    sign(33, '#005b9a', '#fff', [['PASS-BOX', 60, 22], ['intertravado', 86, 13]]);
+    sign(34, '#78909c', '#fff', [['RESÍDUO', 54, 18], ['COMUM', 78, 18]]);
+    sign(35, '#fff', '#005b9a', [['ÁLCOOL', 56, 20], ['GEL 70%', 82, 20]], () => { c.fillStyle = '#005b9a'; c.fillRect(0, 0, 128, 20); c.fillRect(0, 108, 128, 20); });
+    sign(36, '#fff', '#3a4047', [['TOUCAS', 70, 18]], () => { c.fillStyle = '#1f6fb2'; c.fillRect(0, 0, 128, 30); });
+    sign(37, '#fff', '#3a4047', [['PROPÉS', 70, 18]], () => { c.fillStyle = '#2e7d32'; c.fillRect(0, 0, 128, 30); });
+    sign(38, '#fff', '#3a4047', [['AVENTAIS', 64, 16], ['IMPERMEÁVEIS', 84, 12]], () => { c.fillStyle = '#6a3fa0'; c.fillRect(0, 0, 128, 30); });
+    sign(39, '#fff', '#c62828', [['PARAMENTAÇÃO', 74, 14]], () => { c.fillStyle = '#c62828'; c.fillRect(0, 0, 128, 10); c.fillRect(0, 118, 128, 10); });
   });
   const rotulo = S({ map: atlas, roughness: 0.55 });
-  const cellUV = (geo, i) => { const uv = geo.attributes.uv, u0 = (i % 8) / 8, v0 = 1 - (Math.floor(i / 8) + 1) / 4;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 8, v0 + uv.getY(k) / 4); return geo; };
+  const cellUV = (geo, i) => { const uv = geo.attributes.uv, u0 = (i % 8) / 8, v0 = 1 - (Math.floor(i / 8) + 1) / 5;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 8, v0 + uv.getY(k) / 5); return geo; };
   const rbox = (x0, y0, z0, x1, y1, z1, mat, r = 0.006, seg = 1) => {
     const rr = Math.min(r, (x1 - x0) / 2.05, (y1 - y0) / 2.05, (z1 - z0) / 2.05);
     put(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, seg, rr), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -798,6 +827,104 @@ function buildLab() {
     box(dx - 0.012, 1.52, cz - 0.15, dx, 1.82, cz + 0.15, vermelho);                                              // placa fotoluminescente
   }
 
+  // ===================== [DETALHES] fundo da sala (parede z = 3) e canto da porta =====================
+  {
+    const zw = LAB.maxZ, ZF = Math.PI;                             // tudo virado para dentro da sala (-z)
+    const roxo = S({ color: 0x5e2d91, roughness: 0.5 }), laranja = S({ color: 0xef6c00, roughness: 0.5 }), cinza = S({ color: 0x8a959e, roughness: 0.55 });
+    const laminado = S({ color: 0xdedbd5, roughness: 0.5 }), tecidoA = S({ color: 0x7e57c2, roughness: 0.9 }), tecidoB = S({ color: 0x4f8fcf, roughness: 0.9 });
+    const assento = S({ color: 0x2b3138, roughness: 0.8 }), verde = S({ color: 0x1b7f3b, roughness: 0.4 });
+    // 1) Estação de paramentação: painel, prateleira com EPIs e aventais pendurados
+    const px0 = -2.9, px1 = -2.0;
+    rbox(px0, 0.95, zw - 0.02, px1, 1.95, zw, plast, 0.006);
+    rbox(px0, 1.62, zw - 0.3, px1, 1.645, zw - 0.02, branco, 0.004);
+    for (const s of [px0 + 0.05, px1 - 0.05]) box(s - 0.008, 1.48, zw - 0.25, s + 0.008, 1.62, zw - 0.02, aluminio);
+    [[36, 0.2], [37, 0.2], [38, 0.24], [8, 0.2]].reduce((x, [li, w]) => { rbox(x, 1.645, zw - 0.26, x + w - 0.02, 1.645 + 0.11, zw - 0.04, plast, 0.003);
+      label(li, w - 0.03, 0.1, x + (w - 0.02) / 2, 1.70, zw - 0.261, ZF); return x + w; }, px0 + 0.03);
+    label(39, 0.3, 0.1, (px0 + px1) / 2, 1.88, zw - 0.021, ZF);
+    for (let k = 0; k < 4; k++) {
+      const hx = px0 + 0.14 + k * 0.205;
+      cyl(0.006, 0.07, 'z', hx, 1.42, zw - 0.055, inox, 8); cyl(0.01, 0.012, 'z', hx, 1.42, zw - 0.09, inox, 10);
+      const gw = new THREE.CylinderGeometry(0.075, 0.15, 0.8, 12, 1); gw.scale(1, 1, 0.28); put(gw, k % 2 ? tecidoB : tecidoA, hx, 1.0, zw - 0.09);
+      const om = new THREE.SphereGeometry(0.08, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); om.scale(1, 0.35, 0.3); put(om, k % 2 ? tecidoB : tecidoA, hx, 1.4, zw - 0.09);
+    }
+    // 2) Mesa de apoio administrativo com computador, teclado, mouse, impressora de etiquetas e cadeira
+    const mx0 = -1.75, mx1 = -0.55, mz0 = zw - 0.62, mh = 0.75;
+    rbox(mx0, mh - 0.03, mz0, mx1, mh, zw - 0.01, laminado, 0.008, 2);
+    for (const s of [mx0 + 0.02, mx1 - 0.42]) rbox(s, 0, mz0 + 0.04, s + 0.025, mh - 0.03, zw - 0.03, aluminio, 0.004);
+    box(mx0 + 0.045, 0.3, zw - 0.05, mx1 - 0.42, 0.7, zw - 0.03, aluminio);                     // painel de modéstia
+    rbox(mx1 - 0.4, 0.02, mz0 + 0.04, mx1, mh - 0.03, zw - 0.03, plast, 0.006);                 // gaveteiro
+    for (let k = 0; k < 3; k++) { const y0 = 0.05 + k * 0.225; rbox(mx1 - 0.395, y0, mz0 + 0.025, mx1 - 0.005, y0 + 0.215, mz0 + 0.045, frente, 0.004);
+      box(mx1 - 0.26, y0 + 0.17, mz0 + 0.012, mx1 - 0.14, y0 + 0.18, mz0 + 0.025, aluminio); }
+    const mon = { x: -1.2, y: mh, z: zw - 0.2 };
+    rbox(mon.x - 0.11, mon.y, mon.z - 0.09, mon.x + 0.11, mon.y + 0.012, mon.z + 0.07, escuro, 0.005);
+    rbox(mon.x - 0.025, mon.y + 0.01, mon.z + 0.01, mon.x + 0.025, mon.y + 0.2, mon.z + 0.04, escuro, 0.008);
+    rbox(mon.x - 0.29, mon.y + 0.12, mon.z - 0.02, mon.x + 0.29, mon.y + 0.47, mon.z + 0.01, escuro, 0.008, 2);
+    rbox(-1.42, mh, zw - 0.44, -0.98, mh + 0.018, zw - 0.3, escuro, 0.004);
+    { const kb = new THREE.PlaneGeometry(0.43, 0.13); cellUV(kb, 32); kb.rotateX(-Math.PI / 2); kb.rotateY(Math.PI); put(kb, rotulo, -1.2, mh + 0.019, zw - 0.37); }
+    lathe([[0, 0], [0.028, 0], [0.03, 0.01], [0.022, 0.025], [0, 0.03]], -0.88, mh, zw - 0.36, escuro, 12);    // mouse
+    rbox(-1.64, mh, zw - 0.34, -1.48, mh + 0.13, zw - 0.14, plast, 0.012, 2);                                     // impressora de etiquetas
+    box(-1.62, mh + 0.06, zw - 0.342, -1.5, mh + 0.07, zw - 0.338, escuro); box(-1.6, mh + 0.03, zw - 0.36, -1.52, mh + 0.065, zw - 0.342, papel);
+    rbox(-0.72, mh, zw - 0.3, -0.58, mh + 0.004, zw - 0.1, papel, 0.001);                                       // papéis
+    cyl(0.03, 0.1, 'y', -0.65, mh + 0.05, zw - 0.45, escuro, 14);                                               // porta-canetas
+    for (const [cx2, cc] of [[-0.655, azul], [-0.64, vermelho], [-0.66, escuro]]) cyl(0.004, 0.14, 'y', cx2, mh + 0.1, zw - 0.45 + (cc === azul ? 0.01 : -0.008), cc, 6);
+    const ch = { x: -1.2, z: zw - 0.95 };                                                                           // cadeira giratória
+    for (let k = 0; k < 5; k++) { const a = k * 2 * Math.PI / 5, leg = new THREE.BoxGeometry(0.3, 0.025, 0.04); leg.translate(0.15, 0, 0); leg.rotateY(a);
+      put(leg, escuro, ch.x, 0.06, ch.z); cyl(0.022, 0.025, 'x', ch.x + Math.cos(a) * 0.29, 0.025, ch.z - Math.sin(a) * 0.29, borracha, 10); }
+    cyl(0.025, 0.36, 'y', ch.x, 0.24, ch.z, aluminio, 12);
+    rbox(ch.x - 0.24, 0.42, ch.z - 0.23, ch.x + 0.24, 0.5, ch.z + 0.23, assento, 0.03, 2);
+    box(ch.x - 0.03, 0.47, ch.z - 0.27, ch.x + 0.03, 0.62, ch.z - 0.22, escuro);
+    rbox(ch.x - 0.22, 0.6, ch.z - 0.3, ch.x + 0.22, 1.02, ch.z - 0.24, assento, 0.03, 2);
+    for (const s of [-1, 1]) { box(ch.x + s * 0.25 - 0.012, 0.48, ch.z - 0.02, ch.x + s * 0.25 + 0.012, 0.66, ch.z + 0.02, escuro);
+      rbox(ch.x + s * 0.25 - 0.03, 0.66, ch.z - 0.12, ch.x + s * 0.25 + 0.03, 0.69, ch.z + 0.12, escuro, 0.01); }
+    rbox(mx0, 1.25, zw - 0.025, mx1, 1.95, zw, aluminio, 0.006);                                              // moldura do quadro branco
+    box(mx0 + 0.15, 1.235, zw - 0.07, mx1 - 0.15, 1.25, zw - 0.02, aluminio);                                  // calha
+    for (const [cx2, cc] of [[-1.5, azul], [-1.42, vermelho], [-1.34, escuro]]) cyl(0.007, 0.12, 'x', cx2, 1.258, zw - 0.045, cc, 8);
+    // 3) Pass-box em inox embutido na parede (intertravado, com visor)
+    const bx = 0.45, by0 = 0.95, by1 = 1.6, bw = 0.33;
+    rbox(bx - bw, by0, zw - 0.06, bx + bw, by1, zw, inox, 0.01, 2);
+    rbox(bx - bw + 0.04, by0 + 0.04, zw - 0.075, bx + bw - 0.04, by1 - 0.04, zw - 0.055, inox, 0.008);
+    box(bx - 0.15, by0 + 0.2, zw - 0.0765, bx + 0.15, by1 - 0.12, zw - 0.0745, vidroEscuro);
+    cyl(0.008, 0.22, 'y', bx + bw - 0.08, (by0 + by1) / 2, zw - 0.105, inox, 12);
+    for (const s of [-1, 1]) cyl(0.006, 0.03, 'z', bx + bw - 0.08, (by0 + by1) / 2 + s * 0.08, zw - 0.09, inox, 8);
+    rbox(bx - 0.15, by1 + 0.03, zw - 0.03, bx + 0.15, by1 + 0.12, zw, plast, 0.006);
+    label(33, 0.12, 0.08, bx - 0.06, by1 + 0.075, zw - 0.031, ZF);
+    for (const [ox, cor] of [[0.06, 0x43a047], [0.11, 0xc62828]]) cyl(0.012, 0.006, 'z', bx + ox, by1 + 0.075, zw - 0.033, S({ color: cor, emissive: cor, emissiveIntensity: ox < 0.1 ? 1.4 : 0.15 }), 12);
+    // 4) Kit de derramamento de quimioterápicos e lava-olhos
+    rbox(1.0, 1.0, zw - 0.18, 1.46, 1.48, zw, roxo, 0.02, 2);
+    box(1.04, 1.43, zw - 0.185, 1.42, 1.445, zw - 0.17, escuro);
+    label(27, 0.3, 0.3, 1.23, 1.22, zw - 0.181, ZF);
+    cyl(0.012, 0.01, 'z', 1.42, 1.22, zw - 0.186, amarelo, 10);
+    label(28, 0.2, 0.2, 1.72, 1.62, zw - 0.002, ZF);
+    cyl(0.014, 0.95, 'y', 1.72, 0.48, zw - 0.06, verde, 12);
+    cyl(0.014, 0.16, 'z', 1.72, 0.95, zw - 0.13, verde, 12);
+    for (const s of [-1, 1]) lathe([[0, 0], [0.012, 0], [0.04, 0.035], [0.043, 0.04]], 1.72 + s * 0.05, 0.96, zw - 0.2, verde, 16);
+    box(1.69, 0.9, zw - 0.32, 1.75, 0.92, zw - 0.2, amarelo);                                                 // alavanca de acionamento
+    cyl(0.05, 0.01, 'z', 1.72, 0.48, zw - 0.005, inox, 16);
+    // 5) Coletores de resíduo químico (quimioterápico) e comum
+    rbox(2.0, 0.06, zw - 0.55, 2.5, 0.92, zw - 0.06, laranja, 0.02, 2);
+    rbox(1.98, 0.92, zw - 0.57, 2.52, 0.97, zw - 0.04, S({ color: 0xc75500, roughness: 0.5 }), 0.015, 2);
+    for (const s of [-1, 1]) cyl(0.05, 0.04, 'x', 2.25 + s * 0.2, 0.05, zw - 0.12, borracha, 16);
+    box(2.08, 0.06, zw - 0.6, 2.42, 0.075, zw - 0.55, escuro);
+    label(31, 0.3, 0.3, 2.25, 0.6, zw - 0.551, ZF);
+    rbox(2.6, 0, zw - 0.36, 2.92, 0.62, zw - 0.04, cinza, 0.02, 2); rbox(2.59, 0.62, zw - 0.37, 2.93, 0.65, zw - 0.03, escuro, 0.012);
+    box(2.68, 0.0, zw - 0.42, 2.84, 0.03, zw - 0.36, escuro); label(34, 0.18, 0.18, 2.76, 0.4, zw - 0.361, ZF);
+    // 6) Ar-condicionado split
+    rbox(1.2, 2.32, zw - 0.22, 2.3, 2.64, zw, branco, 0.04, 2);
+    box(1.26, 2.34, zw - 0.225, 2.24, 2.37, zw - 0.18, escuro);
+    for (let k = 0; k < 3; k++) box(1.27, 2.43 + k * 0.05, zw - 0.2215, 2.23, 2.432 + k * 0.05, zw - 0.219, S({ color: 0xe4e7ea, roughness: 0.5 }));
+    box(2.12, 2.4, zw - 0.2225, 2.2, 2.42, zw - 0.221, led);
+    cyl(0.012, 0.32, 'y', 2.34, 2.18, zw - 0.04, plast, 8);
+    // 7) Canto da porta (parede direita): manômetro diferencial, termo-higrômetro, álcool gel e luz de emergência
+    const xr = LAB.maxX, XF = -Math.PI / 2;
+    cyl(0.07, 0.03, 'x', xr - 0.015, 1.55, 2.45, plast, 24); put(cellUV(new THREE.CircleGeometry(0.06, 24), 29), rotulo, xr - 0.031, 1.55, 2.45, XF);
+    rbox(xr - 0.025, 1.47, 2.66, xr, 1.63, 2.84, plast, 0.008); label(30, 0.16, 0.15, xr - 0.0255, 1.55, 2.75, XF);
+    rbox(xr - 0.1, 1.05, 2.52, xr, 1.3, 2.64, plast, 0.015, 2); label(35, 0.09, 0.09, xr - 0.1005, 1.2, 2.58, XF);
+    rbox(xr - 0.06, 1.03, 2.55, xr - 0.04, 1.06, 2.61, escuro, 0.004);
+    rbox(xr - 0.07, 2.25, (door.z0 + door.z1) / 2 - 0.18, xr, 2.36, (door.z0 + door.z1) / 2 + 0.18, plast, 0.015, 2);
+    for (const s of [-1, 1]) box(xr - 0.072, 2.27, (door.z0 + door.z1) / 2 + s * 0.1 - 0.05, xr - 0.069, 2.34, (door.z0 + door.z1) / 2 + s * 0.1 + 0.05, S({ color: 0xfff3c4, roughness: 0.2 }));
+    box(xr - 0.65, 0, door.z0, xr - 0.02, 0.003, door.z1, S({ color: 0x8fb8d8, roughness: 0.35 }));        // tapete adesivo na entrada
+  }
+
   // Painéis de LED e grelhas de ar no forro
   for (const x of [-1.8, 0, 1.8]) for (const z of [-0.75, 1.6]) {
     box(x - 0.31, H - 0.02, z - 0.31, x + 0.31, H, z + 0.31, grelha);
@@ -870,6 +997,35 @@ function buildLab() {
       c.fillStyle = '#f2c9a8'; c.beginPath(); c.ellipse(x - 12, y + 4, 16, 26, -0.4 + i * 0.3, 0, 7); c.ellipse(x + 12, y - 2, 16, 26, 0.4 - i * 0.2, 0, 7); c.fill();
       c.fillStyle = '#005b9a'; c.beginPath(); c.arc(x - 34, y - 34, 14, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 18px system-ui'; c.fillText(String(i + 1), x - 34, y - 28); }
   }), 2.4, 1.39, LAB.minZ + 0.002, 0);
+  plane(1.16, 0.66, canvasTex(1160, 660, (c) => {           // [DETALHES] quadro branco com escala de manipulação
+    c.fillStyle = '#fbfcfc'; c.fillRect(0, 0, 1160, 660);
+    c.fillStyle = '#1f4e8c'; c.font = 'bold 44px "Comic Sans MS", system-ui'; c.fillText('Escala de manipulação', 40, 70);
+    c.strokeStyle = '#1f4e8c'; c.lineWidth = 3; c.strokeRect(40, 100, 760, 500);
+    ['', 'SEG', 'TER', 'QUA', 'QUI', 'SEX'].forEach((d, i) => { c.beginPath(); c.moveTo(40 + i * 127, 100); c.lineTo(40 + i * 127, 600); c.stroke(); c.fillText(d, 52 + i * 127, 140); });
+    for (let k = 1; k < 5; k++) { c.beginPath(); c.moveTo(40, 100 + k * 100); c.lineTo(800, 100 + k * 100); c.stroke(); }
+    const r = seeded(17), nomes = ['Ana', 'Bruno', 'Carla', 'Davi', 'Elisa', 'Fábio'];
+    c.font = '30px "Comic Sans MS", system-ui'; ['Manhã', 'Tarde', 'Noite', 'Limpeza'].forEach((t, k) => { c.fillStyle = '#c62828'; c.fillText(t, 48, 255 + k * 100);
+      for (let i = 1; i < 6; i++) { c.fillStyle = r() < 0.5 ? '#222' : '#1f4e8c'; c.fillText(nomes[Math.floor(r() * 6)], 54 + i * 127, 255 + k * 100); } });
+    c.fillStyle = '#2e7d32'; c.font = 'bold 32px "Comic Sans MS", system-ui'; c.fillText('Lembretes:', 840, 150);
+    c.fillStyle = '#222'; c.font = '26px "Comic Sans MS", system-ui'; ['• UV 15 min/dia', '• Trocar pré-filtro', '• Validar capela', '  até 20/12', '• Inventário EPI'].forEach((t, k) => c.fillText(t, 840, 200 + k * 46));
+    [['#f2c200', 860, 470], ['#ff8a80', 980, 500], ['#80d8ff', 900, 560]].forEach(([col, x, y]) => { c.fillStyle = col; c.fillRect(x, y, 110, 90); c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x + 12, y + 28, 80, 4); c.fillRect(x + 12, y + 46, 60, 4); });
+    [['#c62828', 1130, 30], ['#1f6fb2', 30, 30], ['#2e7d32', 1130, 630]].forEach(([col, x, y]) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, 14, 0, 7); c.fill(); });
+  }), -1.15, 1.6, LAB.maxZ - 0.026, Math.PI);
+  {                                                          // [DETALHES] tela do computador (emissiva)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(880, 512, (c) => {
+      c.fillStyle = '#eef3f7'; c.fillRect(0, 0, 880, 512); c.fillStyle = '#005b9a'; c.fillRect(0, 0, 880, 56);
+      c.fillStyle = '#fff'; c.font = 'bold 26px system-ui'; c.fillText('BMR Farmácia · Validação de prescrição', 20, 38);
+      c.fillStyle = '#dfe7ee'; c.fillRect(0, 56, 190, 456); c.fillStyle = '#3a4047'; c.font = '20px system-ui';
+      ['Prescrições', 'Fila de preparo', 'Rótulos', 'Estoque', 'Relatórios'].forEach((t, k) => { if (k === 1) { c.fillStyle = '#b3d4ee'; c.fillRect(0, 70 + k * 46, 190, 40); c.fillStyle = '#3a4047'; } c.fillText(t, 18, 97 + k * 46); });
+      c.font = 'bold 22px system-ui'; c.fillText('Fila de preparo — hoje', 214, 96);
+      const rows = [['10:30', 'Leito 12', 'Ciclofosfamida 800 mg', 'Em preparo', '#ef6c00'], ['11:00', 'Leito 07', 'Paclitaxel 175 mg/m²', 'Aguardando', '#78909c'],
+        ['11:15', 'Leito 21', 'Fluoruracila 500 mg', 'Aguardando', '#78909c'], ['09:45', 'Leito 03', 'Carboplatina 450 mg', 'Liberado', '#2e7d32']];
+      c.font = '18px system-ui'; rows.forEach((rw, k) => { const y = 140 + k * 70; c.fillStyle = '#fff'; c.fillRect(210, y, 650, 58);
+        c.fillStyle = '#222'; c.fillText(rw[0], 226, y + 36); c.fillText(rw[1], 300, y + 36); c.fillText(rw[2], 400, y + 36);
+        c.fillStyle = rw[4]; c.beginPath(); c.roundRect(700, y + 14, 140, 30, 15); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 15px system-ui'; c.fillText(rw[3], 716, y + 35); c.font = '18px system-ui'; });
+    }) }));
+    m.position.set(-1.2, 1.045, LAB.maxZ - 0.2215); m.rotation.y = Math.PI; g.add(m);
+  }
   const clock = plane(0.34, 0.34, canvasTex(340, 340, (c) => {
     c.fillStyle = '#fff'; c.beginPath(); c.arc(170, 170, 160, 0, 7); c.fill();
     c.lineWidth = 12; c.strokeStyle = '#3a4047'; c.stroke();
@@ -934,6 +1090,11 @@ colliders.push(new THREE.Box3(V3(-1.8, BENCH_TOP, LAB.minZ + 0.12), V3(-1.44, BE
 colliders.push(new THREE.Box3(V3(1.15, BENCH_TOP, LAB.minZ), V3(1.75, 1.4, LAB.minZ + 0.61)));                     // estufa
 colliders.push(new THREE.Box3(V3(LAB.minX, 0, 0.3), V3(LAB.minX + 0.7, 1.85, 0.95)));
 colliders.push(new THREE.Box3(V3(LAB.minX + 0.2, 0, 1.33), V3(LAB.minX + 0.7, 0.9, 2.17)));     // [MESHY-SALA] carrinho inox
+colliders.push(new THREE.Box3(V3(-1.75, 0, LAB.maxZ - 0.62), V3(-0.55, 0.75, LAB.maxZ)));   // [DETALHES] mesa do fundo
+surfaces.push({ minX: -1.75, maxX: -0.55, minZ: LAB.maxZ - 0.62, maxZ: LAB.maxZ, top: 0.75, lab: true });
+colliders.push(new THREE.Box3(V3(-1.5, 0, LAB.maxZ - 1.25), V3(-0.9, 1.02, LAB.maxZ - 0.68)));     // cadeira
+colliders.push(new THREE.Box3(V3(1.98, 0, LAB.maxZ - 0.6), V3(2.93, 0.97, LAB.maxZ)));              // coletores de resíduo
+colliders.push(new THREE.Box3(V3(1.0, 1.0, LAB.maxZ - 0.18), V3(1.46, 1.48, LAB.maxZ)));            // kit de derramamento
 colliders.push(new THREE.Box3(V3(1.64, 0, LAB.minZ + 0.7), V3(1.96, 0.47, LAB.minZ + 1.02)));   // [DETALHES] lixeira com pedal
 for (const [x, z] of [[-2.05, -0.42], [2.35, -0.40]]) colliders.push(new THREE.Box3(V3(x - 0.19, 0, z - 0.19), V3(x + 0.19, 0.62, z + 0.19)));   // banquetas                             // geladeira
 
