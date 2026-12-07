@@ -977,6 +977,89 @@ function buildLab() {
     box(xr - 0.65, 0, door.z0, xr - 0.02, 0.003, door.z1, S({ color: 0x8fb8d8, roughness: 0.35 }));        // tapete adesivo na entrada
   }
 
+  // ===================== [AMBIENTE] oclusão de contato, cantos, teto técnico e acabamentos =====================
+  {
+    // Atlas de "sombra de contato" (sem luz assada: só escurece cantos e o piso sob os móveis): 0 retângulo suave, 1 radial, 2 gradiente
+    const aoTex = canvasTex(384, 128, (c) => {
+      c.save(); c.shadowColor = 'rgba(0,0,0,1)'; c.shadowBlur = 22; c.fillStyle = 'rgba(0,0,0,.85)'; c.fillRect(24, 24, 80, 80); c.restore();
+      const rg = c.createRadialGradient(192, 64, 4, 192, 64, 62); rg.addColorStop(0, 'rgba(0,0,0,.8)'); rg.addColorStop(0.55, 'rgba(0,0,0,.45)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = rg; c.fillRect(128, 0, 128, 128);
+      const lg = c.createLinearGradient(0, 128, 0, 0); lg.addColorStop(0, 'rgba(0,0,0,.9)'); lg.addColorStop(0.35, 'rgba(0,0,0,.35)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = lg; c.fillRect(260, 0, 120, 128);
+    });
+    aoTex.colorSpace = THREE.NoColorSpace;
+    const aoMats = [0.5, 0.32, 0.22].map(o => new THREE.MeshBasicMaterial({ map: aoTex, color: 0x000000, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const cellU = (geo, i) => { const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k) * (i === 2 ? 0.9 : 1) + (i === 2 ? 0.05 : 0)) / 3); return geo; };
+    const pad = (x0, z0, x1, z1, i = 0, mat = aoMats[0], m = 0.14) => { const p = new THREE.PlaneGeometry(x1 - x0 + 2 * m, z1 - z0 + 2 * m); p.rotateX(-Math.PI / 2); put(cellU(p, i), mat, (x0 + x1) / 2, 0.0012, (z0 + z1) / 2); };
+    const blob = (x, z, r, mat = aoMats[0]) => pad(x - r, z - r, x + r, z + r, 1, mat, 0);
+    // quad com o lado "a-b" escuro (v = 0) e o lado "c-d" claro
+    const strip = (a, b, c2, d, mat) => { const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c2, ...d], 3));
+      g2.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g2.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]);
+      g2.computeVertexNormals(); put(cellU(g2, 2), mat, 0, 0, 0); };
+    const { minX: X0, maxX: X1, minZ: Z0, maxZ: Z1 } = LAB, e = 0.003, fw = 0.32, cw = 0.22;
+    // piso junto às paredes, teto junto às paredes e as 4 quinas verticais
+    strip([X0, e, Z0], [X1, e, Z0], [X1, e, Z0 + fw], [X0, e, Z0 + fw], aoMats[1]); strip([X1, e, Z1], [X0, e, Z1], [X0, e, Z1 - fw], [X1, e, Z1 - fw], aoMats[1]);
+    strip([X0, e, Z1], [X0, e, Z0], [X0 + fw, e, Z0], [X0 + fw, e, Z1], aoMats[1]); strip([X1, e, Z0], [X1, e, Z1], [X1 - fw, e, Z1], [X1 - fw, e, Z0], aoMats[1]);
+    const yc = H - e;
+    strip([X0, yc, Z0], [X1, yc, Z0], [X1, yc, Z0 + cw], [X0, yc, Z0 + cw], aoMats[2]); strip([X1, yc, Z1], [X0, yc, Z1], [X0, yc, Z1 - cw], [X1, yc, Z1 - cw], aoMats[2]);
+    strip([X0, yc, Z1], [X0, yc, Z0], [X0 + cw, yc, Z0], [X0 + cw, yc, Z1], aoMats[2]); strip([X1, yc, Z0], [X1, yc, Z1], [X1 - cw, yc, Z1], [X1 - cw, yc, Z0], aoMats[2]);
+    for (const [cx, cz, sx, sz] of [[X0, Z0, 1, 1], [X1, Z0, -1, 1], [X0, Z1, 1, -1], [X1, Z1, -1, -1]]) {
+      const ax = cx + sx * e, az = cz + sz * e;
+      strip([ax, 0, az], [ax, H, az], [ax + sx * cw, H, az], [ax + sx * cw, 0, az], aoMats[2]);       // parede z
+      strip([ax, H, az], [ax, 0, az], [ax, 0, az + sz * cw], [ax, H, az + sz * cw], aoMats[2]);       // parede x
+    }
+    // paredes logo abaixo do teto
+    strip([X0, H, Z0 + e], [X1, H, Z0 + e], [X1, H - cw, Z0 + e], [X0, H - cw, Z0 + e], aoMats[2]); strip([X1, H, Z1 - e], [X0, H, Z1 - e], [X0, H - cw, Z1 - e], [X1, H - cw, Z1 - e], aoMats[2]);
+    strip([X0 + e, H, Z1], [X0 + e, H, Z0], [X0 + e, H - cw, Z0], [X0 + e, H - cw, Z1], aoMats[2]); strip([X1 - e, H, Z0], [X1 - e, H, Z1], [X1 - e, H - cw, Z1], [X1 - e, H - cw, Z0], aoMats[2]);
+    // sob o tampo das bancadas (parede atrás) e sob os armários aéreos
+    for (const b of benchesLab) {
+      strip([b.x0, 1.5, Z0 + e], [b.x1, 1.5, Z0 + e], [b.x1, 1.32, Z0 + e], [b.x0, 1.32, Z0 + e], aoMats[1]);
+      strip([b.x0, BENCH_TOP + 0.1, Z0 + 0.016], [b.x1, BENCH_TOP + 0.1, Z0 + 0.016], [b.x1, BENCH_TOP + 0.22, Z0 + 0.016], [b.x0, BENCH_TOP + 0.22, Z0 + 0.016], aoMats[2]);
+      pad(b.x0, Z0, b.x1, Z0 + 0.6, 0, aoMats[0], 0.1);
+    }
+    // sob os móveis e equipamentos
+    pad(-0.75, -1.25, 0.75, -0.45, 0, aoMats[0], 0.16);           // capela
+    pad(0.52, -0.41, 1.08, 0.25, 0, aoMats[1], 0.1);              // mesa auxiliar
+    pad(-3.0, 0.3, -2.3, 0.95, 0, aoMats[0], 0.1);                // geladeira
+    pad(-2.8, 1.35, -2.3, 2.15, 0, aoMats[1], 0.08);              // carrinho
+    pad(-1.75, 2.4, -0.55, 3.0, 0, aoMats[1], 0.08);              // mesa do fundo
+    pad(1.98, 2.42, 2.52, 2.98, 0, aoMats[0], 0.06); pad(2.6, 2.64, 2.92, 2.96, 0, aoMats[0], 0.05);   // coletores
+    for (const [x, z, r] of [[-2.05, -0.42, 0.3], [2.35, -0.40, 0.3], [1.8, -0.54, 0.22], [-1.2, 2.05, 0.38], [1.72, 2.8, 0.17]]) blob(x, z, r);
+
+    // Teto técnico: detectores de fumaça, sprinklers, câmera, alto-falante e sensor de presença
+    for (const [x, z] of [[0, 0.6], [-1.9, 2.4], [1.9, 2.4]]) {
+      lathe([[0, 0], [0.06, 0], [0.065, 0.01], [0.062, 0.03], [0.045, 0.04], [0, 0.04]], x, H - 0.04, z, plast, 20);
+      cyl(0.006, 0.004, 'y', x + 0.03, H - 0.042, z, S({ color: 0xff3030, emissive: 0xff2020, emissiveIntensity: 1.2 }), 8);
+    }
+    for (const [x, z] of [[-1.5, -0.1], [1.5, -0.1], [-1.5, 1.7], [1.5, 1.7], [0, 2.6]]) {
+      cyl(0.03, 0.006, 'y', x, H - 0.003, z, branco, 16); cyl(0.008, 0.03, 'y', x, H - 0.02, z, latao, 10);
+      put(new THREE.CylinderGeometry(0.022, 0.012, 0.004, 14), latao, x, H - 0.037, z); cyl(0.004, 0.006, 'y', x, H - 0.034, z, vermelho, 8);   // ampola
+    }
+    { const cx = X1 - 0.15, cz = Z0 + 0.15;                                                  // câmera dome no canto
+      cyl(0.075, 0.02, 'y', cx, H - 0.01, cz, plast, 24);
+      put(new THREE.SphereGeometry(0.06, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), vidroPorta, cx, H - 0.02, cz);
+      cyl(0.02, 0.03, 'y', cx, H - 0.05, cz, escuro, 12); }
+    rbox(-0.15, H - 0.012, 1.25 - 0.15, 0.15, H, 1.25 + 0.15, plast, 0.004);                      // alto-falante
+    for (let k = 0; k < 9; k++) cyl(0.11 - k * 0.012, 0.002, 'y', 0, H - 0.013, 1.25, k % 2 ? plast : grelha, 24);
+    lathe([[0, 0], [0.04, 0], [0.04, 0.015], [0, 0.04]], 1.2, H - 0.04, 0.9, plast, 18);               // sensor de presença (cúpula)
+    // Porta: 3 dobradiças, mola aérea com braço e batedor no chão
+    const dx = X1;
+    for (const y of [0.25, 1.05, 1.9]) cyl(0.008, 0.1, 'y', dx - 0.046, y, door.z1 - 0.004, inox, 10);
+    rbox(dx - 0.09, 2.04, door.z0 + 0.15, dx - 0.045, 2.1, door.z0 + 0.45, aluminio, 0.01);
+    { const arm = new THREE.BoxGeometry(0.015, 0.015, 0.32); arm.rotateY(0.25); put(arm, aluminio, dx - 0.11, 2.15, door.z0 + 0.3); }
+    cyl(0.02, 0.01, 'x', dx - 0.1, 2.15, door.z0 + 0.15, aluminio, 12);
+    lathe([[0, 0], [0.025, 0], [0.022, 0.04], [0.018, 0.05], [0, 0.05]], dx - 0.6, 0, door.z1 - 0.1, inox, 14);
+    cyl(0.017, 0.012, 'y', dx - 0.6, 0.056, door.z1 - 0.1, borracha, 12);
+    // Tomadas baixas e canaleta ao longo das paredes livres
+    for (const [x, z, ry] of [[X0 + 0.006, 1.2, Math.PI / 2], [X0 + 0.006, 2.5, Math.PI / 2], [-0.2, Z1 - 0.006, Math.PI], [0.95, Z1 - 0.006, Math.PI], [X1 - 0.006, 2.45, -Math.PI / 2]]) {
+      const pl = new THREE.BoxGeometry(0.08, 0.12, 0.012); pl.rotateY(ry); put(pl, plast, x, 0.33, z);
+      for (const s of [-1, 1]) { const so = new THREE.CylinderGeometry(0.016, 0.016, 0.004, 16); so.rotateX(Math.PI / 2); so.rotateY(ry);
+        put(so, s < 0 ? plast : vermelho, x + Math.sin(ry) * 0.007, 0.33 + s * 0.028, z + Math.cos(ry) * 0.007); }
+    }
+    box(X0, 0.38, 0.95, X0 + 0.035, 0.42, 3.0 - 0.02, plast);                                     // canaleta parede esquerda
+    box(-2.95, 0.38, Z1 - 0.035, 1.0, 0.42, Z1, plast);                                           // canaleta parede do fundo
+  }
   // Painéis de LED e grelhas de ar no forro
   for (const x of [-1.8, 0, 1.8]) for (const z of [-0.75, 1.6]) {
     box(x - 0.31, H - 0.02, z - 0.31, x + 0.31, H, z + 0.31, grelha);
@@ -1080,6 +1163,13 @@ function buildLab() {
         c.fillStyle = rw[4]; c.beginPath(); c.roundRect(700, y + 14, 140, 30, 15); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 15px system-ui'; c.fillText(rw[3], 716, y + 35); c.font = '18px system-ui'; });
     }) }));
     m.position.set(-1.2, 1.045, LAB.maxZ - 0.2215); m.rotation.y = Math.PI; g.add(m);
+  }
+  {                                                          // [AMBIENTE] placa de saída de emergência (luminosa), pendurada do teto perto da porta
+    const t = canvasTex(400, 160, (c) => { c.fillStyle = '#0a8a3a'; c.fillRect(0, 0, 400, 160); c.fillStyle = '#fff'; c.font = 'bold 64px system-ui, sans-serif'; c.textAlign = 'center';
+      c.fillText('SAÍDA', 230, 104); c.beginPath(); c.moveTo(40, 80); c.lineTo(80, 45); c.lineTo(80, 65); c.lineTo(115, 65); c.lineTo(115, 95); c.lineTo(80, 95); c.lineTo(80, 115); c.closePath(); c.fill(); });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.15, 0.38), [0, 1, 2, 3, 4, 5].map(i => i < 2 ? new THREE.MeshBasicMaterial({ map: t, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: 0xf3f5f6, roughness: 0.5 })));
+    m.position.set(2.35, 2.55, (door.z0 + door.z1) / 2); g.add(m);
+    for (const s2 of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 6), m.material[2]); r.position.set(2.35, 2.715, (door.z0 + door.z1) / 2 + s2 * 0.15); g.add(r); }
   }
   const clock = plane(0.34, 0.34, canvasTex(340, 340, (c) => {
     c.fillStyle = '#fff'; c.beginPath(); c.arc(170, 170, 160, 0, 7); c.fill();
