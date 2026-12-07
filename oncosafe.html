@@ -2249,7 +2249,8 @@ function impactSound(item, speed) {
 
 // ---------- Capela: vidro móvel, botão, display, luz e fluxo de ar ----------
 let capelaRef = null, sash = null, capelaOn = false;
-const SASH_MIN = -0.40, SASH_MAX = 0.20, SASH_BASE = 1.0, HANDLE_Y = 1.025, HANDLE_Z = -0.081;
+const SASH_MIN = -0.40, SASH_MAX = 0.12,   // [VIDRO] máx. 12 cm acima da altura de trabalho: o vidro único (mais alto) cabe sob o teto
+      SASH_BASE = 1.0, HANDLE_Y = 1.025, HANDLE_Z = -0.081;
 let sashOffset = 0, sashTarget = 0, sashHeldBy = null, sashGrabY = 0, sashGrabOffset = 0, sashMoved = 0;
 let powerBtn = null, powerMat = null, caixilhoMat = null, ledStrip = null, airflow = null;
 let displayCanvas = null, displayTex = null, lastDisplayKey = '', alarmTimer = 0;
@@ -2287,7 +2288,7 @@ function dressSash(parts) {
   const edge = new THREE.MeshBasicMaterial({ color: 0x9fd4dc, transparent: true, opacity: 0.55, depthWrite: false });
   // [VIDRO] extensão do vidro para cima, escondida atrás da faixa/painel frontal: ao fechar a capela por completo
   // (vidro descendo até 40 cm) a extensão desce junto e o topo não fica aberto. Cabe sob o teto mesmo com o vidro no alto.
-  const EXT = Math.min(-SASH_MIN - 0.01, 2.085 - SASH_MAX - gBox.max.y);
+  const EXT = Math.min(-SASH_MIN + 0.08, 2.085 - SASH_MAX - gBox.max.y);   // [VIDRO] folha única: com o vidro todo embaixo o topo entra no painel
   const ext = add(new THREE.PlaneGeometry(gw, EXT), glassMat, 0, gBox.max.y + EXT / 2, gz, 2);
   ext.raycast = () => {};                            // não interfere no clique/pega da alça
   { // [VIDRO] barra superior igual à de baixo (mesma cor, espessura e filetes), no topo da extensão
@@ -2296,12 +2297,6 @@ function dressSash(parts) {
     for (const y of [ty - ch / 2 + 0.0015, ty + ch / 2 - 0.0015]) add(new THREE.BoxGeometry(w, 0.003, dz), chrome, 0, y, zc).raycast = () => {};
     for (const x of [cBox.min.x + 0.003, cBox.max.x - 0.003]) add(new THREE.BoxGeometry(0.006, ch, dz), chrome, x, ty, zc).raycast = () => {}; }
   for (const x of [gBox.min.x + 0.002, gBox.max.x - 0.002]) add(new THREE.BoxGeometry(0.004, gh + EXT, 0.008), edge, x, gy + EXT / 2, gz, 2);
-  // [VIDRO] vidro fixo superior (como numa janela de duas folhas), logo atrás do vidro móvel: com o vidro todo embaixo
-  // o topo dele fica abaixo do painel frontal; esta faixa fixa cobre do topo mais baixo até dentro do painel, sem fresta.
-  { const y0 = gBox.max.y + EXT + SASH_MIN - 0.03, y1 = 1.62, fz = gz - 0.007;
-    const fixMat = glassMat.clone(); fixMat.opacity = 0.035;   // mais leve: sobreposto ao vidro móvel não forma faixa mais escura
-    const fix = new THREE.Mesh(new THREE.PlaneGeometry(gw, y1 - y0), fixMat); fix.position.set(0, (y0 + y1) / 2, fz); fix.renderOrder = 2; fix.raycast = () => {}; capelaRef.add(fix);
-    for (const x of [gBox.min.x + 0.002, gBox.max.x - 0.002]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.004, y1 - y0, 0.006), edge); e.position.set(x, (y0 + y1) / 2, fz); e.renderOrder = 2; e.raycast = () => {}; capelaRef.add(e); } }
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
   const band = (x0, wd, a) => {
     const gr = g.createLinearGradient(x0, 0, x0 + wd, 0);
