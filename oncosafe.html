@@ -870,7 +870,7 @@ function buildLab() {
       const tm = k % 2 ? tecidoB : tecidoA, H2 = 0.86, top = 1.43;                  // avental: corpo com dobras, ombros, gola e mangas
       const gw = new THREE.LatheGeometry([[0.2, 0], [0.19, 0.2], [0.17, 0.45], [0.165, 0.62], [0.185, 0.74], [0.17, 0.8], [0.09, 0.84], [0.045, H2]].map(([a, b]) => new THREE.Vector2(a, b)), 28);
       const pa = gw.attributes.position;
-      for (let v = 0; v < pa.count; v++) { const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v), th = Math.atan2(x, z), f = 1 + (0.07 * Math.sin(th * 9 + k) + 0.03 * Math.sin(th * 17)) * Math.pow(1 - y / H2, 1.5);
+      for (let v = 0; v < pa.count; v++) { const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v), th = Math.atan2(x, z), f = 1 + (0.07 * Math.sin(th * 9 + k) + 0.03 * Math.sin(th * 17)) * Math.pow(Math.max(0, 1 - y / H2), 1.5);
         pa.setXYZ(v, x * f * 0.6, y, z * f * 0.22); }
       gw.computeVertexNormals(); put(gw, tm, hx, top - H2, zw - 0.075);
       for (const sd of [-1, 1]) {
