@@ -381,7 +381,9 @@ renderer.toneMappingExposure = 1.0;                      // [REALISMO] com o ref
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
-renderer.xr.setFramebufferScaleFactor(1.3);
+// [VISUAL] Quest 3/3S: framebuffer 40% maior (bordas e rótulos nítidos; a foveação adaptativa segura o FPS); outros 1,3. ?res=1.6 testa outro valor
+const XR_RES = +new URLSearchParams(location.search).get("res") || (/Quest 3/i.test(navigator.userAgent) ? 1.4 : 1.3);
+renderer.xr.setFramebufferScaleFactor(XR_RES);
 renderer.xr.setFoveation(0.35);
 THREE.Texture.DEFAULT_ANISOTROPY = 8;                // rótulos, painel e sachê nítidos mesmo vistos de lado
 document.body.appendChild(renderer.domElement);
@@ -437,15 +439,17 @@ function canvasTex(w, h, draw, repeat) {
 function seeded(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
 // ===================== [REALISMO] texturas PBR procedurais (sem sombra pintada): cor, rugosidade e relevo =====================
-function valueNoise(size, cells, seed) {                  // ruído suave que repete nas bordas (tileable)
+function valueNoise(size, cells, seed) {                  // ruído suave que repete nas bordas (tileable) — [VISUAL] laço otimizado para 1K
   const r = seeded(seed), g = new Float32Array(cells * cells);
   for (let i = 0; i < g.length; i++) g[i] = r();
-  const out = new Float32Array(size * size), sm = t => t * t * (3 - 2 * t);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const fx = x / size * cells, fy = y / size * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = sm(fx - x0), ty = sm(fy - y0);
-    const a = g[(y0 % cells) * cells + x0 % cells], b = g[(y0 % cells) * cells + (x0 + 1) % cells];
-    const c = g[((y0 + 1) % cells) * cells + x0 % cells], d = g[((y0 + 1) % cells) * cells + (x0 + 1) % cells];
-    out[y * size + x] = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+  const out = new Float32Array(size * size), X0 = new Int32Array(size), X1 = new Int32Array(size), TX = new Float32Array(size);
+  for (let x = 0; x < size; x++) { const fx = x / size * cells, x0 = Math.floor(fx), t = fx - x0; X0[x] = x0 % cells; X1[x] = (x0 + 1) % cells; TX[x] = t * t * (3 - 2 * t); }
+  for (let y = 0; y < size; y++) {
+    const r0 = X0[y] * cells, r1 = X1[y] * cells, ty = TX[y], o = y * size;
+    for (let x = 0; x < size; x++) {
+      const tx = TX[x], a = g[r0 + X0[x]], b = g[r0 + X1[x]], c = g[r1 + X0[x]], d = g[r1 + X1[x]];
+      out[o + x] = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+    }
   }
   return out;
 }
@@ -462,11 +466,14 @@ function dataTex(size, fill, repeat, srgb) {               // textura a partir d
 }
 function normalFromHeight(hgt, size, strength, repeat) {   // mapa de normais (relevo fino) a partir de uma altura
   return dataTex(size, d => {
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const h = (xx, yy) => hgt[((yy + size) % size) * size + (xx + size) % size];
-      const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength;
-      const l = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
-      d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+    const m = size - 1;
+    for (let y = 0; y < size; y++) {
+      const ru = ((y + m) & m) * size, rd = ((y + 1) & m) * size, rc = y * size;
+      for (let x = 0; x < size; x++) {
+        const dx = (hgt[rc + ((x + 1) & m)] - hgt[rc + ((x + m) & m)]) * strength, dy = (hgt[rd + x] - hgt[ru + x]) * strength;
+        const il = 127.5 / Math.sqrt(dx * dx + dy * dy + 1), i = (rc + x) * 4;
+        d[i] = 127.5 - dx * il; d[i + 1] = 127.5 + dy * il; d[i + 2] = 127.5 + il; d[i + 3] = 255;
+      }
     }
   }, repeat, false);
 }
@@ -490,7 +497,7 @@ function buildLab() {
 
   // Materiais
   // [REALISMO] piso vinílico clínico: grânulos coloridos, emendas soldadas a cada 2 m, brilho irregular (rugosidade) e relevo fino
-  const pisoH = fbm(512, 11, [[8, 0.35], [32, 0.35], [128, 0.3]]), pRep = [W / 2, D / 2];
+  const pisoH = fbm(1024, 11, [[8, 0.32], [32, 0.32], [128, 0.24], [384, 0.12]]), pRep = [W / 2, D / 2];
   const piso = S({ roughness: 1, metalness: 0, map: canvasTex(1024, 1024, (c, w, h) => {
     const n = fbm(256, 5, [[4, 0.6], [12, 0.4]]);
     for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const v = n[y * 256 + x]; c.fillStyle = `rgb(${200 + v * 16},${208 + v * 14},${212 + v * 12})`; c.fillRect(x * 4, y * 4, 4, 4); }
@@ -498,7 +505,7 @@ function buildLab() {
     for (let i = 0; i < 6000; i++) { c.fillStyle = chips[Math.floor(r() * chips.length)]; const s2 = 1.2 + r() * r() * 4;
       c.beginPath(); c.ellipse(r() * w, r() * h, s2, s2 * (0.5 + r() * 0.5), r() * 3, 0, 7); c.fill(); }
     c.fillStyle = 'rgba(105,118,128,.55)'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, h);   // cordão de solda das mantas
-  }, pRep), roughnessMap: roughTex(0.42, 0.45, pisoH, 512, pRep), normalMap: normalFromHeight(pisoH, 512, 2.2, pRep) });
+  }, pRep), roughnessMap: roughTex(0.42, 0.45, pisoH, 1024, pRep), normalMap: normalFromHeight(pisoH, 1024, 3.6, pRep) });   // [VISUAL] 1K
   piso.normalScale.set(0.18, 0.18);
   const forro = S({ roughness: 1, map: canvasTex(256, 256, (c, w, h) => {
     c.fillStyle = '#f3f4f5'; c.fillRect(0, 0, w, h);
@@ -507,8 +514,8 @@ function buildLab() {
     c.strokeStyle = '#c9ced3'; c.lineWidth = 6; c.strokeRect(0, 0, w, h);
   }, [W / 0.625, D / 0.625]) });
   forro.emissive = new THREE.Color(0xffffff); forro.emissiveMap = forro.map; forro.emissiveIntensity = 0.45;  // forro claro
-  const parH = fbm(256, 23, [[32, 0.5], [96, 0.5]]);         // [REALISMO] tinta acrílica com leve casca de laranja
-  const parede = S({ color: 0xe8ecef, roughness: 0.9, roughnessMap: roughTex(0.88, 0.18, parH, 256, [3, 2]), normalMap: normalFromHeight(parH, 256, 3, [3, 2]) });
+  const parH = fbm(1024, 23, [[32, 0.4], [96, 0.4], [384, 0.2]]);   // [VISUAL] 1K         // [REALISMO] tinta acrílica com leve casca de laranja
+  const parede = S({ color: 0xe8ecef, roughness: 0.9, roughnessMap: roughTex(0.88, 0.18, parH, 1024, [3, 2]), normalMap: normalFromHeight(parH, 1024, 9, [3, 2]) });
   parede.normalScale.set(0.04, 0.04);
   const rodape = S({ color: 0x7f8992, roughness: 0.6 });
   const faixa = S({ color: 0x005b9a, roughness: 0.5 });
@@ -569,12 +576,12 @@ function buildLab() {
   const tampaCores = [0x1f6fb2, 0xc62828, 0x2e7d32, 0xf2c200, 0x6a3fa0, 0xffffff].map(c => S({ color: c, roughness: 0.45 }));
   const pastaCores = [0x1f6fb2, 0x2e7d32, 0xc62828, 0x37474f, 0xef6c00].map(c => S({ color: c, roughness: 0.5 }));
   // [REALISMO2] micro-superfície: inox/alumínio escovados (riscos finos numa direção) e plásticos com textura de molde
-  const brushH = (() => { const r = seeded(77), n = 256, h = new Float32Array(n * n), row = new Float32Array(n);
+  const brushH = (() => { const r = seeded(77), n = 1024, h = new Float32Array(n * n), row = new Float32Array(n);
     for (let y = 0; y < n; y++) row[y] = r();
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = row[y] * 0.6 + row[(y + 3) % n] * 0.25 + r() * 0.15;
     return h; })();
-  const brushN = normalFromHeight(brushH, 256, 1.4, [1, 1]), plH = fbm(256, 91, [[16, 0.4], [64, 0.6]]), plN = normalFromHeight(plH, 256, 2, [3, 3]);
-  const micro = (m, base, amp, H2, N, rep2, ns) => { m.roughness = 1; m.roughnessMap = roughTex(base, amp, H2, 256, rep2); m.normalMap = N; m.normalScale.set(ns, ns); m.needsUpdate = true; };
+  const brushN = normalFromHeight(brushH, 1024, 1.4, [1, 1]), plH = fbm(256, 91, [[16, 0.4], [64, 0.6]]), plN = normalFromHeight(plH, 256, 2, [3, 3]);
+  const micro = (m, base, amp, H2, N, rep2, ns) => { m.roughness = 1; m.roughnessMap = roughTex(base, amp, H2, Math.sqrt(H2.length), rep2); m.normalMap = N; m.normalScale.set(ns, ns); m.needsUpdate = true; };
   micro(inox, 0.24, 0.22, brushH, brushN, [1, 1], 0.12); micro(aluminio, 0.34, 0.2, brushH, brushN, [1, 1], 0.1);
   for (const [m, b] of [[plast, 0.5], [branco, 0.55], [frente, 0.42], [equip, 0.52], [amarelo, 0.5]]) micro(m, b, 0.16, plH, plN, [3, 3], 0.05);
   // Atlas de rótulos (8 x 4 células de 128 px): reagentes, caixas, extintor, lombadas
@@ -1582,14 +1589,14 @@ const highlighted = new Set();
 const RIM_COL = new THREE.Color(0x48c8ff), rimU = new WeakMap(), rimOn = new Map();
 function rimPatch(m) {
   if (rimU.has(m) || !m.isMeshStandardMaterial) return rimU.get(m);
-  const u = { value: 0 }, prev = m.onBeforeCompile; rimU.set(m, u);
+  const u = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey(); rimU.set(m, u);   // [VISUAL] chave do patch anterior (não só o texto da função)
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
     sh.uniforms.uRim = u; sh.uniforms.uRimCol = { value: RIM_COL };
     sh.fragmentShader = 'uniform float uRim; uniform vec3 uRimCol;\n' + sh.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\n if (uRim > 0.001) totalEmissiveRadiance += uRimCol * uRim * (0.12 + 1.4 * pow(1.0 - saturate(abs(dot(normal, geometryViewDir))), 2.2));');
   };
-  const key = 'rim1|' + (prev ? prev.toString() : '');
+  const key = 'rim1|' + pk;
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
   return u;
 }
@@ -4963,7 +4970,7 @@ for (const [k, b64] of Object.entries(ENV_GLB)) {
   }, err => console.warn('Meshy ' + k + ':', err));
 }
 // ===================== [REALISMO] reflexos da própria sala: captura 360° do laboratório (uma vez, não a cada quadro) =====================
-const roomCubeRT = new THREE.WebGLCubeRenderTarget(256);
+const roomCubeRT = new THREE.WebGLCubeRenderTarget(512);   // [VISUAL] 512: reflexo mais nítido no inox polido (captura uma vez só)
 const roomCubeCam = new THREE.CubeCamera(0.05, 20, roomCubeRT);
 roomCubeCam.position.set(0, 1.45, 0.35); scene.add(roomCubeCam);
 const roomPMREM = new THREE.PMREMGenerator(renderer);
@@ -4981,8 +4988,207 @@ function captureRoomEnv() {
       if (m.userData.envB === undefined) m.userData.envB = m.envMapIntensity;
       m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? 1.0 : 0.42); }
   });
+  vfxAfterEnv();                                         // [VISUAL] patches de shader + sonda da capela
 }
 function scheduleRoomEnv(ms = 600) { clearTimeout(roomEnvTimer); roomEnvTimer = setTimeout(captureRoomEnv, ms); }
+// ===================== [VISUAL] reflexo com paralaxe, oclusão de ambiente, microtextura 1K, vidro/líquidos e antisserrilhado =====================
+// Tudo em tempo real (nada assado na textura). Cada material Standard recebe um "patch" no shader, montado só com o que usa:
+//  · box: o reflexo do cubemap é corrigido pela caixa da sala (ou do interior da capela), então o inox reflete a parede certa no lugar certo
+//  · ao:  oclusão leve nos cantos internos da capela e sob os itens (esferas que seguem os objetos), só na luz indireta
+//  · aa:  antisserrilhado especular (a rugosidade sobe onde a normal varia rápido: sem "faíscas" no inox e nas bordas no Quest)
+//  · glass/refr: vidro com borda mais clara (fresnel) e leve ondulação; frascos, bolsa e líquidos com refração do ambiente
+const VFX = {
+  room: { min: new THREE.Vector3(LAB.minX, 0, LAB.minZ), max: new THREE.Vector3(LAB.maxX, LAB.H, LAB.maxZ), probe: roomCubeCam.position },
+  hood: { min: new THREE.Vector3(-0.698, 0.578, CZ - 0.774), max: new THREE.Vector3(0.698, 1.276, CZ - 0.088), probe: new THREE.Vector3(0, 0.84, CZ - 0.43) },
+  N: 24, aoS: { value: [] }, aoN: { value: 0 }, aoMin: { value: new THREE.Vector3() }, aoMax: { value: new THREE.Vector3() },
+  done: new WeakSet(), hoodMats: new Set(), hoodRT: null, ok: { box: 0, ao: 0, glass: 0 },
+};
+for (let i = 0; i < VFX.N; i++) VFX.aoS.value.push(new THREE.Vector4(0, -9, 0, 0.001));
+window.VFX = VFX;                                          // inspeção no console (?dev)
+const VFX_ENV = THREE.ShaderChunk.envmap_physical_pars_fragment.split('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );')
+  .join('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\treflectVec = vfxBox( reflectVec, roughness );');
+function vfxPatch(m, f) {
+  if (VFX.done.has(m) || !m.isMeshStandardMaterial) return;
+  VFX.done.add(m);
+  const prev = m.onBeforeCompile, pk = m.customProgramCacheKey(), key = pk + '|vfx' + [f.box ? 1 : 0, f.ao ? 1 : 0, f.aoS ? 1 : 0, f.glass ? 1 : 0, f.refr ? 1 : 0, f.wave ? 1 : 0].join('');
+  const B = f.box === 'hood' ? VFX.hood : VFX.room;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(m, sh, r);
+    const U = sh.uniforms;
+    U.uBxMin = { value: B.min }; U.uBxMax = { value: B.max }; U.uBxP = { value: B.probe };
+    U.uHdMin = { value: VFX.hood.min }; U.uHdMax = { value: VFX.hood.max };
+    U.uAOS = VFX.aoS; U.uAON = VFX.aoN; U.uAOMin = VFX.aoMin; U.uAOMax = VFX.aoMax;
+    U.uGlA = { value: f.glassA ?? 0.5 }; U.uGlEdge = { value: new THREE.Color(f.edge ?? 0x000000) }; U.uRefr = { value: f.refr || 0 };
+    sh.vertexShader = 'varying vec3 vVfxW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 vfxP = vec4( transformed, 1.0 );
+      #ifdef USE_INSTANCING
+      vfxP = instanceMatrix * vfxP;
+      #endif
+      vVfxW = ( modelMatrix * vfxP ).xyz;`);
+    let fs = sh.fragmentShader;
+    const head = `varying vec3 vVfxW;
+      uniform vec3 uBxMin, uBxMax, uBxP, uHdMin, uHdMax, uAOMin, uAOMax; uniform vec4 uAOS[${VFX.N}]; uniform int uAON;
+      uniform float uGlA, uRefr; uniform vec3 uGlEdge;
+      vec3 vfxBox( vec3 r, float rough ) {
+        vec3 p = clamp( vVfxW, uBxMin + 0.002, uBxMax - 0.002 );
+        vec3 t = max( ( uBxMax - p ) / r, ( uBxMin - p ) / r );
+        vec3 b = normalize( p + r * min( min( t.x, t.y ), t.z ) - uBxP );
+        return normalize( mix( b, r, smoothstep( 0.3, 0.75, rough ) ) );
+      }
+      float vfxE( float d ) { return 1.0 - smoothstep( 0.0, 0.13, d ); }
+      float vfxAO( vec3 p, vec3 n ) {
+        float ao = 1.0;
+        ${f.ao ? `vec3 lo = p - uHdMin, hi = uHdMax - p;
+        if ( min( min( min( lo.x, lo.y ), lo.z ), min( min( hi.x, hi.y ), hi.z ) ) > -0.03 ) {
+          float fl = vfxE( lo.y ), sd = max( vfxE( lo.x ), vfxE( hi.x ) ), bk = vfxE( lo.z ), tp = vfxE( hi.y );
+          ao -= 0.42 * clamp( fl * max( sd, bk ) + sd * bk + 0.6 * tp * max( sd, bk ), 0.0, 1.0 );
+        }` : ''}
+        ${f.aoS ? `if ( uAON > 0 && all( greaterThan( p, uAOMin ) ) && all( lessThan( p, uAOMax ) ) ) {
+          for ( int i = 0; i < ${VFX.N}; i ++ ) {
+            if ( i >= uAON ) break;
+            vec4 s = uAOS[ i ]; vec3 d = s.xyz - p; float l2 = dot( d, d ), r2 = s.w * s.w;
+            if ( l2 > 16.0 * r2 ) continue;
+            float nl = max( dot( n, d * inversesqrt( l2 ) ), 0.0 );
+            ao *= 1.0 - 0.9 * clamp( nl * r2 / l2, 0.0, 1.0 ) * ( 1.0 - l2 / ( 16.0 * r2 ) );
+          }
+        }` : ''}
+        return clamp( ao, 0.0, 1.0 );
+      }\n`;
+    fs = head + fs;
+    // antisserrilhado especular (Tokuyoshi/Kaplanyan, como no Filament): variância da normal na tela -> rugosidade mínima
+    fs = fs.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${f.wave ? `normal = normalize( normal + mat3( viewMatrix ) * vec3( 0.006 * sin( vVfxW.y * 31.0 + vVfxW.x * 7.0 ) + 0.004 * sin( vVfxW.x * 53.0 ), 0.0, 0.005 * sin( vVfxW.x * 19.0 - vVfxW.y * 11.0 ) ) );` : ''}
+      { vec3 du = dFdx( normal ), dv = dFdy( normal ); float k2 = min( 0.3 * ( dot( du, du ) + dot( dv, dv ) ), 0.2 );
+        float a = roughnessFactor * roughnessFactor; roughnessFactor = sqrt( sqrt( clamp( a * a + k2, 0.0, 1.0 ) ) ); }`);
+    if (f.box) { const n0 = fs.length; fs = fs.replace('#include <envmap_physical_pars_fragment>', VFX_ENV); if (fs.length !== n0) VFX.ok.box++; }
+    if (f.ao || f.aoS) { const n0 = fs.length; fs = fs.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      { float vA = vfxAO( vVfxW, inverseTransformDirection( normal, viewMatrix ) );
+        reflectedLight.indirectDiffuse *= vA; reflectedLight.indirectSpecular *= mix( 1.0, vA, 0.85 ); reflectedLight.directDiffuse *= mix( 1.0, vA, 0.3 ); }`); if (fs.length !== n0) VFX.ok.ao++; }
+    if (f.glass) { const n0 = fs.length; fs = fs.replace('#include <opaque_fragment>', `{
+        float vF = pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 3.0 );
+        diffuseColor.a = clamp( diffuseColor.a + ( 1.0 - diffuseColor.a ) * vF * uGlA, 0.0, 1.0 );
+        outgoingLight += uGlEdge * vF;
+        #ifdef USE_ENVMAP
+        if ( uRefr > 0.0 ) {
+          vec3 vR = inverseTransformDirection( refract( - geometryViewDir, normal, 0.72 ), viewMatrix );
+          outgoingLight += textureCubeUV( envMap, vR, 0.05 ).rgb * mix( vec3( 1.0 ), diffuseColor.rgb, 0.6 ) * uRefr * envMapIntensity;
+        }
+        #endif
+      }
+      #include <opaque_fragment>`); if (fs.length !== n0) VFX.ok.glass++; }
+    sh.fragmentShader = fs;
+  };
+  m.customProgramCacheKey = () => key; m.needsUpdate = true;
+}
+function vfxBoxUV(o) {                                     // a capela veio do SketchUp sem UV nem normais: projeção pela face (para o inox escovado)
+  if (o.geometry.attributes.uv) return;
+  if (!o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); }
+  const geo = o.geometry, p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2), S = 2.2;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    const [u, v] = ay >= ax && ay >= az ? [p.getX(i), p.getZ(i)] : ax >= az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
+    uv[i * 2] = u * S; uv[i * 2 + 1] = v * S;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+// [VISUAL] inox escovado 1K: riscos finos na horizontal (altura -> normal map + rugosidade), igual para a capela e a mesa auxiliar
+const VFX_TEX = (() => {
+  const n = 1024, r = seeded(313), h = new Float32Array(n * n), row = new Float32Array(n), low = fbm(n, 517, [[6, 0.6], [24, 0.4]]);
+  for (let y = 0; y < n; y++) row[y] = r();
+  for (let y = 0; y < n; y++) { const a = row[y], b = row[(y + 1) % n], c = row[(y + 5) % n];
+    for (let x = 0; x < n; x++) h[y * n + x] = a * 0.55 + b * 0.2 + c * 0.1 + low[y * n + x] * 0.15; }
+  return { brushN: normalFromHeight(h, n, 0.9, [1, 1]), brushR: roughTex(0.3, 0.16, h, n, [1, 1]) };
+})();
+function vfxSteel(m) {                                     // inox da capela: microtextura escovada 1K (sem cor pintada)
+  if (m.userData.vfxSteel) return; m.userData.vfxSteel = 1;
+  m.normalMap = VFX_TEX.brushN; m.normalScale.set(0.09, 0.09); m.roughnessMap = VFX_TEX.brushR; m.roughness = 1; m.needsUpdate = true;
+}
+function applyVisualFX() {
+  const itemMesh = new Set();
+  const padMesh = new Set();                               // o campo absorvente é item, mas é onde os outros itens apoiam
+  for (const it of (typeof items !== 'undefined' ? items : [])) it.traverse(o => { if (o.isMesh) { itemMesh.add(o); if (/^Campo/.test(it.name || '')) padMesh.add(o); } });
+  const H = VFX.hood, inH = new THREE.Box3(H.min.clone().subScalar(0.05), H.max.clone().addScalar(0.05)), bb = new THREE.Box3(), c = new THREE.Vector3();
+  const where = new Map();                                 // material -> { in, out } (dentro/fora da capela)
+  scene.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of [].concat(o.material)) {
+      if (!m.isMeshStandardMaterial) continue;
+      if (!where.has(m)) where.set(m, { in: 0, out: 0, item: false, pad: false, uv: true, meshes: [] });
+      const w = where.get(m); w.meshes.push(o); if (padMesh.has(o)) w.pad = true;
+      if (itemMesh.has(o)) { w.item = true; continue; }
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getCenter(c);
+      if (inH.containsPoint(c)) w.in++; else w.out++;
+      if (!o.geometry.attributes.uv) w.uv = false;
+    }
+  });
+  for (const [m, w] of where) {
+    if (VFX.done.has(m)) continue;
+    const glass = m.transparent && m.opacity < 0.8 && !m.map;
+    if (m.name === 'inox' || m.name === 'inox_int') { for (const o of w.meshes) vfxBoxUV(o); if (w.meshes.every(o => o.geometry.attributes.uv)) vfxSteel(m); }
+    if (!m.flatShading) for (const o of w.meshes) if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();   // vidro da capela: sem normal o fresnel some (e a luz vira NaN)
+    if (w.meshes.some(o => o.userData.brush) && !m.normalMap && w.uv) { m.normalMap = VFX_TEX.brushN; m.normalScale.set(0.07, 0.07); m.needsUpdate = true; }   // mesa auxiliar
+    const hood = !w.item && (m.name === 'inox_int' || (w.in > 0 && w.out === 0 && !['inox', 'pintura', 'estrutura', 'etiqueta', 'verde', 'preto'].includes(m.name)));
+    if (hood) { VFX.hoodMats.add(m); VFX.hoodNew = true; }
+    const surf = !w.item && !m.transparent && (hood || m.userData.vfxSurf || w.meshes.some(o => o.userData.brush));   // onde os itens apoiam
+    if (glass) {
+      const hoodGlass = m.name === 'vidro' || m.name === 'caixilho';
+      vfxPatch(m, { box: 'room', glass: 1, glassA: hoodGlass ? 0.55 : 0.6, edge: hoodGlass ? 0x1d2a30 : 0x10161a, refr: w.item ? 0.22 : 0, wave: hoodGlass });
+    } else if (w.pad) vfxPatch(m, { box: 'room', aoS: true });
+    else vfxPatch(m, { box: hood ? 'hood' : 'room', ao: !w.item && !m.transparent, aoS: surf });
+  }
+}
+// sonda de reflexo só do interior da capela (paredes de inox refletem umas às outras, e não a sala)
+const hoodCubeRT = new THREE.WebGLCubeRenderTarget(128), hoodCubeCam = new THREE.CubeCamera(0.02, 12, hoodCubeRT);
+hoodCubeCam.position.copy(VFX.hood.probe); scene.add(hoodCubeCam);
+function captureHoodEnv() {
+  if (!VFX.hoodMats.size) return;
+  const hidden = [];
+  for (const it of (typeof items !== 'undefined' ? items : [])) if (it.visible) { it.visible = false; hidden.push(it); }
+  const envs = [...VFX.hoodMats].map(m => [m, m.envMap]);
+  for (const [m] of envs) m.envMap = null;                 // um rebote só (inox reflete a sala): sem escurecer a cada nova captura
+  hoodCubeCam.update(renderer, scene);
+  for (const [m, e] of envs) m.envMap = e;
+  for (const it of hidden) it.visible = true;
+  const rt = roomPMREM.fromCubemap(hoodCubeRT.texture);
+  for (const m of VFX.hoodMats) { m.envMap = rt.texture; m.needsUpdate = true; }
+  if (VFX.hoodRT) VFX.hoodRT.dispose(); VFX.hoodRT = rt;
+}
+function vfxAfterEnv() { applyVisualFX(); VFX.hoodNew = false; captureHoodEnv(); }
+setInterval(() => {                                          // materiais que surgem depois (capela, itens recriados no reinício) também recebem o patch
+  applyVisualFX();
+  if (VFX.hoodNew && !renderer.xr.isPresenting) { VFX.hoodNew = false; captureHoodEnv(); }
+}, 1500);
+// esferas de oclusão que acompanham os itens (eixo mais longo do objeto vira 1 a 3 esferas)
+const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vector3(), _vD = new THREE.Vector3(), _vM = new THREE.Matrix4();
+function vfxItemBox(it) {
+  if (it.userData.vfxBox) return it.userData.vfxBox;
+  it.updateWorldMatrix(true, true); _vM.copy(it.matrixWorld).invert();
+  const box = new THREE.Box3(), tmp = new THREE.Box3(), mm = new THREE.Matrix4();
+  it.traverse(o => { if (!o.isMesh || !o.visible) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    tmp.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(_vM, o.matrixWorld)); box.union(tmp); });
+  return (it.userData.vfxBox = box.isEmpty() ? null : box);
+}
+function vfxUpdateAO() {
+  let n = 0; const S = VFX.aoS.value, lo = VFX.aoMin.value.set(1e9, 1e9, 1e9), hi = VFX.aoMax.value.set(-1e9, -1e9, -1e9);
+  for (const it of (typeof items !== 'undefined' ? items : [])) {
+    if (n >= VFX.N || !it.visible || !it.parent) continue;
+    const bx = vfxItemBox(it); if (!bx) continue;
+    it.updateWorldMatrix(true, false); const e = it.matrixWorld.elements;
+    const ext = [0, 1, 2].map(i => (bx.max.getComponent(i) - bx.min.getComponent(i)) / 2 * Math.hypot(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]));
+    const ord = [0, 1, 2].sort((a, b) => ext[b] - ext[a]), L = ext[ord[0]], rad = Math.max(0.005, Math.sqrt(ext[ord[1]] * ext[ord[2]]) * 1.35);
+    if (rad > 0.07 || ext[ord[2]] < 0.004) continue;      // campo absorvente, wipers e etiquetas (planos finos) não fazem sombra de contato
+    bx.getCenter(_vA).applyMatrix4(it.matrixWorld);
+    _vB.set(e[ord[0] * 4], e[ord[0] * 4 + 1], e[ord[0] * 4 + 2]).normalize();
+    const k = Math.min(3, Math.max(1, Math.round(L / rad))), step = k > 1 ? (L - rad) * 2 / (k - 1) : 0;
+    for (let j = 0; j < k && n < VFX.N; j++) {
+      _vC.copy(_vA).addScaledVector(_vB, k > 1 ? -(L - rad) + j * step : 0);
+      S[n++].set(_vC.x, _vC.y, _vC.z, rad);
+      lo.min(_vD.copy(_vC).subScalar(rad * 4)); hi.max(_vD.copy(_vC).addScalar(rad * 4));
+    }
+  }
+  VFX.aoN.value = n;
+}
 function almoLabel() {                                    // rótulo com texto (o do Meshy vem liso de propósito)
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0294, 0.0294, 0.05, 40, 1, true),
     canvasMat(512, 160, (c, w, h) => {
@@ -7896,6 +8102,7 @@ renderer.setAnimationLoop(() => {
   czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas
   updateRim(dt);                                      // [POLIMENTO]
   perfTick(raw);                                      // [DESEMPENHO]
+  vfxUpdateAO();                                      // [VISUAL] esferas de oclusão seguem os itens
   renderer.render(scene, camera);
   grabVisualEnd();
 });
