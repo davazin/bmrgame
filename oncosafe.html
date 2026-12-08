@@ -979,15 +979,93 @@ function buildLab() {
     rbox(-0.72, mh, zw - 0.3, -0.58, mh + 0.004, zw - 0.1, papel, 0.001);                                       // papéis
     cyl(0.03, 0.1, 'y', -0.65, mh + 0.05, zw - 0.45, escuro, 14);                                               // porta-canetas
     for (const [cx2, cc] of [[-0.655, azul], [-0.64, vermelho], [-0.66, escuro]]) cyl(0.004, 0.14, 'y', cx2, mh + 0.1, zw - 0.45 + (cc === azul ? 0.01 : -0.008), cc, 6);
-    const ch = { x: -1.2, z: zw - 0.95 };                                                                           // cadeira giratória
-    for (let k = 0; k < 5; k++) { const a = k * 2 * Math.PI / 5, leg = new THREE.BoxGeometry(0.3, 0.025, 0.04); leg.translate(0.15, 0, 0); leg.rotateY(a);
-      put(leg, escuro, ch.x, 0.06, ch.z); cyl(0.022, 0.025, 'x', ch.x + Math.cos(a) * 0.29, 0.025, ch.z - Math.sin(a) * 0.29, borracha, 10); }
-    cyl(0.025, 0.36, 'y', ch.x, 0.24, ch.z, aluminio, 12);
-    rbox(ch.x - 0.24, 0.42, ch.z - 0.23, ch.x + 0.24, 0.5, ch.z + 0.23, assento, 0.03, 2);
-    box(ch.x - 0.03, 0.47, ch.z - 0.27, ch.x + 0.03, 0.62, ch.z - 0.22, escuro);
-    rbox(ch.x - 0.22, 0.6, ch.z - 0.3, ch.x + 0.22, 1.02, ch.z - 0.24, assento, 0.03, 2);
-    for (const s of [-1, 1]) { box(ch.x + s * 0.25 - 0.012, 0.48, ch.z - 0.02, ch.x + s * 0.25 + 0.012, 0.66, ch.z + 0.02, escuro);
-      rbox(ch.x + s * 0.25 - 0.03, 0.66, ch.z - 0.12, ch.x + s * 0.25 + 0.03, 0.69, ch.z + 0.12, escuro, 0.01); }
+    { // [YON] cadeira giratória Cavaletti Yon: base estrela 5 pés em nylon preto com rodízios duplos, coluna a gás preta, mecanismo com alavanca,
+      // assento estofado amarelo (cascata na frente), encosto em tela cinza-azulada com moldura preta e apoio lombar, braços em T reguláveis.
+      // Montada no espaço local (frente = +z) e girada ~17° como se alguém tivesse acabado de levantar.
+      const ch = { x: -1.2, z: zw - 0.95, ry: 0.3 };
+      const nylon = S({ color: 0x1b1d20, roughness: 0.5 }), cubo = S({ color: 0x6d7378, roughness: 0.45, metalness: 0.2 });
+      const amareloYon = S({ color: 0xd8b11a, roughness: 0.92, normalMap: tecN }); amareloYon.normalScale.set(0.3, 0.3);
+      const telaTex = (() => {                       // tela (mesh) desenhada no código: trama clara sobre fundo escuro, com a estrutura interna vista por trás
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const c = cv.getContext('2d');
+        c.fillStyle = '#323a42'; c.fillRect(0, 0, 256, 512);
+        for (let y = 0; y < 512; y += 4) for (let x = (y / 4) % 2 ? 2 : 0; x < 256; x += 4) { c.fillStyle = '#aebcc7'; c.fillRect(x, y, 2.4, 2.4); }
+        c.globalAlpha = 0.6; c.strokeStyle = '#14181c'; c.lineCap = 'round';
+        c.lineWidth = 46; c.beginPath(); c.moveTo(14, 150); c.quadraticCurveTo(128, 360, 242, 150); c.stroke();   // arco da estrutura
+        c.lineWidth = 34; c.beginPath(); c.moveTo(128, 300); c.lineTo(128, 512); c.stroke();                          // coluna central
+        c.globalAlpha = 0.85; c.fillStyle = '#0f1215'; c.fillRect(98, 300, 60, 34);                                   // apoio lombar
+        c.globalAlpha = 1; c.fillStyle = '#3c454d'; for (let k = 0; k < 5; k++) c.fillRect(104 + k * 11, 304, 6, 26);   // frisos do lombar
+        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+      })();
+      const tela = S({ map: telaTex, roughness: 0.8, side: THREE.DoubleSide });
+      const L = [];                                   // [geometria, material] no espaço local da cadeira
+      const lp = (geo, mat, x = 0, y = 0, z = 0) => { geo.translate(x, y, z); L.push([geo, mat]); return geo; };
+      const lbox = (x0, y0, z0, x1, y1, z1, mat, r = 0.006, seg = 1) => {
+        const rr = Math.min(r, (x1 - x0) / 2.05, (y1 - y0) / 2.05, (z1 - z0) / 2.05);
+        return lp(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, seg, rr), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      };
+      // Base estrela: pés afinando e descendo até os rodízios
+      const R = 0.31;
+      for (let k = 0; k < 5; k++) {
+        const a = k * 2 * Math.PI / 5 + 0.2, leg = new THREE.BoxGeometry(R - 0.04, 0.045, 0.05, 4, 1, 1), p = leg.attributes.position;
+        for (let v = 0; v < p.count; v++) { const t = (p.getX(v) + (R - 0.04) / 2) / (R - 0.04);              // 0 no cubo, 1 na ponta
+          p.setY(v, p.getY(v) * (1 - 0.35 * t) + (p.getY(v) > 0 ? 0.006 * Math.sin(t * Math.PI) : 0) - 0.03 * t); p.setZ(v, p.getZ(v) * (1 - 0.3 * t)); }
+        leg.computeVertexNormals(); leg.translate((R - 0.04) / 2 + 0.04, 0.1, 0); leg.rotateY(a); L.push([leg, nylon]);
+        const cx = Math.cos(a) * R, cz = -Math.sin(a) * R;
+        lp(new THREE.CylinderGeometry(0.02, 0.024, 0.035, 12), nylon, cx, 0.075, cz);                       // encaixe do rodízio
+        const hood = lp(new THREE.CylinderGeometry(0.034, 0.034, 0.05, 14, 1, false, 0, Math.PI), nylon);   // capa dos rodízios
+        hood.rotateX(Math.PI / 2).rotateY(a + Math.PI / 2).translate(cx, 0.033, cz);
+        for (const s of [-1, 1]) {                                                                             // rodízio duplo
+          const w = new THREE.CylinderGeometry(0.03, 0.03, 0.016, 16); w.rotateZ(Math.PI / 2).translate(0, 0.03, s * 0.016).rotateY(a + Math.PI / 2).translate(cx, 0, cz); L.push([w, borracha]);
+          const h = new THREE.CylinderGeometry(0.012, 0.012, 0.018, 10); h.rotateZ(Math.PI / 2).translate(0, 0.03, s * 0.024).rotateY(a + Math.PI / 2).translate(cx, 0, cz); L.push([h, cubo]);
+        }
+      }
+      lp(new THREE.LatheGeometry([[0, 0.065], [0.06, 0.07], [0.068, 0.09], [0.064, 0.125], [0.04, 0.135], [0, 0.135]].map(([a, b]) => new THREE.Vector2(a, b)), 20), nylon);   // cubo da base
+      // Coluna a gás com capa telescópica
+      lp(new THREE.CylinderGeometry(0.03, 0.036, 0.2, 18), nylon, 0, 0.23, 0);
+      lp(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 16), nylon, 0, 0.375, 0);
+      lp(new THREE.TorusGeometry(0.031, 0.004, 6, 18).rotateX(Math.PI / 2), nylon, 0, 0.33, 0);
+      // Mecanismo e alavanca (lado direito do usuário = -x)
+      lbox(-0.1, 0.4, -0.13, 0.1, 0.45, 0.1, nylon, 0.012, 2);
+      lbox(-0.16, 0.445, -0.19, 0.16, 0.462, 0.17, nylon, 0.006);
+      lp(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.09, 0.425, 0.02], [-0.17, 0.42, 0.05], [-0.25, 0.418, 0.1]].map(q => new THREE.Vector3(...q))), 8, 0.007, 6), nylon);
+      lbox(-0.31, 0.412, 0.08, -0.22, 0.424, 0.15, nylon, 0.005);                                             // pá da alavanca
+      // Assento: almofada com cascata na frente e leve concavidade; casco preto por baixo
+      lbox(-0.235, 0.452, -0.215, 0.235, 0.475, 0.235, nylon, 0.01);
+      { const sg = new RoundedBoxGeometry(0.49, 0.085, 0.475, 4, 0.04), p = sg.attributes.position;
+        for (let v = 0; v < p.count; v++) { const x = p.getX(v), y = p.getY(v), z = p.getZ(v);
+          if (y > 0) { const nx = x / 0.245, fz = Math.max(0, (z - 0.1) / 0.14); p.setY(v, y - 0.012 * (1 - nx * nx) * (1 - fz) - 0.018 * fz * fz); }
+          p.setZ(v, z + (y < 0 && z > 0 ? -0.01 : 0)); }
+        sg.computeVertexNormals(); lp(sg, amareloYon, 0, 0.51, 0.01); }
+      // Encosto: superfície curva (laterais para a frente, inclinado para trás, bojo lombar), cantos arredondados
+      const bk = { y0: 0.565, y1: 1.06 }, bw = v => 0.4 + 0.07 * v;
+      const bz = (x, v) => -0.245 - 0.075 * v + 0.05 * Math.pow(x / 0.235, 2) + 0.016 * Math.exp(-Math.pow((v - 0.28) / 0.16, 2));
+      const corner = (x, y) => {                     // projeta pontos fora dos cantos arredondados (raio 6 cm em cima, 4 cm embaixo)
+        const v = (y - bk.y0) / (bk.y1 - bk.y0), hw = bw(v) / 2, top = y > (bk.y0 + bk.y1) / 2, r = top ? 0.07 : 0.04;
+        const cy = top ? bk.y1 - r : bk.y0 + r, cx = hw - r, ax = Math.abs(x);
+        if (ax > cx && (top ? y > cy : y < cy)) { const dx = ax - cx, dy = y - cy, d = Math.hypot(dx, dy); if (d > r) return [Math.sign(x) * (cx + dx * r / d), cy + dy * r / d]; }
+        return [x, y];
+      };
+      { const pg = new THREE.PlaneGeometry(1, 1, 14, 18), p = pg.attributes.position;
+        for (let i = 0; i < p.count; i++) { const v = p.getY(i) + 0.5, x0 = p.getX(i) * bw(v), y0 = bk.y0 + v * (bk.y1 - bk.y0);
+          const [x, y] = corner(x0, y0), vv = (y - bk.y0) / (bk.y1 - bk.y0); p.setXYZ(i, x, y, bz(x, vv)); }
+        pg.computeVertexNormals(); L.push([pg, tela]); }
+      { const pts = [], N = 96;                       // moldura preta contornando a tela
+        for (let i = 0; i < N; i++) { const t = i / N, per = t * 4, side = Math.floor(per), f = per - side; let x, y;
+          if (side === 0) { x = -0.5 + f; y = 0; } else if (side === 1) { x = 0.5; y = f; } else if (side === 2) { x = 0.5 - f; y = 1; } else { x = -0.5; y = 1 - f; }
+          const [cx2, cy2] = corner(x * bw(y), bk.y0 + y * (bk.y1 - bk.y0)); pts.push(new THREE.Vector3(cx2, cy2, bz(cx2, (cy2 - bk.y0) / (bk.y1 - bk.y0)) - 0.004)); }
+        lp(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 120, 0.011, 6, true), nylon); }
+      lp(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.44, -0.12], [0, 0.43, -0.24], [0, 0.49, -0.29], [0, 0.59, -0.27]].map(q => new THREE.Vector3(...q))), 16, 0.022, 8), nylon);   // lâmina do encosto
+      lbox(-0.05, 0.56, -0.3, 0.05, 0.64, -0.265, nylon, 0.01);                                              // encaixe da lâmina
+      // Braços em T reguláveis
+      for (const s of [-1, 1]) {
+        lbox(Math.min(s * 0.08, s * 0.27), 0.425, -0.08, Math.max(s * 0.08, s * 0.27), 0.448, 0.02, nylon, 0.006);   // suporte sob o assento
+        lp(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[s * 0.255, 0.437, -0.03], [s * 0.285, 0.47, -0.03], [s * 0.29, 0.56, -0.025], [s * 0.285, 0.66, -0.02]].map(q => new THREE.Vector3(...q))), 12, 0.018, 8), nylon);
+        lbox(s * 0.285 - 0.016, 0.56, -0.05, s * 0.285 + 0.016, 0.69, 0.005, nylon, 0.01);                   // coluna regulável
+        lp(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 10).rotateX(Math.PI / 2), cubo, s * 0.285, 0.6, 0.008);   // botão de altura
+        lbox(s * 0.285 - 0.04, 0.69, -0.13, s * 0.285 + 0.04, 0.715, 0.12, nylon, 0.012, 2);                    // apoio
+      }
+      for (const [geo, mat] of L) put(geo, mat, ch.x, 0, ch.z, ch.ry);
+    }
     rbox(mx0, 1.25, zw - 0.025, mx1, 1.95, zw, aluminio, 0.006);                                              // moldura do quadro branco
     box(mx0 + 0.15, 1.235, zw - 0.07, mx1 - 0.15, 1.25, zw - 0.02, aluminio);                                  // calha
     for (const [cx2, cc] of [[-1.5, azul], [-1.42, vermelho], [-1.34, escuro]]) cyl(0.007, 0.12, 'x', cx2, 1.258, zw - 0.045, cc, 8);
@@ -1337,7 +1415,7 @@ colliders.push(new THREE.Box3(V3(LAB.minX, 0, 0.3), V3(LAB.minX + 0.7, 1.85, 0.9
 colliders.push(new THREE.Box3(V3(LAB.minX + 0.2, 0, 1.33), V3(LAB.minX + 0.7, 0.9, 2.17)));     // [MESHY-SALA] carrinho inox
 colliders.push(new THREE.Box3(V3(-1.75, 0, LAB.maxZ - 0.62), V3(-0.55, 0.75, LAB.maxZ)));   // [DETALHES] mesa do fundo
 surfaces.push({ minX: -1.75, maxX: -0.55, minZ: LAB.maxZ - 0.62, maxZ: LAB.maxZ, top: 0.75, lab: true });
-colliders.push(new THREE.Box3(V3(-1.5, 0, LAB.maxZ - 1.25), V3(-0.9, 1.02, LAB.maxZ - 0.68)));     // cadeira
+colliders.push(new THREE.Box3(V3(-1.54, 0, LAB.maxZ - 1.29), V3(-0.86, 1.06, LAB.maxZ - 0.61)));    // [YON] cadeira Cavaletti Yon
 colliders.push(new THREE.Box3(V3(1.98, 0, LAB.maxZ - 0.6), V3(2.93, 0.97, LAB.maxZ)));              // coletores de resíduo
 colliders.push(new THREE.Box3(V3(1.0, 1.0, LAB.maxZ - 0.18), V3(1.46, 1.48, LAB.maxZ)));            // kit de derramamento
 colliders.push(new THREE.Box3(V3(1.64, 0, LAB.minZ + 0.7), V3(1.96, 0.47, LAB.minZ + 1.02)));   // [DETALHES] lixeira com pedal
