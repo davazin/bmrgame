@@ -581,8 +581,26 @@ function drawMonitor(t) {
 // logo BMR medical na parede da cabeceira (acima do painel de gases)
 {
   const logoTex = new THREE.TextureLoader().load(BMR_LOGO); logoTex.colorSpace = THREE.SRGBColorSpace; logoTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9 * 341 / 1600), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, toneMapped: false }));
-  logo.position.set(0.6, 2.05, LAB.minZ + 0.012); environment.add(logo);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * 341 / 1600), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, toneMapped: false }));
+  logo.position.set(0.6, 2.17, LAB.minZ + 0.012); environment.add(logo);
+  // logos brancas repetidas na faixa azul de proteção das paredes
+  const img = new Image(); img.src = BMR_LOGO;
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = 800; c.height = Math.round(800 * img.height / img.width);
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const h = 0.058, geo = new THREE.PlaneGeometry(h * c.width / c.height, h), m = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, opacity: 0.95 });
+    const y = 1.06, e = 0.017;
+    const spots = [[-2.0, LAB.minZ + e, 0], [-0.2, LAB.minZ + e, 0], [1.9, LAB.minZ + e, 0],
+      [-1.8, LAB.maxZ - e, Math.PI], [-0.2, LAB.maxZ - e, Math.PI],
+      [LAB.minX + e, -1.8, Math.PI / 2], [LAB.minX + e, -0.6, Math.PI / 2], [LAB.minX + e, 1.8, Math.PI / 2],
+      [LAB.maxX - e, -1.8, -Math.PI / 2], [LAB.maxX - e, -0.4, -Math.PI / 2], [LAB.maxX - e, 2.2, -Math.PI / 2]];
+    for (const [a1, b1, r] of spots) {
+      const mm = new THREE.Mesh(geo, m); mm.rotation.y = r;
+      if (r === 0 || r === Math.PI) mm.position.set(a1, y, b1); else mm.position.set(a1, y, b1);
+      environment.add(mm);
+    }
+  };
   window.BMR_LOGO = BMR_LOGO;   // [RELATÓRIO] logo também no relatório
 }
 // painel de gases na parede e luz de cabeceira
@@ -689,9 +707,71 @@ const _ch0 = environment.children.length;
 const oldChair = environment.children.slice(_ch0);
 // detalhes do quarto: TV de parede, roupeiro, relógio e quadro
 { const X = LAB.maxX;
-  const tv = new THREE.Group(); tv.position.set(X - 0.06, 1.95, -0.6); tv.rotation.y = -Math.PI / 2; environment.add(tv);
+  const tv = new THREE.Group(); tv.position.set(X - 0.06, 1.95, -0.6); tv.rotation.y = -Math.PI / 2; tv.scale.setScalar(1.25); environment.add(tv);
   rbox(0.98, 0.58, 0.045, 0.012, mat(0x15181b, { roughness: 0.3, metalness: 0.3 }), 0, 0, 0, tv);
-  put(new THREE.PlaneGeometry(0.93, 0.53), mat(0x0b1622, { roughness: 0.15, metalness: 0.2, emissive: 0x0d2233, emissiveIntensity: 0.35 }), 0, 0, 0.024, tv);
+  // tela com vídeo institucional em loop (animação desenhada em canvas, atualizada a ~20 fps no próprio render)
+  const tvC = document.createElement('canvas'); tvC.width = 640; tvC.height = 364;
+  const tvX = tvC.getContext('2d'), tvTex = new THREE.CanvasTexture(tvC); tvTex.colorSpace = THREE.SRGBColorSpace;
+  const tvLogo = new Image(); tvLogo.src = BMR_LOGO;
+  const tvScr = put(new THREE.PlaneGeometry(0.93, 0.53), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }), 0, 0, 0.024, tv);
+  const W = 640, H = 364, DUR = 7, SC = 4;
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3);
+  const txt = (t, x, y, sz, col, al = 'center', wt = '700') => { tvX.font = `${wt} ${sz}px Segoe UI, Arial, sans-serif`; tvX.fillStyle = col; tvX.textAlign = al; tvX.fillText(t, x, y); };
+  const bg = (a, b) => { const g = tvX.createLinearGradient(0, 0, W, H); g.addColorStop(0, a); g.addColorStop(1, b); tvX.fillStyle = g; tvX.fillRect(0, 0, W, H); };
+  function tvDraw(T) {
+    const sc = Math.floor(T / DUR) % SC, t = T % DUR, fade = Math.min(1, t / 0.5, (DUR - t) / 0.5);
+    tvX.globalAlpha = 1; tvX.fillStyle = '#000'; tvX.fillRect(0, 0, W, H); tvX.globalAlpha = Math.max(0, fade);
+    if (sc === 0) {                              // abertura: logo BMR
+      bg('#ffffff', '#e3eef7');
+      const k = 0.85 + 0.15 * ease(t / 1.5);
+      if (tvLogo.complete && tvLogo.naturalWidth) { const w = 360 * k, h = w * tvLogo.naturalHeight / tvLogo.naturalWidth; tvX.drawImage(tvLogo, (W - w) / 2, 130 - h / 2, w, h); }
+      tvX.globalAlpha *= ease((t - 1.2) / 1);
+      txt('Cuidado e segurança em oncologia', W / 2, 262, 30, '#1f4e79');
+      txt('Treinamento OncoKit', W / 2, 300, 20, '#4a7aa5', 'center', '500');
+    } else if (sc === 1) {                       // itens do kit aparecendo
+      bg('#0f3a5f', '#1d6fa5');
+      txt('OncoKit', 40, 62, 40, '#fff', 'left'); txt('tudo para a punção do port em um só kit', 40, 92, 19, '#bfe0ff', 'left', '500');
+      const it = ['Agulha MiniLoc', 'Seringa SF 0,9% pré-enchida', 'Aplicador de clorexidina', 'Conector OncoSafe', 'Protetor cutâneo', 'Tiras adesivas e etiqueta'];
+      it.forEach((s, i) => { const a = ease((t - 0.5 - i * 0.55) / 0.5); if (a <= 0) return; const y = 140 + i * 36;
+        tvX.save(); tvX.globalAlpha *= a; tvX.translate((1 - a) * 40, 0);
+        tvX.fillStyle = '#4fc3f7'; tvX.beginPath(); tvX.arc(56, y - 7, 9, 0, 7); tvX.fill(); txt('✓', 56, y - 1, 14, '#0f3a5f');
+        txt(s, 80, y, 22, '#fff', 'left', '600'); tvX.restore(); });
+    } else if (sc === 2) {                       // animação da punção
+      bg('#f6f9fb', '#dde8f0');
+      txt('Punção do cateter totalmente implantado', W / 2, 46, 24, '#1f4e79');
+      tvX.fillStyle = '#f3c9a8'; tvX.fillRect(80, 170, 480, 40); tvX.fillStyle = '#e8b48f'; tvX.fillRect(80, 210, 480, 110);
+      tvX.fillStyle = '#7a8a96'; tvX.fillRect(250, 228, 140, 50); tvX.fillStyle = '#b9c6cf'; tvX.fillRect(262, 216, 116, 14);
+      tvX.strokeStyle = '#9fb0bc'; tvX.lineWidth = 8; tvX.beginPath(); tvX.moveTo(390, 255); tvX.lineTo(560, 255); tvX.stroke();
+      const d = ease((t - 1) / 2.2), ny = 70 + d * 150;
+      tvX.fillStyle = '#9aa7b0'; tvX.fillRect(317, ny, 6, 70); tvX.fillStyle = '#1d6fa5'; tvX.fillRect(296, ny - 36, 48, 36);
+      tvX.fillStyle = '#4fc3f7'; tvX.fillRect(344, ny - 26, 60, 14);
+      if (t > 3.4) { tvX.globalAlpha *= ease((t - 3.4) / 0.6); txt('Agulha em 90°, até tocar o fundo do reservatório', W / 2, 345, 19, '#1f4e79', 'center', '600'); }
+    } else {                                     // lembretes de segurança
+      bg('#1b5e20', '#2e7d32');
+      txt('Lembretes de segurança', W / 2, 66, 32, '#fff');
+      const r = ['Higienize as mãos', 'Técnica asséptica sempre', 'Teste o refluxo antes de infundir', 'Flush com SF 0,9% em turbilhonamento'];
+      r.forEach((s, i) => { const a = ease((t - 0.4 - i * 0.8) / 0.5); if (a <= 0) return; tvX.save(); tvX.globalAlpha *= a;
+        tvX.fillStyle = 'rgba(255,255,255,0.14)'; tvX.fillRect(90, 100 + i * 56, 460, 44); txt(s, W / 2, 130 + i * 56, 23, '#fff', 'center', '600'); tvX.restore(); });
+    }
+    tvX.globalAlpha = 1;                         // barra de progresso e selo da marca
+    tvX.fillStyle = 'rgba(0,0,0,0.25)'; tvX.fillRect(0, H - 6, W, 6); tvX.fillStyle = '#4fc3f7'; tvX.fillRect(0, H - 6, W * (T % (DUR * SC)) / (DUR * SC), 6);
+    tvX.fillStyle = 'rgba(0,0,0,0.35)'; tvX.fillRect(W - 96, H - 34, 84, 22); txt('BMR TV', W - 54, H - 18, 14, '#fff');
+    tvTex.needsUpdate = true;
+  }
+  let tvLast = -1; const tvT0 = performance.now();
+  let tvVideo = false;
+  tvScr.onBeforeRender = () => { if (tvVideo) return; const T = (performance.now() - tvT0) / 1000; if (T - tvLast < 0.05) return; tvLast = T; tvDraw(T); };
+  tvDraw(0);
+  // vídeo da BMR (sem áudio) ao lado do HTML; se não carregar (ex.: HTML aberto sozinho), fica a animação acima
+  { const v = document.createElement('video');
+    Object.assign(v, { src: 'oncokit-tv.mp4', muted: true, loop: true, playsInline: true, preload: 'auto' }); v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    const vt = new THREE.VideoTexture(v); vt.colorSpace = THREE.SRGBColorSpace;
+    v.addEventListener('playing', () => { if (tvVideo) return; tvVideo = true; tvScr.material.map = vt; tvScr.material.needsUpdate = true; });
+    const tryPlay = () => { if (v.paused) v.play().catch(() => {}); };
+    v.addEventListener('canplay', tryPlay, { once: true });
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, tryPlay, { passive: true });
+    renderer.xr.addEventListener('sessionstart', tryPlay);
+    window.tvVideoEl = v; }
   rbox(0.12, 0.2, 0.08, 0.01, metal(), 0, 0, -0.06, tv);
   const wr = new THREE.Group(); wr.position.set(X - 0.31, 0, 1.25); wr.rotation.y = -Math.PI / 2; environment.add(wr);
   const wM = mat(0xdfe5e8, { roughness: 0.5 });
@@ -705,9 +785,23 @@ const oldChair = environment.children.slice(_ch0);
   put(new THREE.PlaneGeometry(0.72, 0.47), new THREE.MeshBasicMaterial({ map: skyTex }), 0, 0, 0.017, pic); }
 // mesa de sobrepor com o OncoKit aberto (bandeja termoformada sobre o campo estéril)
 const TBL_X = -0.55;
-rbox(0.06, 0.06, 0.6, 0.02, metal(), TBL_X, 0.03, -0.25); for (const z of [-0.5, 0]) cyl(0.02, 0.03, 0x37474f, TBL_X, 0.02, z + 0.03, environment, 0, Math.PI / 2);
-cyl(0.022, 0.9, metal(), TBL_X, 0.47, -0.2);
-rbox(0.9, 0.035, 0.56, 0.012, mat(0xd9c7a8, { roughness: 0.45 }), TBL_X, 0.93, -0.58);
+// base em U com rodízios (as pernas entram sob a cama), coluna telescópica e braço em balanço que sustenta o tampo
+{ const chrome = mat(0xc9d0d5, { roughness: 0.22, metalness: 0.85 }), dark = mat(0x37474f, { roughness: 0.6 });
+  const baseM = mat(0xe9edf0, { roughness: 0.35, metalness: 0.2 });
+  rbox(0.62, 0.035, 0.07, 0.012, baseM, TBL_X, 0.045, -0.2);                                  // travessa do lado do jogador
+  for (const sx of [-1, 1]) {
+    rbox(0.05, 0.03, 0.62, 0.01, baseM, TBL_X + sx * 0.28, 0.045, -0.48);                     // pernas sob a cama
+    for (const z of [-0.77, -0.2]) { cyl(0.026, 0.02, dark, TBL_X + sx * 0.28, 0.026, z, environment, 0, Math.PI / 2); cyl(0.008, 0.02, chrome, TBL_X + sx * 0.28, 0.026, z, environment, 0, Math.PI / 2); }
+  }
+  rbox(0.06, 0.48, 0.06, 0.012, baseM, TBL_X, 0.3, -0.2);                                    // coluna externa
+  rbox(0.042, 0.4, 0.042, 0.008, chrome, TBL_X, 0.72, -0.2);                                 // coluna interna (regulagem de altura)
+  rbox(0.08, 0.05, 0.08, 0.015, baseM, TBL_X, 0.555, -0.2);                                  // trava de altura
+  rbox(0.06, 0.035, 0.62, 0.01, baseM, TBL_X, 0.895, -0.5);                                  // braço sob o tampo
+  rbox(0.5, 0.012, 0.05, 0.004, baseM, TBL_X, 0.906, -0.55);                                 // travessa de apoio
+  rbox(0.5, 0.012, 0.05, 0.004, baseM, TBL_X, 0.906, -0.78);
+}
+rbox(0.9, 0.03, 0.56, 0.012, mat(0xf1ece2, { roughness: 0.38 }), TBL_X, 0.928, -0.58);            // tampo laminado
+rbox(0.91, 0.012, 0.57, 0.006, mat(0x9aa3a9, { roughness: 0.45 }), TBL_X, 0.918, -0.58);          // borda de PVC
 box(0.86, 0.003, 0.52, mat(0xffffff, { map: sterileTex, roughness: 0.95 }), TBL_X, 0.949, -0.58);
 { const trayM = mat(0xf4f8fa, { roughness: 0.3, transparent: true, opacity: 0.92 });
   box(0.82, 0.006, 0.46, trayM, TBL_X, 0.954, -0.6);
@@ -747,7 +841,7 @@ colliders.push(new THREE.Box3(V3(0.85, 0, -0.525), V3(1.35, 0.8, -0.075)));     
 colliders.push(new THREE.Box3(V3(0.93, 0.83, -0.47), V3(1.03, 1.08, -0.37)));     // álcool gel
 colliders.push(new THREE.Box3(V3(1.22, 0.83, -0.52), V3(1.34, 1.0, -0.42)));      // coletor de perfurocortante
 colliders.push(new THREE.Box3(V3(TBL_X - 0.45, 0.9, -0.86), V3(TBL_X + 0.45, 0.95, -0.3)));   // tampo da mesa de sobrepor
-colliders.push(new THREE.Box3(V3(TBL_X - 0.03, 0, -0.56), V3(TBL_X + 0.03, 0.91, 0.06)));     // coluna e base da mesa
+colliders.push(new THREE.Box3(V3(TBL_X - 0.04, 0, -0.24), V3(TBL_X + 0.04, 0.91, -0.16)));    // coluna da mesa
 makeTable({ x: 0.82, z: 0.3, w: 0.42, d: 0.5, h: 0.75, color: 0xb4bbc2, isTarget: false });  // mesa auxiliar de inox (botões e treino)
 
 // faixa luminosa (compatibilidade com a base): marca o reservatório quando o passo pede
@@ -800,10 +894,14 @@ colliders.push(new THREE.Box3(V3(LAB.maxX - 0.62, 0, 0.75), V3(LAB.maxX, 2.0, 1.
 // paciente: modelo deitado com a cabeça em -Z; espelhado e girado para a cabeça ficar em +X e o lado direito do
 // paciente (onde fica o port) para o lado do jogador (+Z). Escala para 1,75 m; o ponto do port do modelo cai em PORT.
 const patient = new THREE.Group(); patient.visible = false; scene.add(patient);
-glbScene(GLB.paciente).then(m => {
+glbScene(GLB.paciente).then(raw => {
   const S = 0.923;                                           // 1,896 m → 1,75 m
-  m.scale.set(-S, S, S); m.rotation.y = -Math.PI / 2;        // espelha X e gira: cabeça em +X, lado direito em +Z
   const PM = new THREE.Vector3(-0.20, 0.055, -0.5625);       // ponto do port no modelo (infraclavicular direito)
+  // o modelo veio levemente na diagonal (pés para +X): gira em torno do port para alinhar o corpo ao eixo da cama
+  const B = -0.16, cb = Math.cos(B), sb = Math.sin(B);
+  raw.rotation.y = B; raw.position.set(PM.x - (PM.x * cb + PM.z * sb), 0, PM.z - (-PM.x * sb + PM.z * cb));
+  const m = new THREE.Group(); m.add(raw);
+  m.scale.set(-S, S, S); m.rotation.y = -Math.PI / 2;        // espelha X e gira: cabeça em +X, lado direito em +Z
   m.position.set(PORT.x + S * PM.z, SKIN_Y - 0.002 - S * PM.y, PORT.z + S * PM.x);
   prepMeshes(m);
   patient.add(m); patient.visible = true;
