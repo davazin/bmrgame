@@ -2,9 +2,10 @@
   "name": "oncosafe-tools",
   "private": true,
   "type": "module",
-  "description": "Embute Three.js e cannon-es no oncosafe.html para o jogo rodar offline.",
+  "description": "Embute Three.js e cannon-es nos jogos (oncosafe.html, oncokit.html) para rodarem offline.",
   "scripts": {
-    "embutir": "node embutir-bibliotecas.mjs ../oncosafe.html"
+    "embutir": "node embutir-bibliotecas.mjs ../oncosafe.html",
+    "embutir:oncokit": "node embutir-bibliotecas.mjs ../oncokit.html"
   },
   "devDependencies": {
     "cannon-es": "0.20.0",
