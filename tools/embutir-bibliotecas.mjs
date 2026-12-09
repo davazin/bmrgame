@@ -1,7 +1,8 @@
 // Embute Three.js e cannon-es dentro do oncosafe.html (importmap com URLs data:),
 // para o jogo rodar sem internet no Meta Quest.
 //
-// Uso:  cd tools && npm install && npm run embutir
+// Uso:  cd tools && npm install && npm run embutir          (oncosafe.html)
+//       cd tools && npm install && npm run embutir:oncokit  (oncokit.html)
 //
 // Para trocar de versão, mude "three"/"cannon-es" no package.json e rode de novo.
 // Para usar um addon novo do Three.js, acrescente-o em ADDONS abaixo.
@@ -19,6 +20,7 @@ const ADDONS = [
   'environments/RoomEnvironment.js',
   'utils/BufferGeometryUtils.js',
   'geometries/RoundedBoxGeometry.js',
+  'webxr/VRButton.js',
 ];
 
 const threeDir = path.join(NM, 'three');
