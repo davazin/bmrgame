@@ -1704,7 +1704,6 @@ function applyHighlights(next) {
 
 // ---------- Mãos com luvas nitrílicas azuis ----------
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
-const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd9d4ea, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });   // [LUVAS] avental lilás-claro
 const _fa = new THREE.Vector3();
 const _UP = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _s = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _czGlove = new THREE.Color(0x9fd83a);
@@ -1715,18 +1714,17 @@ class GloveHand {
     this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), this.mat, 32);
     this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, false), this.mat, 32);
     this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), this.mat);
-    // [LUVAS] cano longo da luva (dobrado sobre a manga) e manga do avental impermeável, como no preparo de quimioterápico
+    // [SÓ LUVAS] padrão: só a luva aparece (cano curto no pulso), nunca braço, antebraço ou manga
     this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.027, 1, 18, 1, true), this.mat);
     this.cuffRim = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0028, 6, 22).rotateX(Math.PI / 2), this.mat);
-    this.sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.031, 1, 18, 1, true), sleeveMat);
-    for (const m of [this.spheres, this.cyls, this.palm, this.cuff, this.cuffRim, this.sleeve]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
+    for (const m of [this.spheres, this.cyls, this.palm, this.cuff, this.cuffRim]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
   }
-  // punho: luva sobre o pulso + cano + manga do avental, na direção do antebraço (dir unitário, do pulso para o cotovelo)
+  // punho: luva sobre o pulso + cano curto (dir unitário, do pulso para o cotovelo); sem antebraço/manga
   forearm(w, dir) {
-    this.bone(w, _fa.copy(w).addScaledVector(dir, 0.07), 0.026);
+    this.bone(w, _fa.copy(w).addScaledVector(dir, 0.045), 0.026);
     const seg = (m, a, b, sx = 1) => { m.position.copy(w).addScaledVector(dir, (a + b) / 2); m.quaternion.setFromUnitVectors(_UP, dir); m.scale.set(sx, b - a, sx); };
-    seg(this.cuff, 0.055, 0.125); seg(this.sleeve, 0.11, 0.33);
-    this.cuffRim.position.copy(w).addScaledVector(dir, 0.125); this.cuffRim.quaternion.copy(this.cuff.quaternion);   // borda enrolada do cano
+    seg(this.cuff, 0.035, 0.075);
+    this.cuffRim.position.copy(w).addScaledVector(dir, 0.075); this.cuffRim.quaternion.copy(this.cuff.quaternion);   // borda enrolada do cano
   }
   begin() { this.ns = 0; this.nc = 0; }
   // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' (verde)
@@ -1812,7 +1810,7 @@ function drawControllerGlove(glove, curl, left) {
   glove.chain(THUMB_OPEN.map((a, k) => mir(a.clone().lerp(THUMB_FIST[k], curl))), [0.012, 0.011, 0.0095, 0.0085]);
   const w = mir(WRIST.clone());
   glove.sphere(w, 0.022);
-  glove.forearm(w, V(0, 1, 0));                          // [LUVAS] cano da luva + manga do avental
+  glove.forearm(w, V(0, 1, 0));                          // [SÓ LUVAS]
   glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   // eixos da palma: X ao longo dos nós dos dedos, -Y saindo da palma, -Z em direção aos dedos
@@ -2109,7 +2107,7 @@ function drawControllerGlove2(glove, c, pinch, left) {
   glove.chain(th, [0.012, 0.011, 0.0095, 0.0085]);
   const w = mir(WRIST.clone());
   glove.sphere(w, 0.022);
-  glove.forearm(w, V(0, 1, 0));                          // [LUVAS] cano da luva + manga do avental
+  glove.forearm(w, V(0, 1, 0));                          // [SÓ LUVAS]
   glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   _m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0));
