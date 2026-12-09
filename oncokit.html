@@ -245,6 +245,43 @@
   #spLoad i { display: block; height: 100%; width: 30%; background: #005b9a; border-radius: 2px; animation: spLoad 1.2s ease-in-out infinite; }
   #splash.ready #spLoad { visibility: hidden; }
   @keyframes spLoad { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+  /* [ESCOLHA] menu inicial: escolher entre OncoSafe e OncoKit */
+  #splash.menu .glass { width: min(820px, 100%); }
+  #splash.menu .tag { display: none; }
+  #spPickT { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #4a6175; margin: 4px 0 10px; }
+  #spPick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 0 14px; }
+  #spPick .gcard { position: relative; display: flex; flex-direction: column; align-items: stretch; text-align: left; width: auto; margin: 0; padding: 0; overflow: hidden; cursor: pointer;
+    border-radius: 18px; border: 2px solid rgba(184,202,216,.9); background: rgba(255,255,255,.82); color: #12202d; font: inherit;
+    box-shadow: 0 6px 18px rgba(16,44,70,.10); transition: transform .15s ease, box-shadow .2s, border-color .2s, opacity .2s; }
+  #spPick .gcard:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(16,44,70,.20); }
+  #spPick .gcard:active { transform: scale(.985); }
+  #spPick .gArt { display: flex; align-items: center; gap: 14px; padding: 16px 18px; color: #fff; }
+  #spPick .gArt svg { width: 58px; height: 58px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
+  #spPick .gArt b { display: block; font-size: 26px; font-weight: 800; letter-spacing: .01em; line-height: 1.05; }
+  #spPick .gArt em { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .88; margin-top: 4px; }
+  #spPick [data-g="safe"] .gArt { background: linear-gradient(120deg, #0a5fa8 0%, #0b86b8 100%); }
+  #spPick [data-g="kit"] .gArt { background: linear-gradient(120deg, #0a7f74 0%, #13ad94 100%); }
+  #spPick .gTx { display: block; padding: 12px 18px 14px; font-size: 14px; line-height: 1.4; color: #34506a; }
+  #spPick .gChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  #spPick .gChips i { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #e7f0f6; color: #2d5674; }
+  #spPick [data-g="kit"] .gChips i { background: #e2f4f0; color: #1d6b5f; }
+  #spPick .gSel { position: absolute; top: 12px; right: 12px; height: 26px; padding: 0 11px 0 8px; border-radius: 999px; background: #fff; color: #0b6a3f;
+    font-size: 12px; font-weight: 800; display: none; align-items: center; gap: 5px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  #spPick .gSel::before { content: '✓'; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #2e9d5a; color: #fff; font-size: 12px; }
+  #spPick .gcard.on { border-color: #2e9d5a; box-shadow: 0 0 0 4px rgba(46,157,90,.18), 0 10px 26px rgba(16,44,70,.18); }
+  #spPick .gcard.on .gSel { display: inline-flex; }
+  #spPick .gcard:not(.on) { opacity: .9; }
+  #spPick .gcard:not(.on) .gGo { display: block; }
+  #spPick .gGo { display: none; margin-top: 10px; font-weight: 800; color: #005b9a; font-size: 14px; }
+  #spPick [data-g="kit"] .gGo { color: #0a7f74; }
+  #spPick .gcard.loading { pointer-events: none; }
+  #spPick .gcard.loading .gGo::after { content: ''; display: inline-block; width: 12px; height: 12px; margin-left: 8px; vertical-align: -1px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spSpinL .7s linear infinite; }
+  @keyframes spSpinL { to { transform: rotate(360deg); } }
+  #spOpts { border-top: 1px solid rgba(184,202,216,.7); padding-top: 6px; }
+  #swGame::before { content: '⇄'; margin-right: .45em; font-weight: 800; }
+  @media (max-width: 640px) { #spPick { grid-template-columns: 1fr; } #spPick .gArt b { font-size: 22px; } #spPick .gArt svg { width: 46px; height: 46px; } }
   @media (max-width: 560px) { #spLogo { height: 74px; width: 347px; } #splash .glass { padding: 24px 18px 18px; } #splash h1 { font-size: 26px; } }
   @media (prefers-reduced-motion: reduce) { #splash *, #splash { animation: none !important; } }
 </style>
@@ -271,9 +308,20 @@
   <div id="spLoad"><i></i></div>
   <div class="tap" id="spTap">Toque para começar</div>
   <div id="spMenu">
+    <div id="spPickT">Escolha o treinamento</div>
+    <div id="spPick">
+      <button class="gcard" data-g="safe"><span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="7" width="48" height="46" rx="4"/><path d="M8 17h48"/><path d="M20 22v9m-3.5-3.5L20 31l3.5-3.5M32 22v9m-3.5-3.5L32 31l3.5-3.5M44 22v9m-3.5-3.5L44 31l3.5-3.5"/><rect x="27" y="39" width="10" height="11" rx="2"/><path d="M29 36h6v3h-6z"/><path d="M3 57h58"/></svg><span><b>OncoSafe</b><em id="gSafeSub">Farmácia · Capela</em></span></span>
+        <span class="gTx"><span id="gSafeTx">Manipulação segura de quimioterápicos em capela de fluxo laminar</span>
+        <span class="gChips"><i id="gSafeC1">Sistema fechado</i><i id="gSafeC2">Sistema aberto</i></span><span class="gGo" id="gSafeGo">Abrir OncoSafe →</span></span><span class="gSel" id="gSafeSel">Selecionado</span></button>
+      <button class="gcard on" data-g="kit"><span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 38h56" stroke-dasharray="4 4"/><ellipse cx="30" cy="48" rx="12" ry="5.5"/><path d="M42 49c7 0 11 3 16 8"/><path d="M30 46V24h12"/><rect x="21" y="16" width="18" height="8" rx="3"/><path d="M42 24c7 0 9-6 16-6"/></svg><span><b>OncoKit</b><em id="gKitSub">Enfermagem · Internação</em></span></span>
+        <span class="gTx"><span id="gKitTx">Punção do cateter totalmente implantado com o kit estéril OncoKit</span>
+        <span class="gChips"><i id="gKitC1">Cateter totalmente implantado</i><i id="gKitC2">Kit estéril</i></span><span class="gGo" id="gKitGo">Abrir OncoKit →</span></span><span class="gSel" id="gKitSel">Selecionado</span></button>
+    </div>
     <button class="go" id="spGo">Iniciar treinamento</button>
+    <div id="spOpts">
     <div class="row"><span id="spLblLang">Idioma</span><span class="seg2" id="spLang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span></div>
     <div class="row"><button class="link" id="spCtrl">Ver controles</button></div>
+    </div>
   </div>
   <div class="foot"><span>BMR Medical · OncoKit</span><button id="spMusic"><span class="eq"><i></i><i></i><i></i></span><span id="spMusicTxt">Música</span></button></div>
 </div></div>
@@ -299,7 +347,7 @@
   <button id="vrBtn" disabled>Verificando VR…</button>
   <div id="msg"></div>
   <div class="uiRow"><button id="ctrlBtnUI">Ver controles</button><button id="tutRestart">Rever tutorial</button></div>
-  <div class="uiRow"><button id="repBtn">Ver relatório</button></div>
+  <div class="uiRow"><button id="repBtn">Ver relatório</button><button id="swGame">Trocar treinamento</button></div>
   <div class="uiSec" id="secOpt">Opções</div>
   <div class="opt"><span id="lblLang">Idioma</span><div class="seg" id="segLang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></div></div>
   <div class="opt"><span id="lblVoice">Narração</span><label class="sw"><input type="checkbox" id="swVoice"><i></i></label></div>
@@ -4161,7 +4209,7 @@ function syncMenu() {
   { const sel = document.getElementById('stSel'), key = MODE + LANG;                 // [PASSOS] lista de passos
     if (sel.dataset.k !== key) { sel.dataset.k = key; sel.innerHTML = STEPS.filter(st => st.id !== 'fim').map((st, k) => `<option value="${k}">${k + 1}. ${T(st.vr)}</option>`).join(''); }
     if (document.activeElement !== sel) sel.value = String(Math.min(P.step, STEPS.length - 1)); }
-  const txt = { uiTitle: 'Treinamento OncoKit', secOpt: 'Opções', lblMode: 'Sistema', lblLang: 'Idioma', lblVoice: 'Narração', lblGuide: 'Setas-guia', lblUV: 'Luz UV (fluoresceína)', repBtn: 'Ver relatório', ctrlBtnUI: 'Ver controles', tutRestart: 'Rever tutorial' };
+  const txt = { uiTitle: 'Treinamento OncoKit', secOpt: 'Opções', lblMode: 'Sistema', lblLang: 'Idioma', lblVoice: 'Narração', lblGuide: 'Setas-guia', lblUV: 'Luz UV (fluoresceína)', repBtn: 'Ver relatório', swGame: 'Trocar treinamento', ctrlBtnUI: 'Ver controles', tutRestart: 'Rever tutorial' };
   for (const [id, t] of Object.entries(txt)) { const el = document.getElementById(id); if (el) el.textContent = T(t); }
   document.title = `${T('Treinamento OncoKit')} – ${T('Quarto de internação')}`;   // [IDIOMA] título da aba
   const rb = document.getElementById('resetBtn'); if (!rb.classList.contains('confirm')) rb.textContent = T('Reiniciar itens');
@@ -4249,6 +4297,18 @@ function musicStop(fade = 2) {
   setTimeout(() => nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }), fade * 1000 + 3500);
   document.getElementById('spMusic')?.classList.remove('on');
 }
+
+// [ESCOLHA] menu inicial com a escolha entre OncoSafe e OncoKit (os dois arquivos ficam lado a lado no Pages)
+Object.assign(I18N, {
+  'Escolha o treinamento': ['Choose your training', 'Elige el entrenamiento'], 'Treinamentos BMR Medical': ['BMR Medical training', 'Entrenamientos BMR Medical'],
+  'Farmácia · Capela': ['Pharmacy · Hood', 'Farmacia · Cabina'], 'Enfermagem · Internação': ['Nursing · Ward', 'Enfermería · Internación'],
+  'Manipulação segura de quimioterápicos em capela de fluxo laminar': ['Safe handling of chemotherapy drugs in a laminar flow hood', 'Manipulación segura de quimioterápicos en cabina de flujo laminar'],
+  'Punção do cateter totalmente implantado com o kit estéril OncoKit': ['Accessing a totally implanted catheter with the sterile OncoKit kit', 'Punción del catéter totalmente implantado con el kit estéril OncoKit'],
+  'Sistema fechado': ['Closed system', 'Sistema cerrado'], 'Sistema aberto': ['Open system', 'Sistema abierto'],
+  'Cateter totalmente implantado': ['Totally implanted catheter', 'Catéter totalmente implantado'], 'Kit estéril': ['Sterile kit', 'Kit estéril'],
+  'Abrir OncoSafe →': ['Open OncoSafe →', 'Abrir OncoSafe →'], 'Abrir OncoKit →': ['Open OncoKit →', 'Abrir OncoKit →'],
+  'Abrindo…': ['Opening…', 'Abriendo…'], 'Iniciar OncoKit': ['Start OncoKit', 'Iniciar OncoKit'], 'Selecionado': ['Selected', 'Seleccionado'], 'Trocar treinamento': ['Switch training', 'Cambiar entrenamiento'],
+});
 const splashEl = document.getElementById('splash');
 const SPLASH = { on: true, cam: camera.position.clone(), tgt: controls.target.clone(), t0: performance.now() };
 {
@@ -4256,8 +4316,8 @@ const SPLASH = { on: true, cam: camera.position.clone(), tgt: controls.target.cl
   splashEl.querySelectorAll('#spLogo .spIco, #spLogo .spWord').forEach(d => d.style.backgroundImage = logo);
 }
 function splashTexts() {
-  const map = { spTitle: 'Treinamento OncoKit', spTag: 'Punção do cateter totalmente implantado com o kit estéril OncoKit', spTap: 'Toque para começar',
-    spGo: 'Iniciar treinamento', spLblLang: 'Idioma', spCtrl: 'Ver controles', spMusicTxt: 'Música' };
+  const map = { spTitle: splashEl.classList.contains('menu') ? 'Treinamentos BMR Medical' : 'Treinamento OncoKit', spTag: 'Punção do cateter totalmente implantado com o kit estéril OncoKit', spTap: 'Toque para começar',
+    spGo: 'Iniciar OncoKit', spPickT: 'Escolha o treinamento', gSafeSub: 'Farmácia · Capela', gSafeTx: 'Manipulação segura de quimioterápicos em capela de fluxo laminar', gSafeC1: 'Sistema fechado', gSafeC2: 'Sistema aberto', gSafeGo: 'Abrir OncoSafe →', gSafeSel: 'Selecionado', gKitSub: 'Enfermagem · Internação', gKitTx: 'Punção do cateter totalmente implantado com o kit estéril OncoKit', gKitC1: 'Cateter totalmente implantado', gKitC2: 'Kit estéril', gKitGo: 'Abrir OncoKit →', gKitSel: 'Selecionado', spLblLang: 'Idioma', spCtrl: 'Ver controles', spMusicTxt: 'Música' };
   for (const [id, t] of Object.entries(map)) document.getElementById(id).textContent = T(t);
   splashEl.querySelectorAll('#spLang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
   document.getElementById('spMusic').classList.toggle('on', MUSIC.playing);
@@ -4270,8 +4330,9 @@ function splashCamera(t) {                                 // câmera passeia de
   camera.lookAt(controls.target);
 }
 function splashOpenMenu() {
+  if (!SPLASH.audio) { SPLASH.audio = true; unlockAudio(); musicStart(); splashTexts(); }   // [ESCOLHA] o áudio só libera após um toque, mesmo com o menu já aberto
   if (splashEl.classList.contains('menu')) return;
-  splashEl.classList.add('menu'); unlockAudio(); musicStart(); splashTexts();
+  splashEl.classList.add('menu'); splashTexts();
 }
 function closeSplash() {
   if (!SPLASH.on) return;
@@ -4300,6 +4361,17 @@ setInterval(() => { if (SPLASH.on && clock.elapsedTime > 0.5) splashEl.classList
   renderer.xr.addEventListener('sessionstart', () => musicStop(1));
 }
 splashTexts();
+
+// [ESCOLHA] o cartão do outro jogo abre o outro arquivo já no menu (?menu); o do jogo atual só fica marcado
+const GAME_OTHER = 'oncosafe.html';
+function openOtherGame(card) {
+  card.classList.add('loading'); card.querySelector('.gGo').textContent = T('Abrindo…');
+  try { musicStop(0.3); } catch (e) {}
+  setTimeout(() => { location.href = GAME_OTHER + '?menu'; }, 120);
+}
+splashEl.querySelectorAll('#spPick .gcard').forEach(c => c.onclick = ev => { ev.stopPropagation(); if (!c.classList.contains('on')) openOtherGame(c); });
+document.getElementById('swGame').onclick = () => { location.href = GAME_OTHER + '?menu'; };
+if (new URLSearchParams(location.search).has('menu')) { splashEl.classList.add('menu'); splashTexts(); }
 if (new URLSearchParams(location.search).has('direto')) { closeSplash(); }
 
 // ===================== [DESEMPENHO] Quest: sombras mais leves, foveação adaptativa e medidor de FPS =====================
