@@ -382,7 +382,8 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
 // [VISUAL] Quest 3/3S: framebuffer 40% maior (bordas e rótulos nítidos; a foveação adaptativa segura o FPS); outros 1,3. ?res=1.6 testa outro valor
-const XR_RES = +new URLSearchParams(location.search).get("res") || (/Quest 3/i.test(navigator.userAgent) ? 1.4 : 1.3);
+// [FPS] 1,4 pesava demais no Quest 3 (+16% de pixels com MSAA 4x): volta a 1,3 (a nitidez de antes do PR visual); ?res= continua valendo
+const XR_RES = +new URLSearchParams(location.search).get("res") || (/Quest 3/i.test(navigator.userAgent) ? 1.3 : 1.2);
 renderer.xr.setFramebufferScaleFactor(XR_RES);
 renderer.xr.setFoveation(0.35);
 THREE.Texture.DEFAULT_ANISOTROPY = 8;                // rótulos, painel e sachê nítidos mesmo vistos de lado
@@ -3160,12 +3161,13 @@ function dressSash(parts) {
     transparent: true, opacity: 0.1, clearcoat: 1, envMapIntensity: 1.2, side: THREE.FrontSide, depthWrite: false });
   for (const p of parts) {
     const glass = p.material.name === 'vidro';
-    p.material = glass ? glassMat : frameMat; p.castShadow = false; p.renderOrder = glass ? 2 : 3;
+    p.material = glass ? glassMat : frameMat; p.castShadow = false; p.receiveShadow = false; p.renderOrder = glass ? 2 : 3;
   }
+  glassMat.forceSinglePass = true;                   // [FPS] vidro dos dois lados num passe só (antes eram 2 passes de tela cheia com clearcoat)
   caixilhoMat = frameMat;
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe4e9ed, metalness: 0.35, roughness: 0.25 });   // filete claro
   sashHandleMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f7, metalness: 1, roughness: 0.12, emissive: 0x000000 });
-  const add = (geo, mat, x, y, z, ro = 3) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = ro; m.castShadow = false; sash.add(m); return m; };
+  const add = (geo, mat, x, y, z, ro = 3) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = ro; m.castShadow = false; if (mat.transparent) m.receiveShadow = false; sash.add(m); return m; };   // [FPS] vidro/caixilho não leem o mapa de sombra
   // filetes cromados finos nas bordas da barra (mantêm a leitura da peça sem tampar a visão)
   const w = cBox.max.x - cBox.min.x, zc = (cBox.min.z + cBox.max.z) / 2, dz = cBox.max.z - cBox.min.z, yc = (cBox.min.y + cBox.max.y) / 2;
   for (const y of [cBox.min.y + 0.0015, cBox.max.y - 0.0015]) add(new THREE.BoxGeometry(w, 0.003, dz), chrome, 0, y, zc);
@@ -3317,6 +3319,9 @@ function drawDisplay(force) {                         // [RÓTULOS2] display da 
   const st = sashStatus(), blink = Math.floor(performance.now() / 400) % 2, cm = Math.round((SASH_BASE + sashOffset - 0.578) * 100);
   const key = `${capelaOn}|${st}|${cm}|${st === 'alto' && capelaOn ? blink : 0}|${LANG}`;
   if (!force && key === lastDisplayKey) return;
+  // [FPS] mexendo o vidro o "cm" muda a cada quadro: redesenhar o canvas 800x400 e reenviar a textura a cada quadro travava o Quest (máx. ~8x/s)
+  if (!force && key.split('|')[1] === (lastDisplayKey || '').split('|')[1] && performance.now() - (drawDisplay.t || 0) < 120) return;
+  drawDisplay.t = performance.now();
   lastDisplayKey = key;
   const g = displayCanvas.getContext('2d'), F = LBL_FONT;
   g.setTransform(2, 0, 0, 2, 0, 0); g.textBaseline = 'middle';
@@ -5085,7 +5090,7 @@ const VFX_ENV = THREE.ShaderChunk.envmap_physical_pars_fragment.split('reflectVe
   .join('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\treflectVec = vfxBox( reflectVec, roughness );');
 function vfxPatch(m, f) {
   if (VFX.done.has(m) || !m.isMeshStandardMaterial) return;
-  VFX.done.add(m);
+  VFX.done.add(m); VFX.nPatched = (VFX.nPatched || 0) + 1;
   const prev = m.onBeforeCompile, pk = m.customProgramCacheKey(), key = pk + '|vfx' + [f.box ? 1 : 0, f.ao ? 1 : 0, f.aoS ? 1 : 0, f.glass ? 1 : 0, f.refr ? 1 : 0, f.wave ? 1 : 0].join('');
   const B = f.box === 'hood' ? VFX.hood : VFX.room;
   m.onBeforeCompile = (sh, r) => {
@@ -5230,11 +5235,33 @@ function captureHoodEnv() {
   for (const m of VFX.hoodMats) { m.envMap = rt.texture; m.needsUpdate = true; }
   if (VFX.hoodRT) VFX.hoodRT.dispose(); VFX.hoodRT = rt;
 }
-function vfxAfterEnv() { applyVisualFX(); VFX.hoodNew = false; captureHoodEnv(); }
+function vfxAfterEnv() { applyVisualFX(); VFX.hoodNew = false; captureHoodEnv(); prewarmShaders(); }
+// [FPS] compila de uma vez (na carga, ainda na tela inicial) os shaders de tudo que está escondido: almotolia, wipers, manchas,
+// névoa, marcas de contato, itens do outro modo... Antes cada um compilava na 1ª vez que aparecia, e no Quest cada compilação
+// é uma travada de dezenas de ms no meio do procedimento.
+function prewarmShaders() {
+  if (renderer.xr.isPresenting) return;
+  const t0 = performance.now(), shown = [];
+  scene.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o); } });
+  const cnt = [];
+  scene.traverse(o => { if ((o.isInstancedMesh || o.isPoints) && o.count === 0) { cnt.push([o, o.count]); o.count = 1; } });
+  try { renderer.compile(scene, camera); } catch (e) { console.warn('prewarm', e); }
+  for (const o of shown) o.visible = false;
+  for (const [o, c] of cnt) o.count = c;
+  VFX.prewarmMs = Math.round(performance.now() - t0);
+}
 setInterval(() => {                                          // materiais que surgem depois (capela, itens recriados no reinício) também recebem o patch
+  const n0 = VFX.nPatched;
   applyVisualFX();
   if (VFX.hoodNew && !renderer.xr.isPresenting) { VFX.hoodNew = false; captureHoodEnv(); }
+  if (VFX.nPatched !== n0 && !renderer.xr.isPresenting) prewarmShaders();   // [FPS] shader novo compila já, fora do VR
 }, 1500);
+// [FPS] peça nova na cena (almotolia, adaptador, itens recriados ao trocar de passo): o patch entra antes do 1º desenho.
+// Antes o material desenhava 1,5 s sem patch e depois com patch: duas compilações de shader (duas travadas) por peça.
+let vfxQueued = false;
+function vfxSoon() { if (vfxQueued) return; vfxQueued = true; queueMicrotask(() => { vfxQueued = false; applyVisualFX(); }); }
+{ const add0 = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.add = function (...a) { vfxSoon(); return add0.apply(this, a); }; }
 // esferas de oclusão que acompanham os itens (eixo mais longo do objeto vira 1 a 3 esferas)
 const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vector3(), _vD = new THREE.Vector3(), _vM = new THREE.Matrix4();
 function vfxItemBox(it) {
@@ -6519,8 +6546,12 @@ function stepIcon(g, x, y, kind, n) {
 function drawProcPanel() {
   const vr = renderer.xr.isPresenting, k = P.step, id = curStep();
   const status = statusLine(), contam = contamLine();
-  const key = [vr, k, P.hint, status, P.allDone, contam, MODE, LANG, R?.done, uvOn].join('|');
+  const base = [vr, k, P.hint, P.allDone, MODE, LANG, R?.done, uvOn].join('|'), key = base + '|' + status + '|' + contam;
   if (key === procPanelKey) return;
+  // [FPS] aspirando, purgando ou limpando, os números mudam a cada quadro: o painel 1024x600 (e a camada do Quest) era redesenhado
+  // e reenviado 72x/s. Agora os números atualizam ~6x/s; mudança de passo, dica ou idioma continua imediata.
+  if (procPanelKey.startsWith(base + '|') && performance.now() - (drawProcPanel.t || 0) < 160) return;
+  drawProcPanel.t = performance.now();
   procPanelKey = key;
   const g = panelCanvas.getContext('2d'), W = panelCanvas.width, H = panelCanvas.height;
   g.clearRect(0, 0, W, H);
