@@ -1896,7 +1896,7 @@ const msg = document.getElementById('msg');
     msg.textContent = DEV ? 'Abra esta página no navegador do Quest a partir de um endereço https próprio (ex.: GitHub Pages). Dentro do claude.ai o VR é bloqueado.' : '';
     return;
   }
-  vrBtn.disabled = false; vrBtn.textContent = T('Entrar em VR'); vrBtn.dataset.k = 'Entrar em VR';
+  vrBtn.disabled = false; setTimeout(() => { try { splashTexts(); } catch (e) {} }); vrBtn.textContent = T('Entrar em VR'); vrBtn.dataset.k = 'Entrar em VR';
   const overlay = document.getElementById('enterVR');
   async function startVR() {
     if (renderer.xr.isPresenting) { renderer.xr.getSession().end(); return; }
@@ -1921,6 +1921,8 @@ const msg = document.getElementById('msg');
     } catch (e) { overlay.classList.remove('show'); msg.textContent = 'Não foi possível iniciar o VR: ' + e.message; }
   }
   vrBtn.onclick = startVR;
+  window.__bmrStartVR = startVR;   // [MENU-VR]
+  if (window.__bmrVR?.granted) { closeSplash(true); startVR(); }
   // Tela cheia de entrada: qualquer toque entra no VR (o navegador exige um toque)
   overlay.classList.add('show');
   overlay.onclick = startVR;
@@ -4378,6 +4380,7 @@ function splashTexts() {
   const map = { spTitle: 'Treinamento OncoKit', spTag: 'Punção do cateter totalmente implantado com o kit estéril OncoKit', spTap: 'Toque para começar',
     spGo: 'Iniciar OncoKit', spLblLang: 'Idioma', spCtrl: 'Ver controles', spBack: '← Menu BMR VR Games', spMusicTxt: 'Música' };
   for (const [id, t] of Object.entries(map)) { const el = document.getElementById(id); if (el) el.textContent = T(t); }
+  if (window.__bmrVR?.on && window.__bmrStartVR) document.getElementById('spGo').textContent = '🥽 ' + T('Entrar em VR') + ' · OncoKit';   // [MENU-VR]
   splashEl.querySelectorAll('#spLang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
   document.getElementById('spMusic').classList.toggle('on', MUSIC.playing);
   document.getElementById('spMusic').style.opacity = MUSIC.on ? 1 : 0.55;
@@ -4393,16 +4396,25 @@ function splashOpenMenu() {
   if (splashEl.classList.contains('menu')) return;
   splashEl.classList.add('menu'); splashTexts();
 }
-function closeSplash() {
+function closeSplash(noGuide) {
   if (!SPLASH.on) return;
   SPLASH.on = false; splashEl.classList.add('out'); document.body.classList.remove('splashOn');
   if (tut.pending) { const m = tut.pending; tut.pending = null; if (!renderer.xr.isPresenting) startTutorial(m); }
   camera.position.copy(SPLASH.cam); controls.target.copy(SPLASH.tgt); controls.update();
-  primeVoice(); showCtrlGuide();
+  primeVoice(); if (!noGuide) showCtrlGuide();
 }
 splashEl.addEventListener('pointerdown', ev => { ev.stopPropagation(); splashOpenMenu(); });
 splashEl.addEventListener('click', ev => ev.stopPropagation());
-document.getElementById('spGo').onclick = () => closeSplash();
+// [MENU-VR] veio da escolha dentro do óculos (index.html, ?vr): "Iniciar" já fecha a abertura e entra no VR com o mesmo toque
+window.__bmrVR = { on: new URLSearchParams(location.search).has('vr'), granted: false };
+navigator.xr?.addEventListener?.('sessiongranted', () => {   // navegador que mantém o VR entre páginas: entra sozinho
+  window.__bmrVR.granted = true;
+  if (window.__bmrStartVR) { closeSplash(true); window.__bmrStartVR(); }
+});
+document.getElementById('spGo').onclick = () => {
+  if (window.__bmrVR.on && window.__bmrStartVR) { closeSplash(true); window.__bmrStartVR(); return; }
+  closeSplash();
+};
 document.getElementById('spCtrl').onclick = () => { closeSplash(); };
 splashEl.querySelectorAll('#spLang button').forEach(b => b.onclick = () => { if (b.dataset.v !== LANG) setLang(b.dataset.v); splashTexts(); });
 document.getElementById('spMusic').onclick = ev => {

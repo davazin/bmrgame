@@ -91,6 +91,13 @@
   #go.on > * { animation: up .5s ease both; }
   @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
+  /* [MENU-VR] botão para escolher o jogo dentro do óculos (só aparece onde há WebXR) */
+  #vrMenu { display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin: 18px auto 0; padding: 14px 26px; border-radius: 14px; border: 0; cursor: pointer;
+    font: inherit; font-size: 18px; font-weight: 800; color: #fff; background: linear-gradient(120deg, #0b2d4a, #0a5fa8); box-shadow: 0 10px 24px rgba(11,45,74,.3); animation: up .8s ease 2.05s both; }
+  #vrMenu[hidden] { display: none; }
+  #vrMenu:hover { filter: brightness(1.12); } #vrMenu:active { transform: scale(.98); }
+  #vrMenu svg { width: 28px; height: 28px; }
+  #vrMsg { margin-top: 8px; font-size: 13px; color: #a33; min-height: 0; }
   @media (max-width: 680px) { main { padding: 24px 18px 16px; } #pick { grid-template-columns: 1fr; } h1 { font-size: 32px; } #logo { height: 70px; width: 328px; } .gArt b { font-size: 24px; } #go .n { font-size: 44px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
@@ -116,6 +123,8 @@
       <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
     </button>
   </div>
+  <button id="vrMenu" hidden><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M4 11.5C4 9.6 5.6 8 7.5 8h17c1.9 0 3.5 1.6 3.5 3.5v8c0 1.9-1.6 3.5-3.5 3.5h-4.2l-2.6-3.2a2.2 2.2 0 0 0-3.4 0L11.7 23H7.5A3.5 3.5 0 0 1 4 19.5z"/><circle cx="10.5" cy="15.5" r="2.4"/><circle cx="21.5" cy="15.5" r="2.4"/></svg><span data-t="vrMenu">Escolher dentro do VR</span></button>
+  <div id="vrMsg"></div>
   <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span></div>
   <footer><span>BMR Medical · BMR VR Games</span><span data-t="foot">Meta Quest · computador · celular</span></footer>
 </main>
@@ -133,6 +142,7 @@ const TX = {
   kitC1: ['Cateter totalmente implantado', 'Totally implanted catheter', 'Catéter totalmente implantado'], kitC2: ['Kit estéril', 'Sterile kit', 'Kit estéril'],
   kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
   lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
+  vrMenu: ['Escolher dentro do VR', 'Choose inside VR', 'Elegir dentro de VR'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
 };
 const LANGS = ['pt', 'en', 'es'];
@@ -160,6 +170,38 @@ document.querySelectorAll('.gcard').forEach(c => c.onclick = () => {
 });
 // voltando pelo botão "voltar" do navegador, a página sai do cache já com a transição ligada
 addEventListener('pageshow', () => { go.classList.remove('on'); document.title = 'BMR VR Games'; });
+// ===================== [MENU-VR] escolher o jogo dentro do óculos (menu-vr.js + lib/three.module.min.js) =====================
+// Para desfazer: apague este bloco, o botão #vrMenu e o CSS [MENU-VR], menu-vr.js e lib/.
+{
+  const vrBtn = document.getElementById('vrMenu'), vrMsg = document.getElementById('vrMsg');
+  const preview = new URLSearchParams(location.search).has('vrpreview');   // teste sem óculos: menu 3D com o mouse
+  const COL = { safe: ['#0a5fa8', '#0b86b8', '#e7f0f6', '#2d5674'], kit: ['#0a7f74', '#13ad94', '#e2f4f0', '#1d6b5f'] };
+  const games = () => [...document.querySelectorAll('.gcard')].map(c => {
+    const k = c.dataset.g, [c1, c2, chipBg, chipFg] = COL[k];
+    return { id: k, name: c.querySelector('.gArt b').textContent, href: c.dataset.href, svg: c.querySelector('.gArt svg').outerHTML,
+      sub: TX[k + 'Sub'], tx: TX[k + 'Tx'], chips: [TX[k + 'C1'], TX[k + 'C2']], c1, c2, chipBg, chipFg };
+  });
+  let mod = null;
+  const loadMod = () => mod ||= import('./menu-vr.js');
+  (async () => {
+    let ok = false;
+    try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) {}
+    if (ok || preview) { vrBtn.hidden = false; loadMod().catch(() => {}); }   // já baixa o menu 3D para o toque abrir na hora
+  })();
+  vrBtn.onclick = async () => {
+    vrMsg.textContent = '';
+    // a sessão é pedida antes de qualquer espera: o navegador do Quest só aceita dentro do toque
+    const sp = preview ? null : navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    try {
+      const [{ startMenuVR }, session] = await Promise.all([loadMod(), sp]);
+      const logo = (getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.match(/url\("?(.*?)"?\)$/) || [])[1];
+      await startMenuVR({ games: games(), logo, lang: LANG, session, preview,
+        onLang: l => { LANG = l; try { localStorage.setItem('bmr_lang', l); } catch (e) {} texts(); },
+        onPick: gm => { go.className = gm.id; go.querySelector('.ic').innerHTML = gm.svg; go.querySelector('.n').textContent = gm.name; go.classList.add('on'); },
+        onExit: () => {} });
+    } catch (e) { vrMsg.textContent = 'Não foi possível abrir o VR: ' + (e && e.message || e); }
+  };
+}
 </script>
 </body>
 </html>
