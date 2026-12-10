@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2d4a">
+<title>BMR VR Games</title>
+<!-- [BMR-VR] Menu neutro: só a marca BMR e a escolha do treinamento. Nenhum jogo é carregado aqui;
+     o arquivo do jogo escolhido (oncosafe.html / oncokit.html) só é aberto depois do clique. -->
+<style>
+  :root { color-scheme: light; --ink: #0b2d4a; --muted: #4a6175; --blue: #005b9a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 18px; overflow-x: hidden;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, #f7fbfd 0%, #e4eef5 55%, #cfdfeb 100%); }
+  /* fundo: piso em grade de perspectiva (espaço VR) + luzes suaves */
+  #bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+  #bg .orb { position: absolute; border-radius: 50%; will-change: transform; animation: orb 18s ease-in-out infinite alternate; }
+  #bg .o1 { width: 70vmax; height: 70vmax; left: -30vmax; top: -34vmax; background: radial-gradient(circle, rgba(140,192,230,.55), rgba(140,192,230,0) 65%); }
+  #bg .o2 { width: 64vmax; height: 64vmax; right: -28vmax; top: -6vh; background: radial-gradient(circle, rgba(140,220,200,.5), rgba(140,220,200,0) 65%); animation-delay: -6s; }
+  #bg .o3 { width: 56vmax; height: 56vmax; left: 20vw; bottom: -36vmax; background: radial-gradient(circle, rgba(170,200,235,.5), rgba(170,200,235,0) 65%); animation-delay: -11s; }
+  @keyframes orb { to { transform: translate(4vmax, 3vmax) scale(1.06); } }
+  #bg .floor { position: absolute; left: -50%; right: -50%; bottom: -8vh; height: 58vh; overflow: hidden; transform-origin: 50% 100%; transform: perspective(520px) rotateX(64deg);
+    -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 92%); mask-image: linear-gradient(to top, #000 10%, transparent 92%); }
+  #bg .floor i { position: absolute; left: 0; right: 0; top: -64px; bottom: 0; will-change: transform; animation: floor 6s linear infinite;
+    background-image: linear-gradient(rgba(0,91,154,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(0,91,154,.16) 1px, transparent 1px); background-size: 64px 64px; }
+  @keyframes floor { to { transform: translateY(64px); } }
+
+  main { position: relative; z-index: 1; width: min(900px, 100%); padding: 34px 40px 22px; border-radius: 28px; text-align: center;
+    background: linear-gradient(160deg, rgba(255,255,255,.80), rgba(244,249,252,.62)); border: 1px solid rgba(255,255,255,.95);
+    box-shadow: 0 30px 80px rgba(16,44,70,.24), inset 0 1px 0 #fff; -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+    animation: card 1s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes card { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+
+  #logo { position: relative; height: 104px; width: 488px; max-width: 100%; margin: 0 auto 8px; }
+  #logo .ico, #logo .word { position: absolute; top: 0; height: 100%; background-image: url(__LOGO__); background-repeat: no-repeat; background-size: auto 100%; }
+  #logo .ico { left: 0; width: 22.5%; background-position: 0 0; animation: spin 1.6s cubic-bezier(.18,.9,.25,1.15) .2s both, breath 5s ease-in-out 2.4s infinite; }
+  #logo .word { left: 22.5%; width: 77.5%; background-position: 100% 0; animation: wipe 1.1s cubic-bezier(.6,0,.2,1) 1s both; }
+  #logo .halo { position: absolute; left: 11.25%; top: 50%; width: 136px; height: 136px; margin: -68px 0 0 -68px; border-radius: 50%; border: 2px solid rgba(0,91,154,.35); animation: halo 3.2s ease-out 1.6s infinite; }
+  @keyframes spin { from { opacity: 0; transform: rotate(-200deg) scale(.3); } 60% { opacity: 1; } to { transform: none; } }
+  @keyframes breath { 50% { transform: scale(1.05); filter: drop-shadow(0 0 10px rgba(0,91,154,.35)); } }
+  @keyframes wipe { from { clip-path: inset(0 100% 0 0); opacity: .2; transform: translateX(-14px); } to { clip-path: inset(0); opacity: 1; transform: none; } }
+  @keyframes halo { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+
+  h1 { margin: 6px 0 0; font-size: 46px; line-height: 1; font-weight: 900; letter-spacing: .14em; color: var(--ink); animation: up .8s ease 1.5s both; }
+  h1 .vr { display: inline-block; padding: 2px 12px 4px; margin: 0 .12em 0 0; border-radius: 12px; letter-spacing: .06em; color: #fff;
+    background: linear-gradient(120deg, #0a5fa8, #13ad94); box-shadow: 0 8px 20px rgba(10,95,168,.3); }
+  #sub { margin: 12px 0 22px; color: var(--muted); font-size: 16px; animation: up .8s ease 1.7s both; }
+  @keyframes up { from { opacity: 0; transform: translateY(10px); } }
+
+  #pickT { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; animation: up .8s ease 1.9s both; }
+  #pick { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; animation: up .8s ease 2s both; }
+  .gcard { position: relative; display: flex; flex-direction: column; text-align: left; padding: 0; margin: 0; overflow: hidden; cursor: pointer; font: inherit; color: inherit;
+    border-radius: 18px; border: 2px solid rgba(255,255,255,.95); background: rgba(255,255,255,.86); box-shadow: 0 10px 26px rgba(16,44,70,.14);
+    transition: transform .15s, box-shadow .15s, border-color .15s; }
+  /* [MELHORIAS] foco bem visível (no Quest o "mouse" é o raio do controle) */
+  .gcard:hover, .gcard:focus-visible { transform: translateY(-6px) scale(1.025); border-color: #1478c2; outline: none;
+    box-shadow: 0 0 0 6px rgba(20,120,194,.35), 0 22px 44px rgba(16,44,70,.28); }
+  .gcard[data-g="kit"]:hover, .gcard[data-g="kit"]:focus-visible { border-color: #13ad94; box-shadow: 0 0 0 6px rgba(19,173,148,.35), 0 22px 44px rgba(16,44,70,.28); }
+  .gcard:hover .gGo, .gcard:focus-visible .gGo { filter: brightness(1.15); transform: scale(1.02); }
+  .gGo { transition: transform .15s, filter .15s; }
+  .gMeta { display: flex; gap: 16px; margin-top: 12px; font-size: 14px; font-weight: 700; color: #4a6175; }
+  .gMeta span { display: inline-flex; align-items: center; gap: 6px; }
+  .gMeta svg { width: 18px; height: 18px; }
+  .gcard:active { transform: scale(.985); }
+  .gArt { display: flex; align-items: center; gap: 16px; padding: 24px 24px; color: #fff; }
+  .gArt svg { width: 72px; height: 72px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
+  .gArt b { display: block; font-size: 34px; font-weight: 800; line-height: 1.05; }
+  .gArt em { display: block; font-style: normal; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .9; margin-top: 5px; }
+  [data-g="safe"] .gArt { background: linear-gradient(120deg, #0a5fa8 0%, #0b86b8 100%); }
+  [data-g="kit"] .gArt { background: linear-gradient(120deg, #0a7f74 0%, #13ad94 100%); }
+  .gTx { display: block; padding: 16px 24px 14px; font-size: 16px; line-height: 1.45; color: #34506a; flex: 1; }
+  .gChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .gChips i { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #e7f0f6; color: #2d5674; }
+  [data-g="kit"] .gChips i { background: #e2f4f0; color: #1d6b5f; }
+  .gGo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 18px 18px; padding: 18px; min-height: 60px; border-radius: 14px; font-weight: 800; font-size: 20px; color: #fff;
+    background: linear-gradient(180deg, #1478c2, #005b9a); box-shadow: 0 8px 18px rgba(0,91,154,.3); }
+  [data-g="kit"] .gGo { background: linear-gradient(180deg, #17a58e, #0a7f74); box-shadow: 0 8px 18px rgba(10,127,116,.3); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 12px 18px; justify-content: center; align-items: center; margin: 20px 0 4px; font-size: 16px; color: #3b5266; font-weight: 600; animation: up .8s ease 2.1s both; }
+  .seg { display: inline-flex; border-radius: 12px; overflow: hidden; border: 2px solid #b8cad8; background: rgba(255,255,255,.7); }
+  .seg button:hover, .seg button:focus-visible { background: rgba(20,120,194,.14); outline: none; }
+  .seg button { border: 0; padding: 12px 22px; min-width: 64px; font: inherit; font-size: 17px; font-weight: 700; color: #34506a; background: transparent; cursor: pointer; }
+  .seg button.on { background: var(--blue); color: #fff; }
+  /* [MELHORIAS] música do menu */
+  #music { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; border: 2px solid #b8cad8; background: rgba(255,255,255,.8);
+    font: inherit; font-size: 16px; font-weight: 700; color: #34506a; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  #music:hover, #music:focus-visible { border-color: #1478c2; box-shadow: 0 0 0 5px rgba(20,120,194,.2); outline: none; }
+  #music .eq { display: inline-flex; gap: 3px; align-items: flex-end; height: 16px; }
+  #music .eq i { width: 4px; height: 5px; border-radius: 1px; background: #005b9a; }
+  #music.on .eq i { animation: eq .9s ease-in-out infinite; } #music.on .eq i:nth-child(2) { animation-delay: .2s; } #music.on .eq i:nth-child(3) { animation-delay: .45s; }
+  #music:not(.on) { opacity: .7; } #music:not(.on) .eq i { background: #8aa0b2; }
+  @keyframes eq { 50% { height: 16px; } }
+  footer { margin-top: 16px; display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #6d8293; }
+
+  /* transição: depois da escolha aparece só o nome do jogo escolhido enquanto ele carrega */
+  #go { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff;
+    opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
+  #go.on { opacity: 1; visibility: visible; }
+  #go.safe { background: radial-gradient(ellipse at 50% 40%, #0b86b8, #0a4f8a 70%, #083a66); }
+  #go.kit { background: radial-gradient(ellipse at 50% 40%, #13ad94, #0a7f74 70%, #075c54); }
+  #go svg { width: 96px; height: 96px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
+  #go .k { font-size: 14px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; opacity: .85; }
+  #go .n { font-size: 64px; font-weight: 900; letter-spacing: .02em; line-height: 1; }
+  #go .bar { width: min(420px, 74vw); height: 8px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; margin-top: 8px; }
+  #go .bar i { display: block; height: 100%; width: 30%; border-radius: 3px; background: #fff; animation: load 1.2s ease-in-out infinite; }
+  #go.real .bar i { width: calc(var(--p, 0) * 100%); animation: none; transform: none; transition: width .2s linear; }
+  #go .pct { font-size: 15px; font-weight: 700; opacity: .9; font-variant-numeric: tabular-nums; min-height: 1.2em; }
+  #go .l { font-size: 15px; opacity: .9; }
+  #go.on > * { animation: up .5s ease both; }
+  @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+  /* [MENU-VR] botão para escolher o jogo dentro do óculos (só aparece onde há WebXR) */
+  #vrMenu { display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin: 20px auto 0; padding: 18px 32px; border-radius: 16px; border: 0; cursor: pointer;
+    font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: linear-gradient(120deg, #0b2d4a, #0a5fa8); box-shadow: 0 10px 24px rgba(11,45,74,.3); animation: up .8s ease 2.05s both; }
+  #vrMenu[hidden] { display: none; }
+  #vrMenu:hover, #vrMenu:focus-visible { filter: brightness(1.15); box-shadow: 0 0 0 6px rgba(20,120,194,.3), 0 10px 24px rgba(11,45,74,.3); outline: none; } #vrMenu:active { transform: scale(.98); }
+  #vrMenu svg { width: 28px; height: 28px; }
+  #vrMsg { margin-top: 8px; font-size: 13px; color: #a33; min-height: 0; }
+  @media (max-width: 680px) { main { padding: 24px 18px 16px; } #pick { grid-template-columns: 1fr; } h1 { font-size: 32px; } #logo { height: 70px; width: 328px; } .gArt b { font-size: 24px; } #go .n { font-size: 44px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="floor"><i></i></div></div>
+<main>
+  <div id="logo" role="img" aria-label="BMR Medical"><div class="halo"></div><div class="ico"></div><div class="word"></div></div>
+  <h1><span class="vr">BMR</span> VR GAMES</h1>
+  <p id="sub" data-t="sub">Treinamentos em realidade virtual da BMR Medical</p>
+  <div id="pickT" data-t="pickT">Escolha o treinamento</div>
+  <div id="pick">
+    <button class="gcard" data-g="safe" data-href="oncosafe.html?menu">
+      <span class="gArt">__SVG_SAFE__<span><b>OncoSafe</b><em data-t="safeSub">Farmácia · Capela</em></span></span>
+      <span class="gTx"><span data-t="safeTx">Manipulação segura de quimioterápicos em capela de fluxo laminar</span>
+        <span class="gChips"><i data-t="safeC1">Sistema fechado</i><i data-t="safeC2">Sistema aberto</i></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 15 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">__MB_SAFE__</b></span></span></span>
+      <span class="gGo" data-t="safeGo">Jogar OncoSafe →</span>
+    </button>
+    <button class="gcard" data-g="kit" data-href="oncokit.html?menu">
+      <span class="gArt">__SVG_KIT__<span><b>OncoKit</b><em data-t="kitSub">Enfermagem · Internação</em></span></span>
+      <span class="gTx"><span data-t="kitTx">Punção do cateter totalmente implantado com o kit estéril OncoKit</span>
+        <span class="gChips"><i data-t="kitC1">Cateter totalmente implantado</i><i data-t="kitC2">Kit estéril</i></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">__MB_KIT__</b></span></span></span>
+      <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
+    </button>
+  </div>
+  <button id="vrMenu" hidden><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M4 11.5C4 9.6 5.6 8 7.5 8h17c1.9 0 3.5 1.6 3.5 3.5v8c0 1.9-1.6 3.5-3.5 3.5h-4.2l-2.6-3.2a2.2 2.2 0 0 0-3.4 0L11.7 23H7.5A3.5 3.5 0 0 1 4 19.5z"/><circle cx="10.5" cy="15.5" r="2.4"/><circle cx="21.5" cy="15.5" r="2.4"/></svg><span data-t="vrMenu">Escolher dentro do VR</span></button>
+  <div id="vrMsg"></div>
+  <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span>
+    <button id="music" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><span data-t="music">Música</span></button></div>
+  <footer><span>BMR Medical · BMR VR Games</span><span data-t="foot">Meta Quest · computador · celular</span></footer>
+</main>
+<div id="go" aria-live="polite"><div class="ic"></div><div class="k" data-t="loadK">Treinamento</div><div class="n"></div><div class="bar"><i></i></div><div class="pct"></div><div class="l" data-t="loadL">Carregando o jogo…</div></div>
+<script>
+const TX = {
+  sub: ['Treinamentos em realidade virtual da BMR Medical', 'Virtual reality training by BMR Medical', 'Entrenamientos en realidad virtual de BMR Medical'],
+  pickT: ['Escolha o treinamento', 'Choose your training', 'Elige el entrenamiento'],
+  safeSub: ['Farmácia · Capela', 'Pharmacy · Hood', 'Farmacia · Cabina'],
+  safeTx: ['Manipulação segura de quimioterápicos em capela de fluxo laminar', 'Safe handling of chemotherapy drugs in a laminar flow hood', 'Manipulación segura de quimioterápicos en cabina de flujo laminar'],
+  safeC1: ['Sistema fechado', 'Closed system', 'Sistema cerrado'], safeC2: ['Sistema aberto', 'Open system', 'Sistema abierto'],
+  safeGo: ['Jogar OncoSafe →', 'Play OncoSafe →', 'Jugar OncoSafe →'],
+  kitSub: ['Enfermagem · Internação', 'Nursing · Ward', 'Enfermería · Internación'],
+  kitTx: ['Punção do cateter totalmente implantado com o kit estéril OncoKit', 'Accessing a totally implanted catheter with the sterile OncoKit kit', 'Punción del catéter totalmente implantado con el kit estéril OncoKit'],
+  kitC1: ['Cateter totalmente implantado', 'Totally implanted catheter', 'Catéter totalmente implantado'], kitC2: ['Kit estéril', 'Sterile kit', 'Kit estéril'],
+  kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
+  lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
+  music: ['Música', 'Music', 'Música'], of: ['de', 'of', 'de'],
+  vrMenu: ['Escolher dentro do VR', 'Choose inside VR', 'Elegir dentro de VR'],
+  loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
+};
+const LANGS = ['pt', 'en', 'es'];
+let LANG = 'pt';
+try { LANG = localStorage.getItem('bmr_lang') || 'pt'; } catch (e) {}   // mesmo idioma usado pelos jogos
+if (!LANGS.includes(LANG)) LANG = 'pt';
+function texts() {
+  const i = LANGS.indexOf(LANG);
+  document.documentElement.lang = ['pt-BR', 'en', 'es'][i];
+  document.querySelectorAll('[data-t]').forEach(el => { const t = TX[el.dataset.t]; if (t) el.textContent = t[i]; });
+  document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
+}
+document.querySelectorAll('#lang button').forEach(b => b.onclick = () => { LANG = b.dataset.v; try { localStorage.setItem('bmr_lang', LANG); } catch (e) {} texts(); });
+texts();
+
+// ===================== [MELHORIAS] som de clique/foco, música do menu e carregamento com progresso real =====================
+const SFX = (() => {
+  let ctx = null, lastHover = 0;
+  const ac = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; };
+  function blip(f1, f2, dur, vol, type = 'sine') {
+    const c = ac(); if (!c) return;
+    const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  return {
+    ctx: ac,
+    hover() { const n = performance.now(); if (n - lastHover < 70) return; lastHover = n; blip(1800, 1500, 0.045, 0.035); },
+    click() { blip(900, 520, 0.09, 0.11, 'triangle'); setTimeout(() => blip(1400, 1100, 0.06, 0.05), 35); },
+  };
+})();
+document.querySelectorAll('button').forEach(b => {
+  b.addEventListener('pointerenter', () => SFX.hover());
+  b.addEventListener('pointerdown', () => SFX.click());
+});
+
+// Música do menu: a mesma trilha sintetizada da abertura dos jogos (acordes suaves + sininhos), liga no primeiro toque
+const MENU_MUSIC = (() => {
+  const M = { on: (() => { try { return localStorage.getItem('bmr_musica') !== '0'; } catch (e) { return true; } })(), playing: false };
+  const btn = document.getElementById('music');
+  const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+  const CH = [[48, 55, 59, 62, 64], [45, 52, 55, 59, 60], [41, 48, 52, 55, 57], [43, 50, 52, 55, 59]];   // Cmaj9 · Am9 · Fmaj9 · G6
+  let a, master, delay, nodes, timer, next, bar, bellT, cur;
+  function voice(f, t0, dur, type, vol, att, rel) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 10;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + att); g.gain.setValueAtTime(vol, t0 + dur); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + rel);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + rel + 0.05);
+  }
+  function tick() {
+    if (!M.playing) return;
+    const now = a.currentTime, BAR = 7.2;
+    while (next < now + 1.2) {
+      const ch = CH[bar % 4], t0 = next;
+      ch.slice(1).forEach(n => { voice(mtof(n + 12), t0, BAR - 1.5, 'sine', 0.035, 2.4, 3.2); voice(mtof(n + 12) * 1.003, t0, BAR - 1.5, 'triangle', 0.012, 2.8, 3.2); });
+      voice(mtof(ch[0]), t0, BAR - 1, 'sine', 0.06, 1.5, 2.5);
+      cur = ch; next += BAR; bar++;
+    }
+    while (bellT < now + 1.2) {
+      const pool = [72, 74, 76, 79, 81, 84, 86, 88], ch = cur || CH[0];
+      let n = pool[Math.floor(Math.random() * pool.length)];
+      if (Math.random() < 0.6) n = ch[1 + Math.floor(Math.random() * 4)] + 24;
+      const t0 = bellT, f = mtof(n), o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain();
+      o.frequency.value = f; o2.frequency.value = f * 2.01; g2.gain.value = 0.25;
+      const v = 0.02 + Math.random() * 0.018;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.6);
+      o2.connect(g2); g2.connect(g); o.connect(g); g.connect(master); g.connect(delay);
+      o.start(t0); o2.start(t0); o.stop(t0 + 2.7); o2.stop(t0 + 2.7);
+      bellT += [0.9, 0.9, 1.8, 1.8, 2.7, 0.45][Math.floor(Math.random() * 6)];
+    }
+  }
+  function start() {
+    if (!M.on || M.playing) return;
+    a = SFX.ctx(); if (!a) return;
+    master = a.createGain(); master.gain.value = 0; master.gain.setTargetAtTime(0.55, a.currentTime, 1.2);
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.Q.value = 0.3;
+    const rev = a.createConvolver(), len = a.sampleRate * 3.2, ir = a.createBuffer(2, len, a.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    rev.buffer = ir; const wet = a.createGain(); wet.gain.value = 0.42;
+    delay = a.createDelay(1); delay.delayTime.value = 0.56; const fb = a.createGain(); fb.gain.value = 0.32; const dlf = a.createBiquadFilter(); dlf.type = 'lowpass'; dlf.frequency.value = 1800;
+    delay.connect(dlf); dlf.connect(fb); fb.connect(delay); delay.connect(rev);
+    master.connect(lp); lp.connect(a.destination); lp.connect(rev); rev.connect(wet); wet.connect(a.destination);
+    nodes = [master, lp, rev, wet, delay, fb, dlf];
+    M.playing = true; next = a.currentTime + 0.1; bar = 0; bellT = a.currentTime + 1.5;
+    timer = setInterval(tick, 200); tick(); sync();
+  }
+  function stop(fade = 1.2) {
+    if (!M.playing) return;
+    M.playing = false; clearInterval(timer);
+    const t = a.currentTime, m = master, ns = nodes;
+    m.gain.cancelScheduledValues(t); m.gain.setValueAtTime(m.gain.value, t); m.gain.linearRampToValueAtTime(0, t + fade);
+    setTimeout(() => ns.forEach(n => { try { n.disconnect(); } catch (e) {} }), fade * 1000 + 3500);
+    sync();
+  }
+  function toggle() { M.on = !M.on; try { localStorage.setItem('bmr_musica', M.on ? '1' : '0'); } catch (e) {} M.on ? start() : stop(0.6); sync(); }
+  function sync() { btn.classList.toggle('on', M.on); btn.setAttribute('aria-pressed', M.on); }
+  btn.onclick = ev => { ev.stopPropagation(); toggle(); };
+  addEventListener('pointerdown', () => start(), { once: true });   // o navegador só libera o áudio depois de um toque
+  sync();
+  return { start, stop, toggle, get on() { return M.on; } };
+})();
+
+// Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
+// O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
+const GAME_BYTES = { 'oncosafe.html': __BYTES_SAFE__, 'oncokit.html': __BYTES_KIT__ };
+const fmtMB = b => (b / 1048576).toLocaleString(['pt-BR', 'en', 'es'][LANGS.indexOf(LANG)], { maximumFractionDigits: b < 10485760 ? 1 : 0 }) + ' MB';
+async function preloadGame(href, onP) {
+  const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
+  try {
+    const r = await fetch(file, { cache: 'default' });
+    if (!r.ok || !r.body) throw 0;
+    const len = +r.headers.get('content-length') || 0, enc = r.headers.get('content-encoding');
+    const size = (!enc || enc === 'identity') && len ? len : total;   // com gzip o content-length é do arquivo comprimido
+    const rd = r.body.getReader(); let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; const sz = size ? Math.max(size, got) : 0; onP(sz ? Math.min(got / sz, 0.99) : 0, got, sz); }
+    onP(1, size || got, size || got);
+  } catch (e) { onP(1, total, total); }
+}
+const go = document.getElementById('go'), goBar = go.querySelector('.bar'), goPct = go.querySelector('.pct');
+function showGo(c) {
+  go.className = c.dataset.g;
+  go.querySelector('.ic').innerHTML = c.querySelector('.gArt svg').outerHTML;
+  go.querySelector('.n').textContent = c.querySelector('.gArt b').textContent;
+  document.title = c.querySelector('.gArt b').textContent + ' · BMR VR Games';
+  go.style.setProperty('--p', 0); goPct.textContent = '';
+  requestAnimationFrame(() => go.classList.add('on'));
+}
+function goProgress(p, got, size) {
+  go.classList.add('real'); go.style.setProperty('--p', p);
+  goPct.textContent = size ? `${Math.round(p * 100)}% · ${fmtMB(got)} ${TX.of[LANGS.indexOf(LANG)]} ${fmtMB(size)}` : '';
+}
+document.querySelectorAll('.gcard').forEach(c => c.onclick = async () => {
+  if (go.classList.contains('on')) return;
+  showGo(c); MENU_MUSIC.stop(1.5);
+  await preloadGame(c.dataset.href, goProgress);
+  setTimeout(() => { location.href = c.dataset.href; }, 250);
+});
+function sizesText() { document.querySelectorAll('.gcard').forEach(c => { c.querySelector('.mb').textContent = '≈ ' + fmtMB(GAME_BYTES[c.dataset.href.split('?')[0]]); }); }
+sizesText(); document.querySelectorAll('#lang button').forEach(b => b.addEventListener('click', sizesText));
+// voltando pelo botão "voltar" do navegador, a página sai do cache já com a transição ligada
+addEventListener('pageshow', () => { go.classList.remove('on', 'real'); document.title = 'BMR VR Games'; });
+
+// ===================== [MENU-VR] escolher o jogo dentro do óculos (menu-vr.js + lib/three.module.min.js) =====================
+// Para desfazer: apague este bloco, o botão #vrMenu e o CSS [MENU-VR], menu-vr.js e lib/.
+{
+  const vrBtn = document.getElementById('vrMenu'), vrMsg = document.getElementById('vrMsg');
+  const preview = new URLSearchParams(location.search).has('vrpreview');   // teste sem óculos: menu 3D com o mouse
+  const COL = { safe: ['#0a5fa8', '#0b86b8', '#e7f0f6', '#2d5674'], kit: ['#0a7f74', '#13ad94', '#e2f4f0', '#1d6b5f'] };
+  const games = () => [...document.querySelectorAll('.gcard')].map(c => {
+    const k = c.dataset.g, [c1, c2, chipBg, chipFg] = COL[k];
+    return { id: k, name: c.querySelector('.gArt b').textContent, href: c.dataset.href, svg: c.querySelector('.gArt svg').outerHTML,
+      sub: TX[k + 'Sub'], tx: TX[k + 'Tx'], chips: [TX[k + 'C1'], TX[k + 'C2']], c1, c2, chipBg, chipFg,
+      meta: [...c.querySelectorAll('.gMeta > span')].map(e => e.textContent.trim()).join('  ·  ') };
+  });
+  let mod = null;
+  const loadMod = () => mod ||= import('./menu-vr.js');
+  (async () => {
+    let ok = false;
+    try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) {}
+    if (ok || preview) { vrBtn.hidden = false; loadMod().catch(() => {}); }   // já baixa o menu 3D para o toque abrir na hora
+  })();
+  vrBtn.onclick = async () => {
+    vrMsg.textContent = '';
+    // a sessão é pedida antes de qualquer espera: o navegador do Quest só aceita dentro do toque
+    const sp = preview ? null : navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    try {
+      const [{ startMenuVR }, session] = await Promise.all([loadMod(), sp]);
+      const logo = (getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.match(/url\("?(.*?)"?\)$/) || [])[1];
+      await startMenuVR({ games: games(), logo, lang: LANG, session, preview,
+        onLang: l => { LANG = l; try { localStorage.setItem('bmr_lang', l); } catch (e) {} texts(); },
+        sfx: SFX, music: MENU_MUSIC, load: (href, onP) => preloadGame(href, onP),
+        onPick: gm => { showGo(document.querySelector(`.gcard[data-g="${gm.id}"]`)); },
+        onExit: () => {} });
+    } catch (e) { vrMsg.textContent = 'Não foi possível abrir o VR: ' + (e && e.message || e); }
+  };
+}
+</script>
+</body>
+</html>
