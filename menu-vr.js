@@ -9,7 +9,7 @@ const TX = {
   play: ['Jogar', 'Play', 'Jugar'], train: ['TREINAMENTO', 'TRAINING', 'ENTRENAMIENTO'],
   load: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
   hint: ['Ao abrir, toque em "Entrar em VR" para continuar no óculos', 'When it opens, tap "Enter VR" to continue in the headset', 'Al abrir, toca "Entrar en VR" para seguir en el visor'],
-  exit: ['Sair do VR', 'Exit VR', 'Salir de VR'],
+  exit: ['Sair do VR', 'Exit VR', 'Salir de VR'], music: ['♪ Música', '♪ Music', '♪ Música'], of: ['de', 'of', 'de'],
 };
 const LANGS = ['pt', 'en', 'es'];
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -85,7 +85,7 @@ export async function startMenuVR(opts) {
 
   // --- cabeçalho: logo BMR + BMR VR GAMES
   const head = panel(renderer, 1.9, 0.62, 2048);
-  head.position.set(0, 2.2, -2.3);
+  head.position.set(0, 2.26, -2.3);
   scene.add(head);
   function drawHead() {
     const { g, c } = head.userData, W = c.width;
@@ -103,7 +103,7 @@ export async function startMenuVR(opts) {
   }
 
   const hint = panel(renderer, 1.6, 0.07, 1600);
-  hint.position.set(0, 1.8, -2.0); scene.add(hint);
+  hint.position.set(0, 1.85, -2.0); scene.add(hint);
   function drawHint(text) {
     const { g, c } = hint.userData; g.clearRect(0, 0, c.width, c.height);
     g.font = `800 40px ${FONT}`; g.letterSpacing = '6px'; g.fillStyle = '#4a6175'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -112,7 +112,7 @@ export async function startMenuVR(opts) {
 
   // --- cartões dos jogos (com moldura que acende quando o raio passa por cima)
   const hits = [];
-  const CW = 0.92, CH = 0.78;
+  const CW = 0.92, CH = 0.84;
   const cards = games.map((gm, i) => {
     const grp = new THREE.Group();
     const x = (i - (games.length - 1) / 2) * 1.04;
@@ -142,6 +142,7 @@ export async function startMenuVR(opts) {
     let y = wrap(g, L(gm.tx), 56, 400, W - 112, 62);
     g.font = `700 36px ${FONT}`; let x = 56; y += 22;
     for (const ch of gm.chips) { const t = L(ch), w = g.measureText(t).width + 40; g.fillStyle = gm.chipBg; if (x + w > W - 56) { x = 56; y += 70; } rrect(g, x, y - 42, w, 60, 30); g.fill(); g.fillStyle = gm.chipFg; g.fillText(t, x + 20, y); x += w + 14; }
+    g.font = `700 36px ${FONT}`; g.fillStyle = '#4a6175'; if (gm.meta) g.fillText(gm.meta, 56, y + 72);
     const by = H - 160, bg = g.createLinearGradient(0, by, 0, by + 112); bg.addColorStop(0, gm.c2); bg.addColorStop(1, gm.c1);
     g.fillStyle = bg; rrect(g, 56, by, W - 112, 112, 26); g.fill();
     g.fillStyle = '#fff'; g.font = `800 50px ${FONT}`; g.textAlign = 'center'; g.fillText(`${L(TX.play)} ${gm.name} →`, W / 2, by + 74); g.textAlign = 'left';
@@ -152,28 +153,38 @@ export async function startMenuVR(opts) {
   // --- idioma e sair
   const smallBtns = [];
   function smallBtn(label, x, kind, val) {
-    const p = panel(renderer, kind === 'exit' ? 0.3 : 0.13, 0.085, kind === 'exit' ? 420 : 200);
+    const w = kind === 'lang' ? 0.16 : 0.3;   // [MELHORIAS] botões maiores para mirar com o raio
+    const p = panel(renderer, w, 0.11, Math.round(w * 1400));
     p.position.set(x, 0.8, -1.7); p.rotation.x = -0.35; scene.add(p);
     const b = { p, kind, val, label, hover: 0 }; p.userData.hit = b; hits.push(p); smallBtns.push(b); return b;
   }
-  LANGS.forEach((l, i) => smallBtn(l.toUpperCase(), -0.34 + i * 0.145, 'lang', l));
-  smallBtn('', 0.38, 'exit');
+  LANGS.forEach((l, i) => smallBtn(l.toUpperCase(), -0.62 + i * 0.18, 'lang', l));
+  if (opts.music) smallBtn('', 0.14, 'music');
+  smallBtn('', 0.5, 'exit');
   function drawSmall(b) {
-    const { g, c } = b.p.userData, on = b.kind === 'lang' && b.val === LANG;
+    const { g, c } = b.p.userData, on = (b.kind === 'lang' && b.val === LANG) || (b.kind === 'music' && opts.music.on);
     g.clearRect(0, 0, c.width, c.height);
     g.fillStyle = on ? '#005b9a' : (b.hover > 0.5 ? '#ffffff' : 'rgba(255,255,255,0.85)');
     rrect(g, 3, 3, c.width - 6, c.height - 6, 24); g.fill();
-    g.strokeStyle = b.hover > 0.5 ? '#005b9a' : '#b8cad8'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = b.hover > 0.5 ? '#1478c2' : '#b8cad8'; g.lineWidth = b.hover > 0.5 ? 12 : 5; g.stroke();
     g.fillStyle = on ? '#fff' : '#34506a'; g.font = `800 ${Math.round(c.height * 0.42)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(b.kind === 'exit' ? L(TX.exit) : b.label, c.width / 2, c.height / 2 + 2);
+    g.fillText(b.kind === 'exit' ? L(TX.exit) : b.kind === 'music' ? L(TX.music) : b.label, c.width / 2, c.height / 2 + 2);
     b.p.userData.tex.needsUpdate = true;
   }
 
   // --- painel de carregamento (aparece no lugar dos cartões depois da escolha)
   const loadP = panel(renderer, 1.5, 0.84, 1600); loadP.position.set(0, 1.4, -1.9); loadP.visible = false; scene.add(loadP);
   const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.018), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18 }));
-  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.018), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  barBg.position.set(0, -0.17, 0.002); bar.position.set(0, -0.17, 0.003); loadP.add(barBg, bar);
+  const barGeo = new THREE.PlaneGeometry(0.7, 0.018); barGeo.translate(0.35, 0, 0);
+  const bar = new THREE.Mesh(barGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const pctP = panel(renderer, 0.9, 0.06, 1000); pctP.position.set(0, -0.215, 0.003);
+  barBg.position.set(0, -0.12, 0.002); bar.position.set(-0.35, -0.12, 0.003); bar.scale.x = 0.001; loadP.add(barBg, bar, pctP);
+  let loadPct = 0, shownPct = -1, loadTxt = '';
+  function drawPct() {
+    const { g, c } = pctP.userData; g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#fff'; g.font = `700 40px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(loadTxt, c.width / 2, c.height / 2); g.textAlign = 'left';
+    pctP.userData.tex.needsUpdate = true;
+  }
   function drawLoad(card) {
     const { g, c } = loadP.userData, W = c.width, H = c.height, gm = card.gm;
     g.clearRect(0, 0, W, H); rrect(g, 4, 4, W - 8, H - 8, 60);
@@ -183,8 +194,8 @@ export async function startMenuVR(opts) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.font = `800 40px ${FONT}`; g.letterSpacing = '10px'; g.globalAlpha = 0.85; g.fillText(L(TX.train), W / 2, 340); g.globalAlpha = 1; g.letterSpacing = '0px';
     g.font = `900 150px ${FONT}`; g.fillText(gm.name, W / 2, 490);
-    g.font = `500 44px ${FONT}`; g.fillText(L(TX.load), W / 2, 680);
-    g.font = `500 34px ${FONT}`; g.globalAlpha = 0.85; g.fillText(L(TX.hint), W / 2, 760); g.globalAlpha = 1; g.textAlign = 'left';
+    g.font = `500 44px ${FONT}`; g.fillText(L(TX.load), W / 2, 590);
+    g.font = `500 34px ${FONT}`; g.globalAlpha = 0.85; g.fillText(L(TX.hint), W / 2, 830); g.globalAlpha = 1; g.textAlign = 'left';
     loadP.userData.tex.needsUpdate = true;
   }
 
@@ -207,9 +218,11 @@ export async function startMenuVR(opts) {
   function pulse(pt, v, ms) { try { pt.gp?.hapticActuators?.[0]?.pulse(v, ms); } catch (e) {} }
   function select(pt) {
     if (picked || !pt.hit) return;
+    opts.sfx?.click();
     const h = pt.hit;
     if (h.kind === 'card') pick(h, pt);
     else if (h.kind === 'lang') { LANG = h.val; opts.onLang?.(LANG); drawAll(); pulse(pt, 0.4, 40); }
+    else if (h.kind === 'music') { opts.music.toggle(); smallBtns.forEach(drawSmall); pulse(pt, 0.4, 40); }
     else if (h.kind === 'exit') { pulse(pt, 0.4, 40); quit(); }
   }
 
@@ -217,12 +230,14 @@ export async function startMenuVR(opts) {
     picked = card; pulse(pt, 0.8, 80);
     drawLoad(card); loadP.visible = true; loadP.scale.setScalar(0.85);
     cards.forEach(c => c.grp.visible = false); smallBtns.forEach(b => b.p.visible = false); hint.visible = false;
-    setTimeout(() => {
+    opts.music?.stop(1.5); opts.onPick?.(card.gm);
+    const fmt = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', LANG === 'en' ? '.' : ',') + ' MB';
+    const loading = opts.load ? opts.load(card.gm.href, (p, got, size) => { loadPct = p; loadTxt = size ? `${Math.round(p * 100)}% · ${fmt(got)} ${L(TX.of)} ${fmt(size)}` : ''; }) : new Promise(r => setTimeout(r, 900));
+    loading.then(() => new Promise(r => setTimeout(r, 300))).then(() => {
       ending = true;
       const go = () => { location.href = card.gm.href + (card.gm.href.includes('?') ? '&' : '?') + 'vr'; };
-      opts.onPick?.(card.gm);
       if (session) session.end().catch(() => {}).finally(go); else go();
-    }, 900);
+    });
   }
 
   let session = opts.session || null;
@@ -261,7 +276,7 @@ export async function startMenuVR(opts) {
     const vis = hits.filter(h => h.visible && (!h.parent || h.parent.visible));
     const hit = picked ? null : ray.intersectObjects(vis, false)[0];
     const prev = pt.hit; pt.hit = hit ? hit.object.userData.hit : null;
-    if (pt.hit !== prev && pt.hit) pulse(pt, 0.25, 25);
+    if (pt.hit !== prev && pt.hit) { pulse(pt, 0.25, 25); opts.sfx?.hover(); }
     if (hit) {
       pt.dot.visible = true; pt.dot.position.copy(hit.point); pt.dot.quaternion.copy(hit.object.getWorldQuaternion(new THREE.Quaternion()));
       pt.dot.position.add(hit.face.normal.clone().transformDirection(hit.object.matrixWorld).multiplyScalar(0.004));
@@ -285,7 +300,8 @@ export async function startMenuVR(opts) {
     for (const b of smallBtns) { const h = hovered.has(b) ? 1 : 0; if (h !== b.hover) { b.hover = h; drawSmall(b); } b.p.scale.setScalar(1 + 0.08 * h); }
     if (loadP.visible) {
       loadP.scale.setScalar(loadP.scale.x + (1 - loadP.scale.x) * Math.min(1, dt * 8));
-      bar.position.x = -0.25 + ((t * 0.6) % 1) * 0.5;
+      bar.scale.x += (Math.max(loadPct, 0.001) - bar.scale.x) * Math.min(1, dt * 10);
+      if (loadTxt && Math.round(loadPct * 100) !== shownPct) { shownPct = Math.round(loadPct * 100); drawPct(); }
     }
     renderer.render(scene, camera);
   });
