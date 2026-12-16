@@ -987,6 +987,7 @@ function staticBox(x0, y0, z0, x1, y1, z1, type = CANNON.Body.STATIC) {
   const b = new CANNON.Body({ mass: 0, type, material: matStatic,
     shape: new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2)) });
   b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  b.updateAABB();   // [FÍSICA-MESA] o SAP usa a AABB: sem isto ela fica na origem e a bandeja só "existe" perto de x = 0
   world.addBody(b);
   return b;
 }
@@ -1013,6 +1014,7 @@ function makeItemBody(item) {
   const u = item.userData;
   let shapes = u.shapes, com = u.com;
   if (!shapes) {
+    item.updateMatrixWorld(true);   // [FÍSICA-MESA] sem isto a caixa sai na origem e todos os corpos nascem empilhados no mesmo ponto
     const b = new THREE.Box3().setFromObject(item.children[0]);
     item.worldToLocal(b.min); item.worldToLocal(b.max);
     const size = b.getSize(new THREE.Vector3()), ctr = b.getCenter(new THREE.Vector3());
@@ -1065,6 +1067,7 @@ function setHeldPhysics(item, heldNow) {
   b.wakeUp();
 }
 const _prevP = new Map();
+const HELD_VMAX = 1.5, FREE_VMAX = 3, FREE_WMAX = 20;   // [FÍSICA-MESA] m/s e rad/s
 function stepPhysics(dt) {
   updateSashBody();
   // itens segurados (mão, controle ou mouse) empurram os outros: corpo cinemático seguindo a mão
@@ -1073,8 +1076,16 @@ function stepPhysics(dt) {
     const prev = u.body.position.clone();
     syncBodyFromItem(it);
     if (dt > 0) u.body.velocity.set((u.body.position.x - prev.x) / dt, (u.body.position.y - prev.y) / dt, (u.body.position.z - prev.z) / dt);
+    // [FÍSICA-MESA] ao pegar, o item "salta" até a mão num quadro: sem este limite ele vira um aríete e arremessa os vizinhos
+    const hv = u.body.velocity.length(); if (hv > HELD_VMAX) u.body.velocity.scale(HELD_VMAX / hv, u.body.velocity);
   }
   world.step(1 / 90, dt, 6);
+  // [FÍSICA-MESA] itens soltos nunca passam de uma velocidade plausível (evita "explosões" de corpos leves encostados)
+  for (const it of items) {
+    const b = it.userData.body; if (!b || it.userData.heldBy !== null || b.type !== CANNON.Body.DYNAMIC) continue;
+    const v = b.velocity.length(); if (v > FREE_VMAX) b.velocity.scale(FREE_VMAX / v, b.velocity);
+    const w = b.angularVelocity.length(); if (w > FREE_WMAX) b.angularVelocity.scale(FREE_WMAX / w, b.angularVelocity);
+  }
   heldContactHaptics(dt);                              // [PEGADA2]
   for (const it of items) {
     const u = it.userData; if (!u.body || u.heldBy !== null) continue;
@@ -3072,7 +3083,7 @@ function buildGloves() {                           // envelope de luvas estérei
   return g;
 }
 function buildClorex() {                           // aplicador de clorexidina 2% alcoólica: cabo com ampola, aletas e esponja angulada (+x)
-  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.012, 0); g.add(a);
+  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.0128, 0); g.add(a);
   const body = lathe([[0, -0.06], [0.0105, -0.06], [0.0125, -0.055], [0.0125, 0.02], [0.011, 0.03], [0.0075, 0.04], [0.0065, 0.05], [0, 0.05]], kitM.ppClear(0.55), 0, 0, 0, a, 32); body.rotation.z = -Math.PI / 2;
   const amp = lathe([[0, -0.052], [0.0085, -0.05], [0.0092, -0.04], [0.0092, 0.016], [0.006, 0.024], [0, 0.026]], mat(0xff8a1f, { transparent: true, opacity: 0.8, roughness: 0.1 }), 0, 0, 0, a, 24); amp.rotation.z = -Math.PI / 2;
   const lb = put(new THREE.CylinderGeometry(0.0127, 0.0127, 0.045, 32, 1, true, Math.PI * 0.15, Math.PI * 1.2), mat(0xffffff, { map: clorexTex, side: THREE.DoubleSide, roughness: 0.4 }), -0.025, 0, 0, a); lb.rotation.set(Math.PI * 1.1, 0, Math.PI / 2);
@@ -3147,7 +3158,7 @@ function oncoSafeShape(o) {
   for (let i = 0; i < 2; i++) put(new THREE.TorusGeometry(0.0058, 0.0004, 4, 20), kitM.ppClear(0.6), 0, 0.012 + i * 0.004, 0, o).rotation.x = Math.PI / 2;
 }
 function buildCavilon() {                          // aplicador 3M Cavilon 1 mL: haste com ampola e esponja oval em +x
-  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.0075, 0); a.rotation.z = -0.08; g.add(a);
+  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.009, 0); a.rotation.z = -0.06; g.add(a);
   const h = lathe([[0, -0.07], [0.0055, -0.07], [0.0062, -0.066], [0.0062, 0.0], [0.0045, 0.008], [0.003, 0.02], [0.0035, 0.024], [0, 0.025]], kitM.ppClear(0.6), 0, 0, 0, a, 24); h.rotation.z = -Math.PI / 2;
   const amp = cyl(0.0045, 0.058, mat(0xf2ecff, { transparent: true, opacity: 0.6, roughness: 0.1 }), -0.036, 0, 0, a, Math.PI / 2); 
   const lb = put(new THREE.CylinderGeometry(0.0064, 0.0064, 0.04, 28, 1, true, Math.PI * 0.2, Math.PI * 1.3), mat(0xffffff, { map: cavTexLbl, side: THREE.DoubleSide, roughness: 0.4 }), -0.04, 0, 0, a); lb.rotation.set(Math.PI, 0, Math.PI / 2);
@@ -3295,7 +3306,7 @@ function spawnProcedure() {
   P.luvas = addProcItem(buildGloves(), 'Luvas estéreis', V3(TC[0], TRAY_Y, TR[0]), 'plastico', 'tecido', { mass: 0.03, gripMode: 'palma', sterile: false });
   P.clorex = addProcItem(buildClorex(), 'Clorexidina 2%', V3(TC[1], TRAY_Y, TR[0]), 'plastico', 'plastico', { mass: 0.02 });
   P.campo = addProcItem(buildDrapeFolded(), 'Campo fenestrado', V3(TC[2], TRAY_Y, TR[0]), 'plastico', 'tecido', { mass: 0.03, gripMode: 'palma' });
-  P.syr = addProcItem(buildSyringe(), 'Seringa Praxiject SF 0,9%', V3(TC[3], TRAY_Y, TR[0]), 'plastico', 'plastico', { mass: 0.025 });
+  P.syr = addProcItem(buildSyringe(), 'Seringa Praxiject SF 0,9%', V3(TC[3] + 0.016, TRAY_Y, TR[0]), 'plastico', 'plastico', { mass: 0.025 });
   P.needle = addProcItem(buildNeedle(), 'Agulha MiniLoc', V3(TC[4], TRAY_Y, TR[0]), 'plastico', 'plastico', { mass: 0.01, yaw: -Math.PI / 2 });
   P.onco = addProcItem(buildOncoSafe(), 'OncoSafe', V3(TC[0], TRAY_Y, TR[1]), 'plastico', 'plastico', { mass: 0.006 });
   P.cavilon = addProcItem(buildCavilon(), 'Protetor cutâneo Cavilon', V3(TC[1], TRAY_Y, TR[1]), 'plastico', 'plastico', { mass: 0.01 });

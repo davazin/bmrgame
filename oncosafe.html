@@ -1530,6 +1530,7 @@ function staticBox(x0, y0, z0, x1, y1, z1, type = CANNON.Body.STATIC) {
   const b = new CANNON.Body({ mass: 0, type, material: matStatic,
     shape: new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2)) });
   b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  b.updateAABB();   // [FÍSICA-MESA] o SAP usa a AABB: sem isto ela fica na origem
   world.addBody(b);
   return b;
 }
@@ -1562,6 +1563,7 @@ function makeItemBody(item) {
   const u = item.userData;
   let shapes = u.shapes, com = u.com;
   if (!shapes) {
+    item.updateMatrixWorld(true);   // [FÍSICA-MESA] caixa calculada com a pose atual do item
     const b = new THREE.Box3().setFromObject(item.children[0]);
     item.worldToLocal(b.min); item.worldToLocal(b.max);
     const size = b.getSize(new THREE.Vector3()), ctr = b.getCenter(new THREE.Vector3());
