@@ -733,20 +733,20 @@ const monitorPos = new THREE.Vector3(1.4, 1.55, -1.53);
   window.IVDROP = { drop, led, y0: 1.594, y1: 1.56 }; }
 // armário, álcool gel, prontuário e coletor de perfurocortante
 const cabM = mat(0xe8edef, { roughness: 0.45 });
-rbox(0.5, 0.8, 0.45, 0.02, cabM, 1.1, 0.4, -0.3); rbox(0.52, 0.03, 0.47, 0.01, mat(0xcfd8dc, { roughness: 0.3 }), 1.1, 0.815, -0.3);
-for (const y of [0.25, 0.58]) { rbox(0.46, 0.28, 0.01, 0.01, mat(0xf5f8f9), 1.1, y, -0.07); rbox(0.16, 0.015, 0.02, 0.007, metal(), 1.1, y + 0.1, -0.055); }
-const alcool = new THREE.Group(); alcool.position.set(0.98, 0.83, -0.42); scene.add(alcool);
+rbox(0.5, 0.8, 0.45, 0.02, cabM, 1.4, 0.4, -0.3); rbox(0.52, 0.03, 0.47, 0.01, mat(0xcfd8dc, { roughness: 0.3 }), 1.4, 0.815, -0.3);   // [VISUAL4] 30 cm para +x: a cabeceira da cama (até x 1,11) entrava no gaveteiro
+for (const y of [0.25, 0.58]) { rbox(0.46, 0.28, 0.01, 0.01, mat(0xf5f8f9), 1.4, y, -0.07); rbox(0.16, 0.015, 0.02, 0.007, metal(), 1.4, y + 0.1, -0.055); }
+const alcool = new THREE.Group(); alcool.position.set(1.28, 0.83, -0.42); scene.add(alcool);
 lathe([[0, 0], [0.038, 0], [0.042, 0.01], [0.042, 0.15], [0.03, 0.17], [0.012, 0.18], [0, 0.18]], clear(0xf4fbff, 0.6), 0, 0, 0, alcool);
 lathe([[0, 0], [0.036, 0], [0.036, 0.12], [0, 0.12]], mat(0xcfeaf7, { transparent: true, opacity: 0.5, roughness: 0.1 }), 0, 0.012, 0, alcool);
 put(new THREE.CylinderGeometry(0.043, 0.043, 0.07, 24, 1, true, -0.9, 1.8), mat(0xffffff, { map: gelTex }), 0, 0.08, 0, alcool);
 const pumpHead = new THREE.Group(); pumpHead.position.y = 0.2; alcool.add(pumpHead);
 cyl(0.012, 0.05, 0x005b9a, 0, 0, 0, pumpHead); rbox(0.065, 0.014, 0.018, 0.006, 0x005b9a, 0.022, 0.028, 0, pumpHead);
 box(0.1, 0.25, 0.1, ghost(), 0, 0.12, 0, alcool);
-const PUMP_TOP = new THREE.Vector3(1.0, 1.065, -0.42);
-const pront = new THREE.Group(); pront.position.set(1.17, 0.835, -0.2); pront.rotation.y = -0.3; scene.add(pront);
+const PUMP_TOP = new THREE.Vector3(1.3, 1.065, -0.42);
+const pront = new THREE.Group(); pront.position.set(1.47, 0.835, -0.2); pront.rotation.y = -0.3; scene.add(pront);
 rbox(0.24, 0.012, 0.33, 0.004, mat(0x8d6e63, { roughness: 0.6 }), 0, 0, 0, pront); box(0.21, 0.003, 0.29, mat(0xffffff, { map: chartTex, roughness: 0.9 }), 0, 0.0075, 0.012, pront); rbox(0.09, 0.014, 0.035, 0.004, metal(), 0, 0.012, -0.145, pront);
 const etqPlaced = box(0.08, 0.003, 0.053, mat(0xffffff, { map: checkTex }), 0.03, 0.011, 0.06, pront); etqPlaced.visible = false;
-{ const sh = new THREE.Group(); sh.position.set(1.28, 0.83, -0.47); environment.add(sh); rbox(0.12, 0.15, 0.1, 0.006, mat(0xffcf2e, { roughness: 0.6 }), 0, 0.075, 0, sh); put(new THREE.PlaneGeometry(0.11, 0.055), mat(0xffffff, { map: sharpsTex }), 0, 0.08, 0.051, sh); rbox(0.125, 0.02, 0.105, 0.006, 0xc62828, 0, 0.155, 0, sh); }
+{ const sh = new THREE.Group(); sh.position.set(1.58, 0.83, -0.47); environment.add(sh); rbox(0.12, 0.15, 0.1, 0.006, mat(0xffcf2e, { roughness: 0.6 }), 0, 0.075, 0, sh); put(new THREE.PlaneGeometry(0.11, 0.055), mat(0xffffff, { map: sharpsTex }), 0, 0.08, 0.051, sh); rbox(0.125, 0.02, 0.105, 0.006, 0xc62828, 0, 0.155, 0, sh); }
 // poltrona de acompanhante (a simples só aparece se o modelo 3D não carregar)
 const _ch0 = environment.children.length;
 { const c = new THREE.Group(); c.position.set(-1.7, 0, -1.9); c.rotation.y = 0.5; environment.add(c); const cm = mat(0x3f7f86, { roughness: 0.8 });
@@ -886,13 +886,13 @@ surfaces.push(table);
 const chest = { minX: -0.2, maxX: 0.61, minZ: -1.06, maxZ: -0.64, top: SKIN_Y };          // tórax e abdome do paciente
 surfaces.push(chest);
 surfaces.push({ minX: -1.0, maxX: 1.0, minZ: -1.28, maxZ: -0.42, top: 0.70 });            // colchão
-surfaces.push({ minX: 0.85, maxX: 1.35, minZ: -0.525, maxZ: -0.075, top: 0.83 });          // armário
+surfaces.push({ minX: 1.15, maxX: 1.65, minZ: -0.525, maxZ: -0.075, top: 0.83 });          // armário
 const colliders = [];
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 colliders.push(new THREE.Box3(V3(-1.0, 0.3, -1.28), V3(1.0, 0.66, -0.42)));       // leito
-colliders.push(new THREE.Box3(V3(0.85, 0, -0.525), V3(1.35, 0.8, -0.075)));       // armário
-colliders.push(new THREE.Box3(V3(0.93, 0.83, -0.47), V3(1.03, 1.08, -0.37)));     // álcool gel
-colliders.push(new THREE.Box3(V3(1.22, 0.83, -0.52), V3(1.34, 1.0, -0.42)));      // coletor de perfurocortante
+colliders.push(new THREE.Box3(V3(1.15, 0, -0.525), V3(1.65, 0.8, -0.075)));       // armário
+colliders.push(new THREE.Box3(V3(1.23, 0.83, -0.47), V3(1.33, 1.08, -0.37)));     // álcool gel
+colliders.push(new THREE.Box3(V3(1.52, 0.83, -0.52), V3(1.64, 1.0, -0.42)));      // coletor de perfurocortante
 colliders.push(new THREE.Box3(V3(TBL_X - 0.45, 0.9, -0.86), V3(TBL_X + 0.45, 0.95, -0.3)));   // tampo da mesa de sobrepor
 colliders.push(new THREE.Box3(V3(TBL_X - 0.04, 0, -0.24), V3(TBL_X + 0.04, 0.91, -0.16)));    // coluna da mesa
 makeTable({ x: 0.82, z: 0.3, w: 0.42, d: 0.5, h: 0.75, color: 0xb4bbc2, isTarget: false });  // mesa auxiliar de inox (botões e treino)
@@ -4945,7 +4945,7 @@ function updateRoom(dt, time) {
   for (let i = 0; i < 22; i++) { const l = new THREE.Mesh(leafG, leafM), a = rr() * Math.PI * 2, s = 0.7 + rr() * 0.7;
     l.position.set(Math.cos(a) * 0.03, 0.35, Math.sin(a) * 0.03); l.rotation.set(0, -a + Math.PI / 2, 0); l.rotateX(-0.2 - rr() * 0.6); l.scale.setScalar(s); plant.add(l); }
   // flores sobre a bancada da pia
-  const vase = new THREE.Group(); vase.position.set(-0.42, 0.95, LAB.minZ + 0.22); environment.add(vase);
+  const vase = new THREE.Group(); vase.position.set(-0.68, 0.73, -2.38); environment.add(vase);   // em cima da bancada da pia (tampo a 0,73 m, x −1,36 a −0,54)
   lathe([[0, 0], [0.035, 0], [0.045, 0.06], [0.025, 0.15], [0.03, 0.17], [0, 0.17]], clear(0xdff3f7, 0.5), 0, 0, 0, vase, 20);
   const fc = [0xf8bbd0, 0xffffff, 0xffe082, 0xf48fb1, 0xffffff];
   for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, r = 0.03 + (i % 2) * 0.02, top = new THREE.Vector3(Math.cos(a) * r, 0.33 + (i % 3) * 0.03, Math.sin(a) * r);
