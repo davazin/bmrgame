@@ -576,7 +576,8 @@ function drawMonitor(t) {
     for (let i = 0; i < 6000; i++) { c.fillStyle = chips[Math.floor(r() * chips.length)]; const s2 = 1.2 + r() * r() * 4;
       c.beginPath(); c.ellipse(r() * w, r() * h, s2, s2 * (0.5 + r() * 0.5), r() * 3, 0, 7); c.fill(); }
     c.fillStyle = 'rgba(120,124,118,.55)'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, h);
-  }, pRep), roughnessMap: roughTex(0.42, 0.45, pisoH, 1024, pRep), normalMap: normalFromHeight(pisoH, 1024, 3.6, pRep) });
+  }, pRep), roughnessMap: roughTex(0.42, 0.45, pisoH, 1024, pRep), normalMap: normalFromHeight(pisoH, 1024, 3.6, pRep), envMapIntensity: 1.35 });
+  piso.roughness = 0.62;   // [VISUAL5] vinílico hospitalar: reflexo suave das luzes
   piso.normalScale.set(0.18, 0.18);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), piso); fl.receiveShadow = true; environment.add(fl);
   const forro = S({ roughness: 1, map: canvasTex(256, 256, (c, w, h) => {
@@ -588,7 +589,7 @@ function drawMonitor(t) {
   environment.add(new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2).translate(0, H, 0), forro));
   const parH = fbm(1024, 23, [[32, 0.4], [96, 0.4], [384, 0.2]]);
   const parede = S({ color: 0xe6efed, roughness: 0.9, roughnessMap: roughTex(0.88, 0.18, parH, 1024, [3, 2]), normalMap: normalFromHeight(parH, 1024, 9, [3, 2]) });
-  parede.normalScale.set(0.04, 0.04);
+  parede.normalScale.set(0.075, 0.075);   // [VISUAL5] textura leve de massa corrida
   const T = 0.1, wall = (x0, z0, x1, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), parede); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; m.userData.noCast = true; environment.add(m); };
   wall(LAB.minX - T, LAB.minZ - T, LAB.maxX + T, LAB.minZ); wall(LAB.minX - T, LAB.maxZ, LAB.maxX + T, LAB.maxZ + T);
   wall(LAB.minX - T, LAB.minZ, LAB.minX, LAB.maxZ); wall(LAB.maxX, LAB.minZ, LAB.maxX + T, LAB.maxZ);
@@ -604,14 +605,14 @@ function drawMonitor(t) {
     box(0.56, 0.006, 0.56, new THREE.MeshBasicMaterial({ color: 0xffffff }), x, H - 0.032, z);
   }
   // janela com vista da cidade
-  put(new THREE.PlaneGeometry(1.3, 1.0), new THREE.MeshBasicMaterial({ map: skyTex, toneMapped: false }), -1.2, 1.6, LAB.minZ + 0.03);
+  window._winView = put(new THREE.PlaneGeometry(1.3, 1.0), new THREE.MeshBasicMaterial({ map: skyTex, toneMapped: false }), -1.2, 1.6, LAB.minZ + 0.03);   // [VISUAL5] trocado pela vista com profundidade
   const frameM = mat(0xf8f8f8, { roughness: 0.35 });
   for (const [w, h, x, y] of [[1.4, 0.06, -1.2, 2.12], [1.4, 0.06, -1.2, 1.08], [0.06, 1.1, -1.88, 1.6], [0.06, 1.1, -0.52, 1.6], [0.03, 1.0, -1.2, 1.6]]) rbox(w, h, 0.06, 0.01, frameM, x, y, LAB.minZ + 0.05);
   rbox(1.5, 0.03, 0.16, 0.01, frameM, -1.2, 1.05, LAB.minZ + 0.1);
   // porta (parede do fundo, atrás do jogador)
   rbox(0.95, 2.1, 0.05, 0.01, mat(0xc9d1d7, { roughness: 0.5 }), 1.4, 1.05, LAB.maxZ - 0.03);
-  rbox(0.03, 0.2, 0.05, 0.01, metal(), 1.05, 1.05, LAB.maxZ - 0.07);
-  put(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshBasicMaterial({ map: skyTex, color: 0xb9c6cf }), 1.4, 1.55, LAB.maxZ - 0.059).rotation.y = Math.PI;
+  rbox(0.045, 0.2, 0.012, 0.005, metal(), 1.05, 1.05, LAB.maxZ - 0.061);   // [VISUAL5] espelho da maçaneta
+  window._doorWin = put(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshBasicMaterial({ map: skyTex, color: 0xb9c6cf }), 1.4, 1.55, LAB.maxZ - 0.059); window._doorWin.rotation.y = Math.PI;   // [VISUAL5] visor da porta
 }
 // logo BMR medical na parede da cabeceira (acima do painel de gases)
 {
@@ -1220,7 +1221,7 @@ function applyHighlights(next) {
 }
 
 // ---------- Mãos com luvas nitrílicas azuis ----------
-const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
+const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.35, sheen: 0, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xfff6e0) });   // [VISUAL5] látex: brilho de borracha
 const _fa = new THREE.Vector3();
 const _UP = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _s = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _czGlove = new THREE.Color(0x9fd83a);
@@ -1255,6 +1256,7 @@ class GloveHand {
     this.glow = (this.glow ?? 0) + (glow - (this.glow ?? 0)) * k;
     if (state !== 'livre') this.mat.emissive.lerp(target, k);
     this.mat.emissiveIntensity = this.glow;
+    { const lx = GLOVE_COL === GLOVE_STERILE; this.mat.clearcoat = lx ? 0.55 : 0.12; this.mat.roughness = lx ? 0.34 : 0.55; this.mat.sheen = lx ? 0.6 : 0; }   // [VISUAL5] látex estéril × pele
     const cz = Math.min(3, this.cz || 0) / 3;            // [CONTATO] luva contaminada fica esverdeada (fluoresceína)
     this.mat.color.lerp((state === 'segurando' ? base.clone().offsetHSL(0, 0, 0.05) : base).lerp(_czGlove, 0.55 * cz), k);
     if (cz && state === 'livre') { this.mat.emissive.lerp(_czGlove, k); this.glow = Math.max(this.glow, 0.18 * cz); this.mat.emissiveIntensity = this.glow; }
@@ -3151,7 +3153,7 @@ function buildDrapeFolded() {
 function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: corpo ao longo de x, bico luer lock em +x
   const g = new THREE.Group(), s = new THREE.Group(); s.position.y = 0.0092; g.add(s);
   const brl = lathe([[0.0082, -0.045], [0.0088, -0.045], [0.0088, 0.043], [0.0072, 0.047], [0.0025, 0.049], [0.0018, 0.049]], kitM.ppClear(0.32), 0, 0, 0, s, 32); brl.rotation.z = -Math.PI / 2;
-  const liq = cyl(0.0079, 0.08, mat(0xe3f4ff, { transparent: true, opacity: 0.28, roughness: 0.02 }), 0.004, 0, 0, s, Math.PI / 2); liq.userData.role = 'liq';
+  const liq = cyl(0.0079, 0.08, new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.42, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.33, depthWrite: false }), 0.004, 0, 0, s, Math.PI / 2, 0, 28); liq.userData.role = 'liq';   // [VISUAL5] soro com volume
   const gr = put(new THREE.CylinderGeometry(0.00895, 0.00895, 0.08, 40, 1, true, -Math.PI * 0.3, Math.PI * 0.6), mat(0xffffff, { map: gradTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.3 }), 0.002, 0, 0, s); gr.rotation.set(0, 0, Math.PI / 2);
   const lb = put(new THREE.CylinderGeometry(0.0091, 0.0091, 0.06, 40, 1, true, Math.PI * 0.35, Math.PI * 1.3), mat(0xffffff, { map: praxTex, transparent: true, opacity: 0.97, side: THREE.DoubleSide, roughness: 0.45 }), 0.004, 0, 0, s); lb.rotation.set(Math.PI * 0.85, 0, Math.PI / 2);
   const fl = slab(ellipseShape(0.0085, 0.019), 0.0022, kitM.ppClear(0.6), -0.0462, 0, 0, s, 0.0006); fl.rotation.set(0, Math.PI / 2, 0);   // aba de apoio dos dedos
@@ -3633,6 +3635,7 @@ function updateProcedure(dt) {
     reportStep(id);                                    // [RELATÓRIO]
     P.step++; P.act = null;
     const nid = curStep();
+    if (!jumping && STEPS[P.step] && STEPS[P.step].fase !== STEPS[P.step - 1].fase) try { phaseFade(STEPS[P.step].fase); } catch (e) {}   // [VISUAL5]
     if (nid === 'fim') { P.allDone = true; SFX.completo(); reportFinish(); } else if (!jumping) SFX.confirma();
     if (nid === 'campo') tutEvent('place');
   }
@@ -3751,8 +3754,11 @@ function drawProcPanel() {
   g.font = 'bold 24px system-ui, sans-serif'; g.textAlign = 'right';
   g.fillText('ONCOKIT · ' + (P.allDone ? T(' · FIM').slice(3) : T(STEPS[k].fase).toUpperCase()), W - 30, 56);
   // barra de progresso
-  g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(24, 100, W - 48, 10);
-  g.fillStyle = '#5ee08a'; g.fillRect(24, 100, (W - 48) * Math.min(1, k / STEPS.length), 10);
+  { const fs = [...new Set(STEPS.map(s => s.fase))], gap = 8, sw = (W - 48 - gap * (fs.length - 1)) / fs.length;   // [VISUAL5] barra de progresso por fase
+    fs.forEach((f, n) => { const ii = STEPS.map((s, i) => i).filter(i => STEPS[i].fase === f), dn = ii.filter(i => i < k).length, x = 24 + n * (sw + gap);
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.roundRect(x, 98, sw, 12, 6); g.fill();
+      if (dn) { g.fillStyle = dn === ii.length ? '#5ee08a' : '#ffd54f'; g.beginPath(); g.roundRect(x, 98, Math.max(12, sw * dn / ii.length), 12, 6); g.fill(); }
+      if (!P.allDone && STEPS[Math.min(k, STEPS.length - 1)].fase === f) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 1, 97, sw + 2, 14, 7); g.stroke(); } }); }
   g.textAlign = 'left';
   const fase = STEPS[Math.min(k, STEPS.length - 1)].fase;
   const idxs = P.allDone ? [] : STEPS.map((s, i) => i).filter(i => STEPS[i].fase === fase);
@@ -4556,6 +4562,7 @@ function closeSplash() {
   if (tut.pending) { const m = tut.pending; tut.pending = null; if (!renderer.xr.isPresenting) startTutorial(m); }
   camera.position.copy(SPLASH.cam); controls.target.copy(SPLASH.tgt); controls.update();
   primeVoice(); showCtrlGuide();
+  try { introCam(); } catch (e) {}   // [VISUAL5] câmera de abertura passeia pelo quarto
 }
 splashEl.addEventListener('pointerdown', ev => { ev.stopPropagation(); splashOpenMenu(); });
 splashEl.addEventListener('click', ev => ev.stopPropagation());
@@ -4643,7 +4650,7 @@ const vfxRoot = new THREE.Group(); vfxRoot.userData.noEnv = true; scene.add(vfxR
 const SUN_IN = sun.target.position.clone().sub(sun.position).normalize();   // direção em que a luz do sol anda
 const WIN = { x0: -1.84, x1: -0.56, y0: 1.12, y1: 2.08, z: LAB.minZ + 0.04 };
 const shaftMat = new THREE.ShaderMaterial({
-  uniforms: { uCol: { value: new THREE.Color(1.0, 0.86, 0.64) }, uInt: { value: 0.16 } },
+  uniforms: { uCol: { value: new THREE.Color(1.0, 0.86, 0.64) }, uInt: { value: 0.07 } },
   vertexShader: `varying vec2 vUv; varying float vFace; void main() { vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0);
     vec3 n = normalize(mat3(modelMatrix) * normal); vFace = abs(dot(n, normalize(cameraPosition - wp.xyz)));
     gl_Position = projectionMatrix * viewMatrix * wp; }`,
@@ -4667,7 +4674,7 @@ const shaftMat = new THREE.ShaderMaterial({
   const shaft = new THREE.Mesh(g, shaftMat); shaft.renderOrder = 5; shaft.frustumCulled = false; shaft.raycast = () => {}; vfxRoot.add(shaft);
   // brilho em volta da janela (o céu "estoura" um pouco, como numa foto)
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.7), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-    map: tex(128, 128, (c, w, h) => { const r = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,236,205,0.22)'); r.addColorStop(0.55, 'rgba(255,226,190,0.08)'); r.addColorStop(1, 'rgba(255,220,180,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); }) }));
+    map: tex(128, 128, (c, w, h) => { const r = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,236,205,0.07)'); r.addColorStop(0.55, 'rgba(255,226,190,0.025)'); r.addColorStop(1, 'rgba(255,220,180,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); }) }));
   glow.position.set((WIN.x0 + WIN.x1) / 2, (WIN.y0 + WIN.y1) / 2, LAB.minZ + 0.11); glow.raycast = () => {}; vfxRoot.add(glow);
   // poeira no feixe: 160 partículas animadas só na GPU
   const N = 160, dp = new Float32Array(N * 3), seed = new Float32Array(N), r = seeded(41);
@@ -4820,7 +4827,7 @@ function patchPatient(mesh) {
   const m = mesh.material; if (!m || m.userData.alive) return;
   m.userData.alive = true; mesh.updateMatrixWorld(true);
   const U = VFX.pat = { uBreath: { value: 0 }, uHead: { value: new THREE.Matrix4() }, uHeadN: { value: new THREE.Matrix3() }, uInvM: { value: mesh.matrixWorld.clone().invert() },
-    uBlink: { value: 0 }, uLid: { value: new THREE.Color(0xbf8a6e) }, uEye1: { value: HEAD.eyes[0] }, uEye2: { value: HEAD.eyes[1] } };
+    uBlink: { value: 0 }, uLid: { value: new THREE.Color(0xbf8a6e) }, uEye1: { value: HEAD.eyes[0] }, uEye2: { value: HEAD.eyes[1] }, uRed: { value: 0.4 }, uPort: { value: PORT } };   // [VISUAL5] uRed/uPort
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
@@ -4836,14 +4843,27 @@ function patchPatient(mesh) {
           _w.y += _bw * uBreath;
           float _hw = patHeadW(_w.xyz); if (_hw > 0.0) _w.xyz = mix(_w.xyz, (uHead * vec4(_w.xyz, 1.0)).xyz, _hw);
           transformed = (uInvM * _w).xyz; }`);
-    sh.fragmentShader = `uniform float uBlink; uniform vec3 uLid; uniform vec3 uEye1; uniform vec3 uEye2; varying vec3 vPre;
+    sh.fragmentShader = `uniform float uBlink; uniform vec3 uLid; uniform vec3 uEye1; uniform vec3 uEye2; uniform float uRed; uniform vec3 uPort; varying vec3 vPre;
       float lidMask(vec3 E, float b, out float line) { vec2 e = vec2((vPre.x - E.x) / 0.0085, (vPre.z - E.z) / 0.0135); float r = length(e);
         float inside = 1.0 - smoothstep(0.8, 1.05, r); float edge = 1.0 - 2.15 * b;
         line = inside * (1.0 - smoothstep(0.0, 0.16, abs(e.x - edge))) * step(0.04, b);
         return inside * smoothstep(edge - 0.08, edge + 0.08, e.x); }\n` + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         if (uBlink > 0.001) { float l1, l2; float m1 = lidMask(uEye1, uBlink, l1), m2 = lidMask(uEye2, uBlink, l2);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uLid, max(m1, m2)); diffuseColor.rgb *= 1.0 - 0.6 * max(l1, l2); }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uLid, max(m1, m2)); diffuseColor.rgb *= 1.0 - 0.6 * max(l1, l2); }
+        vec3 _c = diffuseColor.rgb;
+        float _sk = smoothstep(0.05, 0.14, _c.r - _c.b) * (1.0 - smoothstep(0.02, 0.08, _c.b - _c.r));
+        _c = mix(_c, _c * vec3(1.02, 0.94, 0.92) + vec3(0.012, 0.004, 0.0), _sk * 0.7);
+        float _rd = (1.0 - smoothstep(0.01, 0.05, length(vPre.xz - uPort.xz))) * _sk * uRed * step(0.86, vPre.y);
+        _c = mix(_c, _c * vec3(1.12, 0.74, 0.72), _rd);
+        float _gw = smoothstep(0.03, 0.10, _c.b - _c.r) * step(0.3, _c.b);
+        if (_gw > 0.0) { vec2 _q = vec2(vPre.x * 95.0, (vPre.z + vPre.y * 0.6) * 95.0); vec2 _f = abs(fract(_q + vec2(0.5 * floor(_q.y), 0.0)) - 0.5);
+          float _dm = 1.0 - smoothstep(0.13, 0.17, _f.x + _f.y);
+          float _fold = 0.5 + 0.5 * sin(vPre.z * 64.0 + sin(vPre.x * 11.0) * 3.2 + sin(vPre.x * 37.0) * 0.8);
+          _c = mix(_c, _c * vec3(0.52, 0.66, 0.86), _dm * _gw * 0.55); _c *= mix(1.0, 0.88 + 0.12 * _fold, _gw); }
+        diffuseColor.rgb = _c;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.5), _sk);`);
   };
   const key = 'pat-vivo|' + m.customProgramCacheKey();
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
@@ -5147,11 +5167,278 @@ function updateSnapHaptics(dt) {
   }
 }
 
+// ===================== [VISUAL5] 15 melhorias: janela, paredes, luvas, seringa, sombras de contato, pele, lençol, forro, porta, pia, embalagem, fases =====================
+// Pensado para o Quest: shaders curtos, poucas malhas novas, nada de sombra extra.
+const V5 = window.V5 = { t: 0, water: 0, wrap: 0, wrapGo: false, fade: 0, fadeOn: false, intro: null, shadows: new Map() };
+const stepIdx = id => STEPS.findIndex(s => s.id === id);
+
+// --- janela: vista com profundidade (árvores perto, prédios longe, nuvens que andam) ---
+V5.winMat = new THREE.ShaderMaterial({
+  uniforms: { uT: { value: 0 }, uZ: { value: LAB.minZ } },
+  vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform float uT; uniform float uZ; varying vec3 vW;
+    float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+    float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+    vec3 layer(vec3 ro, vec3 rd, float D) { float t = (uZ - D - ro.z) / rd.z; return ro + rd * t; }
+    void main() {
+      vec3 rd = normalize(vW - cameraPosition);
+      vec3 hor = vec3(0.80, 0.85, 0.88), zen = vec3(0.42, 0.62, 0.82);
+      vec3 sky = mix(hor, zen, smoothstep(-0.02, 0.45, rd.y));
+      vec2 cu = vec2(rd.x / -rd.z, rd.y / -rd.z) * vec2(2.2, 4.0) + vec2(uT * 0.006, 0.0);
+      float cl = vn(cu * 2.0) * 0.6 + vn(cu * 5.0) * 0.3 + vn(cu * 11.0) * 0.1;
+      cl = smoothstep(0.52, 0.8, cl) * smoothstep(0.0, 0.12, rd.y + 0.04);
+      vec3 col = mix(sky, vec3(0.92, 0.93, 0.94), cl * 0.85);
+      // prédios a 90 m
+      vec3 pb = layer(cameraPosition, rd, 90.0); float bi = floor(pb.x / 13.0); float bh = mix(-2.0, 9.0 + h1(bi + 11.0) * 9.0, step(0.25, h1(bi + 5.0))) * step(0.08, fract(pb.x / 13.0));
+      if (pb.y < bh) { float sh = 0.55 + 0.25 * h1(bi + 7.0); vec3 bc = mix(vec3(0.62, 0.66, 0.70), vec3(0.78, 0.76, 0.72), h1(bi + 3.0)) * sh;
+        vec2 wg = fract(vec2(pb.x / 2.2, pb.y / 3.0)); bc *= 1.0 - 0.1 * step(0.45, wg.x) * step(0.55, wg.y);
+        col = mix(bc, hor, 0.5); }
+      // árvores a 22 m (copas com ruído)
+      vec3 pt = layer(cameraPosition, rd, 22.0); float ct = -2.2 + 2.6 * vn(vec2(pt.x * 0.35, 1.0)) + 1.2 * vn(vec2(pt.x * 1.1, 4.0));
+      if (pt.y < ct) { float sh = vn(pt.xy * 1.8) * 0.6 + vn(pt.xy * 5.0) * 0.4; col = mix(vec3(0.16, 0.30, 0.14), vec3(0.42, 0.56, 0.26), sh) * (0.75 + 0.25 * smoothstep(ct - 3.0, ct, pt.y)); col = mix(col, hor, 0.12); }
+      gl_FragColor = vec4(min(col, vec3(0.9)), 1.0);
+    }`,
+});
+if (window._winView) window._winView.material = V5.winMat;
+if (window._doorWin) {                                   // visor de vidro da porta: corredor iluminado
+  window._doorWin.material = new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(128, 192, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#dfe6ea'); gr.addColorStop(0.55, '#c9d3d8'); gr.addColorStop(1, '#9fa9ae'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b4c0c6'; g.beginPath(); g.moveTo(0, h); g.lineTo(w * 0.38, h * 0.55); g.lineTo(w * 0.62, h * 0.55); g.lineTo(w, h); g.fill();
+    g.fillStyle = '#f7fbff'; for (let i = 0; i < 4; i++) { const k = 1 - i * 0.22; g.fillRect(w / 2 - 18 * k, h * 0.08 + i * 16, 36 * k, 6 * k); }
+    g.fillStyle = 'rgba(0,91,154,.6)'; g.fillRect(0, h * 0.62, w * 0.36, 5); g.fillRect(w * 0.64, h * 0.62, w * 0.36, 5);
+  }) });
+  const fm = mat(0x5d6870, { roughness: 0.4 }), z = LAB.maxZ - 0.062;
+  for (const [w, h, x, y] of [[0.36, 0.03, 1.4, 1.775], [0.36, 0.03, 1.4, 1.325], [0.03, 0.48, 1.235, 1.55], [0.03, 0.48, 1.565, 1.55]]) rbox(w, h, 0.012, 0.004, fm, x, y, z);
+  const gl = put(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.14, depthWrite: false }), 1.4, 1.55, z - 0.002); gl.rotation.y = Math.PI;
+  // maçaneta de alavanca e chapa de chute em inox
+  const lv = new THREE.Group(); lv.position.set(1.05, 1.05, LAB.maxZ - 0.075); environment.add(lv);
+  cyl(0.024, 0.014, metal(), 0, 0, 0, lv, 0, Math.PI / 2, 24);
+  cyl(0.008, 0.035, metal(), 0, 0, -0.018, lv, 0, Math.PI / 2, 12);
+  rbox(0.13, 0.016, 0.018, 0.007, metal(), 0.06, 0, -0.035, lv);
+  box(0.95, 0.25, 0.004, metal(), 1.4, 0.15, LAB.maxZ - 0.057);
+  // placa do leito ao lado da porta
+  const pl = put(new THREE.PlaneGeometry(0.24, 0.12), mat(0xffffff, { roughness: 0.4, map: tex(256, 128, (g, w, h) => {
+    g.fillStyle = '#005b9a'; g.beginPath(); g.roundRect(0, 0, w, h, 14); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(6, 36, w - 12, h - 42, 8); g.fill();
+    g.font = '700 24px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('ONCOLOGIA', w / 2, 27);
+    g.fillStyle = '#0b3550'; g.font = '800 50px system-ui,sans-serif'; g.fillText('LEITO 12', w / 2, 102); }) }), 0.62, 1.55, LAB.maxZ - 0.006);
+  pl.rotation.y = Math.PI;
+}
+
+// --- paredes: bate-maca de PVC (protege a parede das camas e carrinhos) ---
+{
+  const bm = mat(0xdfe5e8, { roughness: 0.45 }), y = 0.32, W = LAB.maxX - LAB.minX, D = LAB.maxZ - LAB.minZ, e = 0.02;
+  const rail = (w, x, z, ry) => { const r = rbox(w, 0.13, 0.03, 0.012, bm, x, y, z); r.rotation.y = ry; r.receiveShadow = true;
+    const st = box(w, 0.012, 0.002, mat(0x005b9a, { roughness: 0.5 }), x, y, z); st.rotation.y = ry; st.translateZ(0.016); };
+  rail(D - 0.06, LAB.minX + e, 0, Math.PI / 2); rail(D - 0.06, LAB.maxX - e, 0, -Math.PI / 2);
+  rail(W - 0.06, 0, LAB.minZ + e, 0);
+  rail(LAB.maxX - 1.9 - 0.04, (1.9 + LAB.maxX) / 2, LAB.maxZ - e, Math.PI); rail(0.9 - LAB.minX - 0.04, (LAB.minX + 0.9) / 2, LAB.maxZ - e, Math.PI);
+}
+
+// --- forro: grelha do ar-condicionado, detector de fumaça e spots embutidos ---
+{
+  const H = LAB.H, g = new THREE.Group(); g.position.set(-0.8, H - 0.006, 2.0); environment.add(g);
+  rbox(0.62, 0.012, 0.62, 0.004, mat(0xeef0f1, { roughness: 0.5 }), 0, 0, 0, g);
+  const sl = mat(0xc4cacd, { roughness: 0.6 });
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const b = box(0.46 - i * 0.1, 0.006, 0.012, sl, 0, -0.009, s * (0.06 + i * 0.05), g); b.rotation.x = s * 0.5; }
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const b = box(0.012, 0.006, 0.46 - i * 0.1, sl, s * (0.06 + i * 0.05), -0.009, 0, g); b.rotation.z = -s * 0.5; }
+  box(0.1, 0.006, 0.1, mat(0x9aa3a8), 0, -0.006, 0, g);
+  cyl(0.055, 0.03, mat(0xf4f4f4, { roughness: 0.5 }), 0.8, H - 0.015, 0.3); cyl(0.008, 0.004, new THREE.MeshBasicMaterial({ color: 0xff3030 }), 0.83, H - 0.031, 0.3);
+  const spotM = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
+  for (const [x, z] of [[-2.1, 0.2], [2.1, 0.2], [-2.1, -2.1], [2.1, -2.1], [0, 2.2]]) { cyl(0.06, 0.008, metal(), x, H - 0.004, z); cyl(0.045, 0.004, spotM, x, H - 0.009, z); }
+}
+
+// --- lençol amarrotado sobre o colchão (cai pelas laterais) ---
+{
+  const NX = 110, NZ = 48, X0 = -1.06, X1 = 1.0, ZC = -0.85, HW = 0.445, TOP = 0.702, HANG = 0.07;
+  const g = new THREE.PlaneGeometry(1, 1, NX, NZ).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv;
+  const n2 = (a, b) => Math.sin(a * 23.0 + Math.sin(b * 9.0) * 2.0) * 0.5 + Math.sin(a * 7.0 - b * 13.0) * 0.35 + Math.sin(a * 41.0 + b * 29.0) * 0.15;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getZ(i) + 0.5;
+    let x = X0 + (X1 - X0) * u, zr = (v - 0.5) * 2 * (HW + HANG), y = TOP;
+    const wr = Math.max(0, n2(x, zr)) * 0.0035 + Math.max(0, Math.sin(x * 9 + zr * 4)) * 0.0015;
+    const ez = Math.abs(zr) - HW, ex = -0.99 - x;
+    if (ez > 0) { zr = Math.sign(zr) * (HW + 0.008 + 0.004 * Math.sin(x * 30)); y = TOP - ez; }
+    if (ex > 0) { x = -0.99 - 0.008 - 0.004 * Math.sin(zr * 30); y = Math.min(y, TOP - ex); }
+    p.setXYZ(i, x, y + (ez > 0 || ex > 0 ? 0 : wr), ZC + zr);
+  }
+  g.computeVertexNormals();
+  const lt = mat(0xf7f8f6, { roughness: 0.95, map: tex(256, 256, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); const r = seeded(5);
+    c.fillStyle = 'rgba(0,0,0,.035)'; for (let i = 0; i < 3000; i++) c.fillRect(r() * w, r() * h, 1, 1); c.strokeStyle = 'rgba(0,91,154,.35)'; c.lineWidth = 3; c.strokeRect(10, 10, w - 20, h - 20); }, [6, 3]) });
+  const sh = new THREE.Mesh(g, lt); sh.receiveShadow = true; sh.raycast = () => {}; environment.add(sh); V5.sheet = sh;
+}
+
+// --- prontuário com folhas, caneta, copo d'água e celular no armário ---
+{
+  const sm = [0xfbfbf8, 0xf3f1ea, 0xfaf7ef];
+  for (let i = 0; i < 3; i++) { const sh = box(0.21, 0.0012, 0.29, mat(sm[i], { roughness: 0.95 }), 0.004 + i * 0.003, 0.0052 + i * 0.0006, 0.012 + i * 0.002, pront); sh.rotation.y = (i - 1) * 0.035; }
+  const pen = new THREE.Group(); pen.position.set(0.135, 0.008, 0.02); pen.rotation.y = 0.12; pront.add(pen);
+  cyl(0.0042, 0.13, mat(0x1f4fa0, { roughness: 0.35 }), 0, 0, 0, pen, 0, Math.PI / 2, 12); cyl(0.0045, 0.03, metal(), 0, 0, -0.07, pen, 0, Math.PI / 2, 12);
+  const cupG = new THREE.Group(); cupG.position.set(1.24, 0.83, -0.17); environment.add(cupG);
+  lathe([[0.025, 0], [0.026, 0.002], [0.031, 0.095], [0.029, 0.095], [0.024, 0.003], [0, 0.003]], new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.22, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0, cupG, 28);
+  lathe([[0, 0.004], [0.0245, 0.004], [0.0285, 0.065], [0, 0.065]], new THREE.MeshPhysicalMaterial({ color: 0xd6ecf7, roughness: 0.02, transparent: true, opacity: 0.35, depthWrite: false }), 0, 0, 0, cupG, 28);
+  const ph = new THREE.Group(); ph.position.set(1.25, 0.8305, -0.29); ph.rotation.y = 0.35; environment.add(ph);
+  rbox(0.072, 0.008, 0.15, 0.006, mat(0x1b1d21, { roughness: 0.3, metalness: 0.4 }), 0, 0.004, 0, ph);
+  const scr = put(new THREE.PlaneGeometry(0.066, 0.142), mat(0x0a0c10, { roughness: 0.05, metalness: 0.2 }), 0, 0.0083, 0, ph); scr.rotation.x = -Math.PI / 2;
+  rbox(0.02, 0.003, 0.02, 0.004, mat(0x2a2d33), -0.018, 0.009, -0.055, ph);
+}
+
+// --- pia: água correndo (sensor) durante a higiene das mãos ou com a mão sob a torneira ---
+const SPOUT = new THREE.Vector3(-0.94, 0.872, -2.379);
+{
+  V5.waterU = { uT: { value: 0 }, uA: { value: 0 } };
+  const wm = new THREE.ShaderMaterial({ uniforms: V5.waterU, transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uT; uniform float uA; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() { float fr = 1.0 - abs(dot(vN, vV)); float st = 0.65 + 0.35 * sin(vUv.y * 90.0 + uT * 38.0 + sin(vUv.x * 12.0) * 2.0);
+        float a = (0.22 + 0.55 * fr * fr) * st * uA * smoothstep(1.0, 0.92, vUv.y); gl_FragColor = vec4(vec3(0.86, 0.94, 1.0) * (0.8 + 0.4 * fr), a); }` });
+  const L = SPOUT.y - 0.64, st = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0052, L, 12, 1, true), wm);
+  st.position.set(SPOUT.x, SPOUT.y - L / 2, SPOUT.z); st.raycast = () => {}; st.renderOrder = 4; st.visible = false; environment.add(st); V5.stream = st;
+  const sp = new THREE.Mesh(new THREE.RingGeometry(0.004, 0.03, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe4f3ff, transparent: true, opacity: 0, depthWrite: false }));
+  sp.position.set(SPOUT.x, 0.645, SPOUT.z); sp.raycast = () => {}; sp.visible = false; environment.add(sp); V5.splash = sp;
+}
+
+// --- embalagem estéril do OncoKit: 4 abas (envelope) que abrem com animação ---
+{
+  const cx = TBL_X, cz = -0.6, hx = 0.41, hz = 0.23, y = 0.981, apex = 0.075;
+  const wt = tex(256, 256, (c, w, h) => { c.fillStyle = '#4f88c6'; c.fillRect(0, 0, w, h); const r = seeded(17); c.fillStyle = 'rgba(255,255,255,.07)';
+    for (let i = 0; i < 2500; i++) c.fillRect(r() * w, r() * h, 2, 1); c.fillStyle = 'rgba(0,30,70,.06)'; for (let i = 0; i < 2500; i++) c.fillRect(r() * w, r() * h, 1, 2); }, [3, 3]);
+  const wmat = mat(0xffffff, { map: wt, roughness: 0.95, side: THREE.DoubleSide });
+  V5.flaps = [];
+  // cada aba: triângulo com a base na borda da bandeja e a ponta no centro; gira em torno da borda
+  const mk = (bx, bz, dirx, dirz, half, dist, order) => {
+    const hinge = new THREE.Group(); hinge.position.set(cx + bx, y, cz + bz); hinge.rotation.y = Math.atan2(-dirx, -dirz); environment.add(hinge);   // local -z = para fora, +z = para o centro
+    const L = Math.hypot(dist, apex), sh = new THREE.Shape(); sh.moveTo(-half - 0.01, 0); sh.lineTo(half + 0.01, 0); sh.lineTo(0.012, L + 0.012); sh.lineTo(-0.012, L + 0.012); sh.lineTo(-half - 0.01, 0);
+    const geo = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2);   // deitado no plano xz, apontando para +z (centro)
+    const flap = new THREE.Mesh(geo, wmat); flap.castShadow = true; flap.raycast = () => {};
+    const pivot = new THREE.Group(); pivot.add(flap); hinge.add(pivot);
+    const closed = -Math.atan2(apex, dist) - order * 0.004, open = order === 0 ? Math.PI / 2 + 0.15 : Math.PI + 0.1;   // a aba do fundo fica em pé (atrás dela está o rótulo)   // fechada: sobe até a ponta · aberta: deitada para fora
+    V5.flaps.push({ pivot, closed, open, order, hinge, fold: order === 0 ? 0.5 : 0.13 / L });   // aberta: o pano dobra por baixo e sobra só uma borda pivot.rotation.x = closed;
+    return flap;
+  };
+  mk(0, -hz, 0, -1, hx, hz, 0); mk(0, hz, 0, 1, hx, hz, 1); mk(-hx, 0, -1, 0, hz, hx, 2); mk(hx, 0, 1, 0, hz, hx, 3);
+  const st = put(new THREE.PlaneGeometry(0.13, 0.05), mat(0xffffff, { roughness: 0.6, map: printed(256, 100, '#ffffff', [['OncoKit', 14, 44, 38, '#005b9a', 900], ['ESTÉRIL · abra pelas abas', 14, 82, 20, '#345', 700]]) }), 0, 0, 0);
+  st.raycast = () => {}; V5.flaps[3].pivot.children[0].add(st); st.rotation.x = -Math.PI / 2; st.position.set(0, 0.0015, 0.21);
+}
+function wrapAngle(f, k) { const kk = THREE.MathUtils.clamp(k * 4 - f.order * 0.9, 0, 1), e = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
+  f.pivot.scale.z = THREE.MathUtils.lerp(1, f.fold, THREE.MathUtils.clamp((e - 0.55) / 0.45, 0, 1)); return THREE.MathUtils.lerp(f.closed, -f.open, e); }
+
+// --- sombras de contato: mancha macia sob cada item apoiado ---
+const blobTex = tex(64, 64, (c, w, h) => { const r = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.45, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); });
+const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), _bb = new THREE.Box3(), _bs = new THREE.Vector3();
+const shadowSurf = () => surfaces.filter(s => s !== chest && s.top !== 0.70).concat([{ minX: LAB.minX, maxX: LAB.maxX, minZ: LAB.minZ, maxZ: LAB.maxZ, top: 0 }]);
+function updateContactShadows() {
+  const surf = V5.surf || (V5.surf = shadowSurf()), seen = new Set();
+  for (const it of P.objs) {
+    let s = V5.shadows.get(it);
+    if (!s) { _bb.setFromObject(it); _bb.getSize(_bs); const m = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.raycast = () => {}; m.renderOrder = 2; m.userData.noEnv = true; scene.add(m); s = { m, sx: Math.max(0.02, _bs.x * 1.15), sz: Math.max(0.02, _bs.z * 1.15) }; V5.shadows.set(it, s); }
+    seen.add(it);
+    const ok = it.parent && it.visible && items.includes(it);
+    if (!ok) { s.m.visible = false; continue; }
+    const p = it.position; let best = null;
+    for (const q of surf) if (p.x > q.minX && p.x < q.maxX && p.z > q.minZ && p.z < q.maxZ && q.top <= p.y + 0.015 && (!best || q.top > best.top)) best = q;
+    if (!best) { s.m.visible = false; continue; }
+    const hgt = Math.max(0, p.y - best.top), k = 1 - THREE.MathUtils.clamp(hgt / 0.3, 0, 1);
+    s.m.visible = k > 0.02; s.m.material.opacity = 0.42 * k * k;
+    s.m.position.set(p.x, best.top + 0.0015, p.z); s.m.rotation.y = 0; s.m.quaternion.copy(it.quaternion); s.m.rotation.x = 0; s.m.rotation.z = 0;
+    const g = 1 + hgt * 2.5; s.m.scale.set(s.sx * g, 1, s.sz * g);
+  }
+  for (const [it, s] of V5.shadows) if (!seen.has(it)) { s.m.parent?.remove(s.m); V5.shadows.delete(it); }
+}
+
+// --- seringa: bolhas e correnteza no soro durante preencher, refluxo e flush ---
+{
+  V5.bub = []; V5.bubMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false });
+  V5.bubGeo = new THREE.SphereGeometry(1, 8, 6);
+}
+function updateSyringeFlow(dt) {
+  const s = P.liq?.parent; if (!s) return;
+  if (V5.bubParent !== s) { for (const b of V5.bub) b.m.parent?.remove(b.m); V5.bub = []; V5.bubParent = s;
+    for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(V5.bubGeo, V5.bubMat); m.visible = false; m.raycast = () => {}; s.add(m); V5.bub.push({ m, x: Math.random(), a: Math.random() * 6.28, r: 0.4 + Math.random() * 0.5, sp: 0.5 + Math.random() }); } }
+  const k = P.act?.kind, run = k === 'prime' || k === 'flush' || k === 'ref', dir = k === 'ref' ? -1 : 1;
+  const x0 = (P.syrOff || 0) - 0.031, x1 = 0.043;
+  for (const b of V5.bub) {
+    if (!run) { b.m.visible = false; continue; }
+    b.x += dir * dt * b.sp * (k === 'flush' ? 1.6 : 0.9); if (b.x > 1) b.x -= 1; if (b.x < 0) b.x += 1;
+    b.a += dt * 6 * b.sp;
+    const x = x0 + (x1 - x0) * b.x, rr = 0.006 * b.r;
+    b.m.visible = x1 - x0 > 0.006; b.m.position.set(x, Math.sin(b.a) * rr, Math.cos(b.a) * rr); b.m.scale.setScalar(0.0006 + 0.0007 * b.r * (1 - b.x * 0.5));
+  }
+  if (P.liq) { const m = P.liq.material; m.opacity = run ? 0.42 + 0.08 * Math.sin(performance.now() * 0.02) : 0.42; }
+}
+
+// --- transição entre fases (escurece de leve e mostra o nome da fase) e câmera de abertura ---
+{
+  const g = new THREE.Group(); g.visible = false; camera.add(g);
+  const dark = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x06121c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  dark.position.z = -0.35; dark.renderOrder = 998; g.add(dark);
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace;
+  const title = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), new THREE.MeshBasicMaterial({ map: ct, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  title.position.set(0, 0.1, -0.9); title.renderOrder = 999; g.add(title);
+  Object.assign(V5, { fadeG: g, fadeDark: dark, fadeTitle: title, fadeCv: cv, fadeTex: ct });
+  for (const o of [dark, title]) o.raycast = () => {};
+}
+function phaseFade(fase) {
+  const g = V5.fadeCv.getContext('2d'), W = 1024, H = 256, fs = [...new Set(STEPS.map(s => s.fase))], n = fs.indexOf(fase) + 1;
+  g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(10,24,36,0.88)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 48); g.fill();
+  g.fillStyle = '#005b9a'; g.beginPath(); g.roundRect(8, 8, 22, H - 16, [48, 0, 0, 48]); g.fill();
+  g.fillStyle = '#7fd3ff'; g.font = '700 46px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(T('Fase') + ` ${n} / ${fs.length}`, W / 2, 92);
+  g.fillStyle = '#fff'; g.font = '800 82px system-ui,sans-serif'; g.fillText(T(fase), W / 2, 190, W - 80);
+  V5.fadeTex.needsUpdate = true; V5.fade = 0; V5.fadeOn = true; V5.fadeG.visible = true;
+}
+function updateFade(dt) {
+  if (!V5.fadeOn) return;
+  V5.fade += dt; const t = V5.fade, D = 2.4;
+  const a = t < 0.35 ? t / 0.35 : t > D - 0.6 ? Math.max(0, (D - t) / 0.6) : 1;
+  V5.fadeDark.material.opacity = 0.32 * a * (t < 0.9 ? 1 : Math.max(0.35, 1 - (t - 0.9) * 0.9));
+  V5.fadeTitle.material.opacity = a;
+  if (t >= D) { V5.fadeOn = false; V5.fadeG.visible = false; }
+}
+function introCam() {
+  if (renderer.xr.isPresenting || /[?&]direto/.test(location.search)) return;
+  V5.intro = { t: 0, D: 3.6, p0: new THREE.Vector3(-1.9, 2.25, 2.1), t0: new THREE.Vector3(0.2, 0.95, -1.2), p1: camera.position.clone(), t1: controls.target.clone() };
+  camera.position.copy(V5.intro.p0); controls.target.copy(V5.intro.t0); controls.update();
+  const stop = () => { if (V5.intro) { camera.position.copy(V5.intro.p1); controls.target.copy(V5.intro.t1); controls.update(); V5.intro = null; } };
+  renderer.domElement.addEventListener('pointerdown', stop, { once: true }); addEventListener('keydown', stop, { once: true }); V5.introStop = stop;
+}
+function updateIntro(dt) {
+  const I = V5.intro; if (!I) return;
+  I.t += dt; const k = Math.min(1, I.t / I.D), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  const sw = Math.sin(k * Math.PI) * 0.6;   // arco: passa pela lateral da cama
+  camera.position.lerpVectors(I.p0, I.p1, e); camera.position.x += sw * 0.6; camera.position.y += sw * 0.15;
+  controls.target.lerpVectors(I.t0, I.t1, e); controls.update();
+  if (k >= 1) V5.intro = null;
+}
+
+// --- laço do [VISUAL5] ---
+function updateVisual5(dt, time) {
+  V5.winMat.uniforms.uT.value = time;
+  updateFade(dt); updateIntro(dt); updateContactShadows(); updateSyringeFlow(dt);
+  // vermelhidão leve no local, um pouco maior depois da punção
+  if (VFX.pat) { const tg = P.step > stepIdx('puncao') ? 0.75 : 0.4; VFX.pat.uRed.value += (tg - VFX.pat.uRed.value) * Math.min(1, dt * 0.6); }
+  // água da pia
+  const id = curStep(); let near = false;
+  if (renderer.xr.isPresenting) for (let i = 0; i < 2; i++) { const a = anchorFor(i); if (a) { a.getWorldPosition(_vA); if (Math.hypot(_vA.x - SPOUT.x, _vA.z - SPOUT.z) < 0.09 && _vA.y < SPOUT.y && _vA.y > 0.68) near = true; } }
+  const on = near || (id === 'maos' && !P.allDone);
+  V5.water += ((on ? 1 : 0) - V5.water) * Math.min(1, dt * 6);
+  V5.waterU.uT.value = time; V5.waterU.uA.value = V5.water; V5.stream.visible = V5.water > 0.02;
+  V5.splash.visible = V5.stream.visible; V5.splash.material.opacity = 0.35 * V5.water * (0.7 + 0.3 * Math.sin(time * 30)); V5.splash.scale.setScalar(0.8 + 0.2 * Math.sin(time * 23));
+  // embalagem estéril: fechada até as luvas; abre com animação (instantâneo ao pular)
+  const want = P.step >= stepIdx('luvas') || P.allDone;
+  if (want && !V5.wrapGo) { V5.wrapGo = true; if (jumping) V5.wrap = 1; else try { sfxAt(new THREE.Vector3(TBL_X, 1.0, -0.6), (o, t) => noiseHit(o, t, 900, 2, 0.25, 0.05)); } catch (e) {} }
+  if (!want && V5.wrapGo) { V5.wrapGo = false; V5.wrap = 0; }
+  const tw = V5.wrapGo ? 1 : 0; if (V5.wrap !== tw) V5.wrap = V5.wrapGo ? Math.min(1, V5.wrap + dt / 2.2) : 0;
+  for (const f of V5.flaps) { const a = wrapAngle(f, V5.wrap); if (f.pivot.rotation.x !== a) f.pivot.rotation.x = a; }
+}
+
 // --- laço do [VISUAL3] ---
 function updateVisual3(dt, time) {
   const h = halfH(); pfxMat.uniforms.uH.value = h; VFX.dustMat.uniforms.uH.value = h; VFX.dustMat.uniforms.uT.value = time;
   updateParticles(dt); updateRings(dt); updatePuncture(dt);
   updateStepPulse(time); updatePatient(dt, time); updateRoom(dt, time); updateDrape(dt); updateAim(dt); updateSnapHaptics(dt);
+  updateVisual5(dt, time);   // [VISUAL5]
 }
 shineUp(scene);
 window.VFX3 = { burst, vfxStepDone, vfxPuncture, stepTarget };   // testes
