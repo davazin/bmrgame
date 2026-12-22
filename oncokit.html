@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script>/* [BMR-VR] sem parâmetros, a entrada é o menu BMR VR Games (index.html), que ainda não carrega nenhum jogo */ if (!location.search && !location.hash) location.replace('index.html');</script>
+<script>/* [SALA-VR] vindo do menu dentro do VR, o navegador do Quest entrega a sessão aberta a esta página */ try { navigator.xr?.addEventListener('sessiongranted', () => { window.BMR_XR_GRANTED = true; window.BMR_XR_ENTER?.(); }); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treinamento OncoKit – Quarto de internação</title>
 <style>
@@ -1967,6 +1968,7 @@ const msg = document.getElementById('msg');
       await renderer.xr.setSession(session);
       overlay.classList.remove('show');
       unlockAudio();
+      for (const ev of ['selectstart', 'squeezestart']) session.addEventListener(ev, unlockAudio);   // [SALA-VR] sem toque na página, o áudio libera no primeiro gatilho
       recenterFrames = 3;                              // [ERGONOMIA] posiciona o jogador sentado em frente à capela
       primeVoice(); narrStep = -1; lastSpoken = '';    // [VOZ] libera o áudio no toque e lê o passo atual no óculos
       qlInit(session);                                 // [PAINEL] camada nativa (se o Quest oferecer)
@@ -1990,6 +1992,13 @@ const msg = document.getElementById('msg');
     ev.preventDefault(); ev.stopPropagation(); overlay.classList.remove('show');
     if (!tutSeen('pc')) startTutorial('pc');
   };
+  // [SALA-VR] vindo da sala do menu (?vr): pula a abertura e continua no VR; sem a sessão entregue, basta um toque
+  if (new URLSearchParams(location.search).has('vr')) {
+    closeSplash(); document.getElementById('ctrlGuide').classList.remove('show');
+    let entering = false;
+    window.BMR_XR_ENTER = async () => { if (entering || renderer.xr.isPresenting) return; entering = true; await startVR(); entering = false; if (!renderer.xr.isPresenting) overlay.classList.add('show'); };
+    if (window.BMR_XR_GRANTED) window.BMR_XR_ENTER();
+  }
 })();
 
 // ---------- Modo PC (mouse) ----------
