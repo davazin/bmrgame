@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script>/* [BMR-VR] sem parâmetros, a entrada é o menu BMR VR Games (index.html), que ainda não carrega nenhum jogo */ if (!location.search && !location.hash) location.replace('index.html');</script>
+<script>/* [SALA-VR] vindo do menu dentro do VR, o navegador do Quest entrega a sessão aberta a esta página */ try { navigator.xr?.addEventListener('sessiongranted', () => { window.BMR_XR_GRANTED = true; window.BMR_XR_ENTER?.(); }); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treinamento OncoKit – Quarto de internação</title>
 <style>
@@ -1250,7 +1251,7 @@ class GloveHand {
   begin() { this.ns = 0; this.nc = 0; }
   // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' (verde)
   feedback(state, closeness, flash, dt) {
-    const target = new THREE.Color(), base = new THREE.Color(0x5b8fe3);   // [ONCOKIT] mãos no padrão do OncoSafe (luva nitrílica azul)
+    const target = new THREE.Color(), base = new THREE.Color(GLOVE_COL);   // [ONCOKIT] mão nua até calçar; depois, a luva azul do OncoSafe
     let glow = 0, col = base;
     if (state === 'perto') { target.setHex(0x55d6ff); glow = 0.25 + 0.75 * closeness; }
     else if (state === 'segurando') { target.setHex(0x3fe08a); glow = 0.45; }
@@ -1260,7 +1261,7 @@ class GloveHand {
     if (state !== 'livre') this.mat.emissive.lerp(target, k);
     this.mat.emissiveIntensity = this.glow;
     const cz = Math.min(3, this.cz || 0) / 3;            // [CONTATO] luva contaminada fica esverdeada (fluoresceína)
-    this.mat.color.lerp((state === 'segurando' ? new THREE.Color(0x6fb0e8) : base).lerp(_czGlove, 0.55 * cz), k);
+    this.mat.color.lerp((state === 'segurando' ? (GLOVE_COL === GLOVE_STERILE ? new THREE.Color(0x6fb0e8) : base.clone().offsetHSL(0, 0, 0.04)) : base).lerp(_czGlove, 0.55 * cz), k);
     if (cz && state === 'livre') { this.mat.emissive.lerp(_czGlove, k); this.glow = Math.max(this.glow, 0.18 * cz); this.mat.emissiveIntensity = this.glow; }
   }
   sphere(p, r) { _m4.compose(p, _qa.identity(), _s.setScalar(r)); this.spheres.setMatrixAt(this.ns++, _m4); }
@@ -1967,6 +1968,7 @@ const msg = document.getElementById('msg');
       await renderer.xr.setSession(session);
       overlay.classList.remove('show');
       unlockAudio();
+      for (const ev of ['selectstart', 'squeezestart']) session.addEventListener(ev, unlockAudio);   // [SALA-VR] sem toque na página, o áudio libera no primeiro gatilho
       recenterFrames = 3;                              // [ERGONOMIA] posiciona o jogador sentado em frente à capela
       primeVoice(); narrStep = -1; lastSpoken = '';    // [VOZ] libera o áudio no toque e lê o passo atual no óculos
       qlInit(session);                                 // [PAINEL] camada nativa (se o Quest oferecer)
@@ -1990,6 +1992,13 @@ const msg = document.getElementById('msg');
     ev.preventDefault(); ev.stopPropagation(); overlay.classList.remove('show');
     if (!tutSeen('pc')) startTutorial('pc');
   };
+  // [SALA-VR] vindo da sala do menu (?vr): pula a abertura e continua no VR; sem a sessão entregue, basta um toque
+  if (new URLSearchParams(location.search).has('vr')) {
+    closeSplash(); document.getElementById('ctrlGuide').classList.remove('show');
+    let entering = false;
+    window.BMR_XR_ENTER = async () => { if (entering || renderer.xr.isPresenting) return; entering = true; await startVR(); entering = false; if (!renderer.xr.isPresenting) overlay.classList.add('show'); };
+    if (window.BMR_XR_GRANTED) window.BMR_XR_ENTER();
+  }
 })();
 
 // ---------- Modo PC (mouse) ----------
@@ -3087,7 +3096,7 @@ function itemRestingIn(item, test) { return item && items.includes(item) && !hel
 function setHint(t, ms = 2500) { P.hintT = { t, until: performance.now() + ms }; }
 
 // ---------- luvas: mãos sem luva no começo, luvas estéreis depois do passo "luvas" ----------
-const GLOVE_SKIN = 0xd9a57f, GLOVE_STERILE = 0xeee3c6;
+const GLOVE_SKIN = 0xd9a57f, GLOVE_STERILE = 0x5b8fe3;   // calçadas: mesma luva das mãos do OncoSafe
 let GLOVE_COL = GLOVE_SKIN;
 function setGloveColor(hex) { GLOVE_COL = hex; }
 
