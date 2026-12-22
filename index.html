@@ -154,7 +154,7 @@
       <span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 38h56" stroke-dasharray="4 4"/><ellipse cx="30" cy="48" rx="12" ry="5.5"/><path d="M42 49c7 0 11 3 16 8"/><path d="M30 46V24h12"/><rect x="21" y="16" width="18" height="8" rx="3"/><path d="M42 24c7 0 9-6 16-6"/></svg><span><b>OncoKit</b><em data-t="kitSub">Enfermagem · Internação</em></span></span>
       <span class="gTx"><span data-t="kitTx">Punção do cateter totalmente implantado com o kit estéril OncoKit</span>
         <span class="gChips"><i data-t="kitC1">Cateter totalmente implantado</i><i data-t="kitC2">Kit estéril</i></span>
-        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">≈ 5,1 MB</b></span></span></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">≈ 8,2 MB</b></span></span></span>
       <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
     </button>
   </div>
@@ -288,7 +288,7 @@ const MENU_MUSIC = (() => {
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
-const GAME_BYTES = { 'oncosafe.html': 15489278, 'oncokit.html': 5349947 };
+const GAME_BYTES = { 'oncosafe.html': 15489278, 'oncokit.html': 8560773 };
 const fmtMB = b => (b / 1048576).toLocaleString(['pt-BR', 'en', 'es'][LANGS.indexOf(LANG)], { maximumFractionDigits: b < 10485760 ? 1 : 0 }) + ' MB';
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
