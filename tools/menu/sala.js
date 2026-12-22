@@ -130,7 +130,7 @@ const monTex = new THREE.CanvasTexture(mon); monTex.colorSpace = THREE.SRGBColor
   plane(0.57, 0.356, monTex, 2.72, 1.755, ROOM.minZ + 0.157);
   // régua de gases
   rbox(1.1, 0.16, 0.05, 0.02, mat(0xe9eef0, { roughness: 0.4 }), 2.6, 1.3, ROOM.minZ + 0.03);
-  [0x2e7d32, 0xfafafa, 0xfdd835].forEach((c, i) => { cyl(0.022, 0.022, 0.03, c, 2.2 + i * 0.16, 1.3, ROOM.minZ + 0.065).rotation.x = Math.PI / 2; });
+  [0x2e7d32, 0xfafafa, 0xfdd835].forEach((c, i) => { cyl(0.022, 0.022, 0.03, c, 2.34 + i * 0.14, 1.3, ROOM.minZ + 0.065).rotation.x = Math.PI / 2; });
   for (let i = 0; i < 3; i++) rbox(0.07, 0.1, 0.02, 0.008, 0xffffff, 2.78 + i * 0.1, 1.3, ROOM.minZ + 0.06);
   // suporte de soro com bolsa
   const sx = 2.0, sz = -1.5, m = metal(); cyl(0.012, 0.012, 1.95, m, sx, 1.02, sz);
@@ -141,7 +141,7 @@ const monTex = new THREE.CanvasTexture(mon); monTex.colorSpace = THREE.SRGBColor
   tube([[sx + 0.1, 1.7, sz], [sx + 0.12, 1.4, sz + 0.02], [sx + 0.2, 1.0, sz + 0.1], [sx + 0.42, 0.88, sz + 0.25]], 0.0035, mat(0xf1f8fc, { roughness: 0.2 }));
   // cortina recolhida
   const cg = new THREE.PlaneGeometry(0.5, 2.35, 48, 1), p = cg.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 75) * 0.045); cg.computeVertexNormals();
-  put(cg, mat(0x9fd3cf, { side: THREE.DoubleSide, roughness: 0.95 }), 1.72, 1.36, ROOM.minZ + 0.12); box(1.75, 0.03, 0.03, metal(), 2.35, 2.55, ROOM.minZ + 0.12);
+  put(cg, mat(0x9fd3cf, { side: THREE.DoubleSide, roughness: 0.95 }), 2.0, 1.36, ROOM.minZ + 0.12); box(1.5, 0.03, 0.03, metal(), 2.53, 2.55, ROOM.minZ + 0.12);
 }
 { // quadros nas paredes, relógio e planta
   const poster = (title, col, lines) => tex(420, 600, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = col; g.fillRect(0, 0, w, 110); g.fillStyle = '#fff'; g.font = `800 36px ${FT}`; title.forEach((t, i) => g.fillText(t, 24, 48 + i * 42));
@@ -237,8 +237,9 @@ function drawCard(id) {
   g.fillStyle = hover ? c0 : '#fff'; g.font = `800 52px ${FT}`; g.textAlign = 'center'; g.fillText(MENU.t(id + 'Go'), W / 2, 637);
   g.restore(); mesh.userData.t.needsUpdate = true;
 }
-for (const [id, x] of [['safe', -0.74], ['kit', 0.74]]) {
-  const p = new THREE.Group(); p.position.set(x, 1.62, 0); p.rotation.y = -Math.sign(x) * 0.13; signs.add(p);
+const CS = 0.88;                                            // escala das telas: cabem os dois treinamentos e o "Em breve"
+for (const [id, x, ry] of [['safe', -1.053, 0.15], ['kit', 0.191, -0.03]]) {
+  const p = new THREE.Group(); p.position.set(x, 1.62, 0); p.rotation.y = ry; p.scale.setScalar(CS); signs.add(p);
   const frame = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.05, CH + 0.05, 0.035, 3, 0.017), mat(0x20262b, { roughness: 0.35 })); frame.position.z = -0.02; p.add(frame);
   const glow = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.09, CH + 0.09, 0.02, 3, 0.0099), new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false })); glow.position.z = -0.028; glow.visible = false; p.add(glow);
   const mesh = canvasPanel(CW, CH, 1040, 720, p, { transparent: true });
@@ -249,6 +250,19 @@ for (const [id, x] of [['safe', -0.74], ['kit', 0.74]]) {
   cards[id] = { p, mesh, glow, ring, hover: false, k: 0 };
   const act = { hover: on => { const c = cards[id]; if (c.hover !== on) { c.hover = on; glow.visible = on; drawCard(id); } }, click: () => choose(id) };
   for (const m of [mesh, hit]) { m.userData.act = act; targets.push(m); }
+}
+// cartão "Em breve": só informa, não é clicável
+const soon = new THREE.Group(); soon.position.set(1.243, 1.62, 0); soon.rotation.y = -0.17; signs.add(soon);
+{ const f = new THREE.Mesh(new RoundedBoxGeometry(0.76, CH * CS + 0.044, 0.03, 3, 0.0149), mat(0x20262b, { roughness: 0.35 })); f.position.z = -0.018; soon.add(f); }
+const soonMesh = canvasPanel(0.716, CH * CS, 652, 720, soon, { transparent: true });
+function drawSoon() {
+  const g = soonMesh.userData.g, W = 652, H = 720; g.clearRect(0, 0, W, H); g.save(); rr(g, 0, 0, W, H, 34); g.clip();
+  g.fillStyle = '#eef3f6'; g.fillRect(0, 0, W, H); const lg = g.createLinearGradient(0, 0, W, 90); lg.addColorStop(0, '#4b6072'); lg.addColorStop(1, '#6f8798'); g.fillStyle = lg; g.fillRect(0, 0, W, 226);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `800 92px ${FT}`; g.fillText(MENU.t('soon'), W / 2, 145, W - 60);
+  g.strokeStyle = '#8fa5b4'; g.lineWidth = 7; g.setLineDash([20, 15]); rr(g, 40, 266, W - 80, 414, 28); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#4b6072'; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.arc(W / 2, 362, 50, 0, 7); g.moveTo(W / 2, 334); g.lineTo(W / 2, 364); g.lineTo(W / 2 + 22, 378); g.stroke();
+  g.fillStyle = '#0b2d4a'; g.font = `800 50px ${FT}`; g.fillText(MENU.t('soonT'), W / 2, 494, W - 110); g.fillStyle = '#3f5a70'; g.font = `500 37px ${FT}`; wrap(g, MENU.t('soonTx'), W / 2, 556, W - 130, 48);
+  g.restore(); soonMesh.userData.t.needsUpdate = true;
 }
 const title = canvasPanel(1.9, 0.12, 1520, 96, signs, { transparent: true }); title.position.set(0, 2.225, -0.12);
 function drawTitle() { const g = title.userData.g; g.clearRect(0, 0, 1520, 96); g.fillStyle = '#0b2d4a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 58px ${FT}`; g.fillText('BMR VR GAMES  ·  ' + MENU.t('pickT'), 760, 50, 1500); title.userData.t.needsUpdate = true; }
@@ -270,7 +284,7 @@ function drawBtn(b) {
 ['pt', 'en', 'es'].forEach((l, i) => addBtn(-0.71 + i * 0.185, 0.17, () => l.toUpperCase(), () => MENU.lang === l, () => MENU.setLang(l)));
 addBtn(0.05, 0.42, () => '♪ ' + MENU.t('music') + (MENU.music.on ? ' ✓' : ''), () => MENU.music.on, () => { MENU.music.toggle(); btns.forEach(drawBtn); });
 addBtn(0.545, 0.5, () => MENU.t(renderer.xr.isPresenting ? 'exitVr' : 'back2d'), () => false, () => renderer.xr.isPresenting ? renderer.xr.getSession().end() : MENU.explore(false));
-function redraw() { drawCard('safe'); drawCard('kit'); drawTitle(); btns.forEach(drawBtn); }
+function redraw() { drawCard('safe'); drawCard('kit'); drawSoon(); drawTitle(); btns.forEach(drawBtn); }
 
 // tela de carregamento: aparece no lugar dos cartões depois da escolha
 const load = canvasPanel(1.7, 0.95, 1360, 760, signs, { transparent: true }); load.position.set(0, 1.62, 0.12); load.visible = false;
@@ -284,7 +298,7 @@ let busy = false;
 async function choose(id) {
   if (busy) return; busy = true; setHover(null);
   const vr = renderer.xr.isPresenting;
-  for (const c of Object.values(cards)) c.p.visible = false; bar.visible = false; load.visible = true; drawLoad(id, 0, '');
+  for (const c of Object.values(cards)) c.p.visible = false; soon.visible = bar.visible = false; load.visible = true; drawLoad(id, 0, '');
   MENU.music.stop(1.5); let last = -1;
   await MENU.preload(id, (p, txt) => { const k = Math.round(p * 50); if (k !== last) { last = k; drawLoad(id, p, txt); } });
   fade.to = 1; await new Promise(r => setTimeout(r, 450));
@@ -292,7 +306,7 @@ async function choose(id) {
   // Se ele não entregar, o jogo abre direto no "Toque para entrar em VR".
   MENU.open(id, vr && renderer.xr.isPresenting);
 }
-function reset() { busy = false; load.visible = false; bar.visible = true; for (const c of Object.values(cards)) c.p.visible = true; fade.to = 0; redraw(); }
+function reset() { busy = false; load.visible = false; soon.visible = bar.visible = true; for (const c of Object.values(cards)) c.p.visible = true; fade.to = 0; redraw(); }
 const fade = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: 0x0b2d4a, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })); fade.renderOrder = 99; fade.frustumCulled = false; fade.to = 0; fade.visible = false; scene.add(fade);
 
 let hovered = null;
@@ -392,7 +406,7 @@ el.addEventListener('pointermove', e => { if (!look.on || renderer.xr.isPresenti
   else { const h = aim(e); setHover(h?.object.userData.act || null); el.style.cursor = h ? 'pointer' : 'grab'; } });
 el.addEventListener('pointerup', e => { const d = look.drag; look.drag = null; if (!look.on || !d || d.m > 6) return; const h = aim(e); if (h) { MENU.sfx.click(); h.object.userData.act.click(); } });
 function explore(on) { look.on = on; look.ty = look.tp = look.yaw = look.pitch = 0; setHover(null); if (on) redraw(); }
-function resize() { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1.25 ? Math.min(100, 2 * Math.atan(Math.tan(0.66) / camera.aspect) * 180 / Math.PI) : 62; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+function resize() { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1.25 ? Math.min(112, 2 * Math.atan(Math.tan(0.66) / camera.aspect) * 180 / Math.PI) : 62; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
 addEventListener('resize', resize);
 function flatCamera(t, dt) {
   if (look.on) { const k = Math.min(1, dt * 12); look.yaw += (look.ty - look.yaw) * k; look.pitch += (look.tp - look.pitch) * k; camera.position.set(0, 1.6, 0.75); camera.rotation.set(look.pitch, look.yaw, 0); return; }
@@ -421,7 +435,7 @@ function frame() {
   if (vr) { move(dt); updatePads(); } else flatCamera(t, dt);
   if (t - monT > 0.066) { monT = t; drawMonitor(t); }
   const d = new Date(), c = scene.userData.clock, s = d.getSeconds(), m = d.getMinutes() + s / 60; c.s.rotation.z = -s * Math.PI / 30; c.m.rotation.z = -m * Math.PI / 30; c.h.rotation.z = -(d.getHours() % 12 + m / 60) * Math.PI / 6;
-  for (const k of Object.values(cards)) { k.k += ((k.hover ? 1 : 0) - k.k) * Math.min(1, dt * 12); k.p.position.z = k.k * 0.07; k.p.scale.setScalar(1 + k.k * 0.03); k.ring.material.opacity = 0.25 + k.k * 0.65; }
+  for (const k of Object.values(cards)) { k.k += ((k.hover ? 1 : 0) - k.k) * Math.min(1, dt * 12); k.p.position.z = k.k * 0.07; k.p.scale.setScalar(CS * (1 + k.k * 0.03)); k.ring.material.opacity = 0.25 + k.k * 0.65; }
   const f = fade.material; f.opacity += Math.sign(fade.to - f.opacity) * Math.min(Math.abs(fade.to - f.opacity), dt * 3); fade.visible = f.opacity > 0.002; if (fade.visible) (vr ? renderer.xr.getCamera() : camera).getWorldPosition(fade.position);
   renderer.render(scene, camera);
 }
