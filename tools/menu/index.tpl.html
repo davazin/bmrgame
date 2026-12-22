@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2d4a">
 <title>BMR VR Games</title>
-<!-- [BMR-VR] Menu neutro: só a marca BMR e a escolha do treinamento. Nenhum jogo é carregado aqui;
+<!-- [BMR-VR] Menu neutro: só a marca BMR e a escolha do treinamento. Nenhum jogo é carregado aqui (só a sala 3D do menu, sala/sala.js);
      o arquivo do jogo escolhido (oncosafe.html / oncokit.html) só é aberto depois do clique. -->
 <style>
   :root { color-scheme: light; --ink: #0b2d4a; --muted: #4a6175; --blue: #005b9a; }
@@ -25,6 +25,23 @@
   #bg .floor i { position: absolute; left: 0; right: 0; top: -64px; bottom: 0; will-change: transform; animation: floor 6s linear infinite;
     background-image: linear-gradient(rgba(0,91,154,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(0,91,154,.16) 1px, transparent 1px); background-size: 64px 64px; }
   @keyframes floor { to { transform: translateY(64px); } }
+
+  /* [SALA-VR] sala clínica em 3D atrás do menu */
+  #sala { position: fixed; inset: 0; z-index: 0; display: block; opacity: 0; transition: opacity .8s ease; touch-action: none; }
+  body.sala #sala { opacity: 1; } body.sala #bg { display: none; }
+  body.sala main { background: linear-gradient(160deg, rgba(255,255,255,.90), rgba(244,249,252,.82)); }
+  body.explore main { display: none; }
+  #room { display: none; justify-content: center; gap: 12px; margin: 0 0 20px; }
+  body.vr #room { display: flex; }
+  #room button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 14px 28px; border-radius: 14px; border: 2px solid #b8cad8; background: rgba(255,255,255,.85); font: inherit; font-size: 18px; font-weight: 800; color: #34506a; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  #room button svg { width: 28px; height: 28px; }
+  #enterRoom { border-color: transparent !important; color: #fff !important; font-size: 21px !important; background: linear-gradient(120deg, #0a5fa8, #13ad94) !important; box-shadow: 0 10px 24px rgba(10,95,168,.32); }
+  #room button:hover, #room button:focus-visible { transform: translateY(-2px); box-shadow: 0 0 0 6px rgba(20,120,194,.3); outline: none; }
+  #roomMsg { margin: -8px 0 16px; font-size: 14px; font-weight: 600; color: #a23b2a; } #roomMsg:empty { display: none; }
+  #exploreRoom { display: none; padding: 12px 20px; border-radius: 999px; border: 2px solid #b8cad8; background: rgba(255,255,255,.8); font: inherit; font-size: 16px; font-weight: 700; color: #34506a; cursor: pointer; }
+  #exploreRoom:hover, #exploreRoom:focus-visible { border-color: #1478c2; box-shadow: 0 0 0 5px rgba(20,120,194,.2); outline: none; } body.sala #exploreRoom { display: inline-block; }
+  #leave { display: none; position: fixed; left: 16px; top: 16px; z-index: 2; padding: 12px 20px; border-radius: 999px; border: 0; background: rgba(11,45,74,.88); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+  body.explore #leave { display: block; }
 
   main { position: relative; z-index: 1; width: min(900px, 100%); padding: 34px 40px 22px; border-radius: 28px; text-align: center;
     background: linear-gradient(160deg, rgba(255,255,255,.80), rgba(244,249,252,.62)); border: 1px solid rgba(255,255,255,.95);
@@ -120,6 +137,10 @@
   <div id="logo" role="img" aria-label="BMR Medical"><div class="halo"></div><div class="ico"></div><div class="word"></div></div>
   <h1><span class="vr">BMR</span> VR GAMES</h1>
   <p id="sub" data-t="sub">Treinamentos em realidade virtual da BMR Medical</p>
+  <div id="room">
+    <button id="enterRoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3.2l-2.4-2.6a2 2 0 0 0-2.8 0L8.2 17H5a2 2 0 0 1-2-2z"/></svg><span data-t="enterRoom">Entrar na sala em VR</span></button>
+  </div>
+  <div id="roomMsg" role="status"></div>
   <div id="pickT" data-t="pickT">Escolha o treinamento</div>
   <div id="pick">
     <button class="gcard" data-g="safe" data-href="oncosafe.html?menu">
@@ -138,9 +159,11 @@
     </button>
   </div>
   <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span>
-    <button id="music" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><span data-t="music">Música</span></button></div>
+    <button id="music" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><span data-t="music">Música</span></button>
+    <button id="exploreRoom"><span data-t="exploreRoom">Explorar a sala em 3D</span></button></div>
   <footer><span>BMR Medical · BMR VR Games</span><span data-t="foot">Meta Quest · computador · celular</span></footer>
 </main>
+<button id="leave" data-t="leave">← Voltar ao menu</button>
 <div id="go" aria-live="polite"><div class="ic"></div><div class="k" data-t="loadK">Treinamento</div><div class="n"></div><div class="bar"><i></i></div><div class="pct"></div><div class="l" data-t="loadL">Carregando o jogo…</div></div>
 <script>
 const TX = {
@@ -156,6 +179,9 @@ const TX = {
   kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
   lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
   music: ['Música', 'Music', 'Música'], of: ['de', 'of', 'de'],
+  enterRoom: ['Entrar na sala em VR', 'Enter the VR room', 'Entrar a la sala en VR'], exploreRoom: ['Explorar a sala em 3D', 'Explore the 3D room', 'Explorar la sala en 3D'],
+  leave: ['← Voltar ao menu', '← Back to menu', '← Volver al menú'], back2d: ['Voltar ao menu', 'Back to menu', 'Volver al menú'], exitVr: ['Sair do VR', 'Exit VR', 'Salir del VR'],
+  vrFail: ['Não foi possível abrir o VR. Tente de novo ou escolha o treinamento abaixo.', 'Could not open VR. Try again or choose a training below.', 'No se pudo abrir el VR. Inténtalo de nuevo o elige el entrenamiento abajo.'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
 };
 const LANGS = ['pt', 'en', 'es'];
@@ -168,7 +194,8 @@ function texts() {
   document.querySelectorAll('[data-t]').forEach(el => { const t = TX[el.dataset.t]; if (t) el.textContent = t[i]; });
   document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
 }
-document.querySelectorAll('#lang button').forEach(b => b.onclick = () => { LANG = b.dataset.v; try { localStorage.setItem('bmr_lang', LANG); } catch (e) {} texts(); });
+function setLang(l) { LANG = l; try { localStorage.setItem('bmr_lang', l); } catch (e) {} texts(); sizesText(); if (window.SALA) SALA.redraw(); }
+document.querySelectorAll('#lang button').forEach(b => b.onclick = () => setLang(b.dataset.v));
 texts();
 
 // ===================== [MELHORIAS] som de clique/foco, música do menu e carregamento com progresso real =====================
@@ -295,10 +322,36 @@ document.querySelectorAll('.gcard').forEach(c => c.onclick = async () => {
   setTimeout(() => { location.href = c.dataset.href; }, 250);
 });
 function sizesText() { document.querySelectorAll('.gcard').forEach(c => { c.querySelector('.mb').textContent = '≈ ' + fmtMB(GAME_BYTES[c.dataset.href.split('?')[0]]); }); }
-sizesText(); document.querySelectorAll('#lang button').forEach(b => b.addEventListener('click', sizesText));
+sizesText();
 // voltando pelo botão "voltar" do navegador, a página sai do cache já com a transição ligada
-addEventListener('pageshow', () => { go.classList.remove('on', 'real'); document.title = 'BMR VR Games'; });
+addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList.remove('on', 'real'); document.title = 'BMR VR Games'; });
 
+// ===================== [SALA-VR] sala clínica: fundo 3D do menu e menu dentro do VR (tools/menu/sala.js) =====================
+// Carrega depois do menu 2D. Sem WebGL ou sem o arquivo da sala, o menu 2D segue funcionando como antes.
+const HREF = { safe: 'oncosafe.html', kit: 'oncokit.html' }, MINUTES = { safe: 15, kit: 10 };
+const roomMsg = document.getElementById('roomMsg');
+function explore(on) { document.body.classList.toggle('explore', on); SALA.explore(on); }
+window.MENU = {
+  logo: getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''),
+  sfx: SFX, music: MENU_MUSIC, setLang, explore, get lang() { return LANG; },
+  t: k => TX[k][LANGS.indexOf(LANG)],
+  meta: id => `≈ ${MINUTES[id]} min  ·  ≈ ${fmtMB(GAME_BYTES[HREF[id]])}`,
+  preload: (id, onP) => preloadGame(HREF[id], (p, got, size) => onP(p, size ? `${Math.round(p * 100)}%  ·  ${fmtMB(got)} ${TX.of[LANGS.indexOf(LANG)]} ${fmtMB(size)}` : '')),
+  open: (id, vr) => { location.href = HREF[id] + (vr ? '?menu&vr' : '?menu'); },
+  vr: on => { if (on) { MENU_MUSIC.start(); document.body.classList.remove('explore'); SALA.explore(false); } },
+};
+(async () => {
+  try {
+    const sala = await import('./sala/sala.js'); window.SALA = sala;
+    document.body.prepend(sala.canvas); requestAnimationFrame(() => document.body.classList.add('sala'));
+    let ok = false; try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) {}
+    const b = document.getElementById('enterRoom'); document.body.classList.toggle('vr', ok);
+    b.onclick = async () => { roomMsg.textContent = ''; try { await sala.enterVR(); } catch (e) { console.warn(e); roomMsg.textContent = MENU.t('vrFail'); } };
+    document.getElementById('exploreRoom').onclick = () => explore(true);
+    document.getElementById('leave').onclick = () => explore(false);
+    addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('explore')) explore(false); });
+  } catch (e) { console.warn('sala 3D indisponível', e); }
+})();
 </script>
 </body>
 </html>
