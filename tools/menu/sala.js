@@ -367,14 +367,15 @@ class Glove {
     this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group);
     const m = mat(0x5b8fe3, { roughness: 0.42 });
     this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, 32); this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14), m, 32);
-    this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), m); this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.027, 1, 18, 1, true), m); this.rim = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0028, 6, 22).rotateX(Math.PI / 2), m);
-    for (const o of [this.spheres, this.cyls, this.palm, this.cuff, this.rim]) { o.frustumCulled = false; this.group.add(o); }
+    this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), m);
+    for (const o of [this.spheres, this.cyls, this.palm]) { o.frustumCulled = false; this.group.add(o); }
   }
   begin() { this.ns = this.nc = 0; this.group.visible = true; }
   sphere(p, r) { this.spheres.setMatrixAt(this.ns++, _m4.compose(p, _q.identity(), _s.setScalar(r))); }
   bone(a, b, r) { _d.subVectors(b, a); const l = _d.length(); if (l < 1e-5) return; _q.setFromUnitVectors(UP, _d.divideScalar(l)); this.cyls.setMatrixAt(this.nc++, _m4.compose(_w.addVectors(a, b).multiplyScalar(0.5), _q, _s.set(r, l, r))); }
   chain(p, r) { p.forEach((q, k) => { this.sphere(q, r[k]); if (k) this.bone(p[k - 1], q, Math.min(r[k - 1], r[k])); }); }
-  wrist(w, dir) { this.sphere(w, 0.022); this.bone(w, w.clone().addScaledVector(dir, 0.045), 0.026); this.cuff.position.copy(w).addScaledVector(dir, 0.055); this.cuff.quaternion.setFromUnitVectors(UP, dir); this.cuff.scale.set(1, 0.04, 1); this.rim.position.copy(w).addScaledVector(dir, 0.075); this.rim.quaternion.copy(this.cuff.quaternion); }
+  // base da mão fechada e arredondada, sem punho (usa a pose da palma; chamar antes de end)
+  heel() { const p = this.palm; this.spheres.setMatrixAt(this.ns++, _m4.compose(_w.set(0, 0, 0.034).applyQuaternion(p.quaternion).add(p.position), p.quaternion, _s.set(0.036, 0.0148, 0.023))); }
   end() { this.spheres.count = this.ns; this.cyls.count = this.nc; this.spheres.instanceMatrix.needsUpdate = this.cyls.instanceMatrix.needsUpdate = true; }
 }
 const FR = [0.0095, 0.0088, 0.008, 0.0074], KN = [V(0.028, -0.014, -0.027), V(0.03, -0.018, -0.008), V(0.028, -0.015, 0.011), V(0.024, -0.01, 0.028)], PH = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]];
@@ -382,15 +383,16 @@ const OPEN = [0.15, 0.2, 0.12], FIST = [0.65, 1.3, 0.95], TO = [V(0.032, 0.05, -
 function ctrlGlove(gl, trig, grip, left) {
   const sx = left ? -1 : 1, mir = v => (v.x *= sx, v); gl.begin();
   KN.forEach((k, f) => { const c = f ? 0.55 + 0.45 * grip : 0.05 + 0.6 * trig; let p = k.clone(), th = 0; const pts = [mir(p.clone())]; for (let s = 0; s < 3; s++) { th += OPEN[s] + (FIST[s] - OPEN[s]) * c; p = p.clone().add(V(-Math.sin(th), -Math.cos(th), 0).multiplyScalar(PH[f][s])); pts.push(mir(p.clone())); } gl.chain(pts, FR); });
-  gl.chain(TO.map((a, k) => mir(a.clone().lerp(TF[k], 0.6))), [0.012, 0.011, 0.0095, 0.0085]); gl.wrist(mir(V(0.036, 0.078, 0)), UP); gl.end();
+  gl.chain(TO.map((a, k) => mir(a.clone().lerp(TF[k], 0.6))), [0.012, 0.011, 0.0095, 0.0085]);
   gl.palm.position.copy(mir(V(0.034, 0.032, 0))); gl.palm.quaternion.setFromRotationMatrix(_m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0)));
+  gl.heel(); gl.end();
 }
 function handGlove(gl, joints) {
   const J = n => joints[n]?.position, R = (n, d) => (joints[n]?.jointRadius || d) * 1.08, w = J('wrist'), mm = joints['middle-finger-metacarpal'], mp = J('middle-finger-phalanx-proximal');
   if (!w || !mm || !mp || !joints.wrist.visible) { gl.group.visible = false; return; } gl.begin();
   for (const f of ['index', 'middle', 'ring', 'pinky']) { const n = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].map(s => `${f}-finger-${s}`); if (n.every(J)) gl.chain(n.map(J), n.map((q, k) => R(q, [0.009, ...FR][k]))); }
   const t = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']; if (t.every(J)) gl.chain(t.map(J), t.map((q, k) => R(q, [0.012, 0.011, 0.0095, 0.0085][k])));
-  gl.wrist(w, V(0, 0, 1).applyQuaternion(joints.wrist.quaternion)); gl.end(); gl.palm.position.addVectors(w, mp).multiplyScalar(0.5); gl.palm.quaternion.copy(mm.quaternion);
+  gl.palm.position.addVectors(w, mp).multiplyScalar(0.5); gl.palm.quaternion.copy(mm.quaternion); gl.heel(); gl.end();
 }
 
 // ---------- controles do VR ----------

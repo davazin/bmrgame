@@ -1717,7 +1717,6 @@ function applyHighlights(next) {
 
 // ---------- Mãos com luvas nitrílicas azuis ----------
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
-const _fa = new THREE.Vector3();
 const _UP = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _s = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _czGlove = new THREE.Color(0x9fd83a);
 class GloveHand {
@@ -1727,17 +1726,12 @@ class GloveHand {
     this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), this.mat, 32);
     this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, false), this.mat, 32);
     this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), this.mat);
-    // [SÓ LUVAS] padrão: só a luva aparece (cano curto no pulso), nunca braço, antebraço ou manga
-    this.cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.027, 1, 18, 1, true), this.mat);
-    this.cuffRim = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0028, 6, 22).rotateX(Math.PI / 2), this.mat);
-    for (const m of [this.spheres, this.cyls, this.palm, this.cuff, this.cuffRim]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
+    for (const m of [this.spheres, this.cyls, this.palm]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
   }
-  // punho: luva sobre o pulso + cano curto (dir unitário, do pulso para o cotovelo); sem antebraço/manga
-  forearm(w, dir) {
-    this.bone(w, _fa.copy(w).addScaledVector(dir, 0.045), 0.026);
-    const seg = (m, a, b, sx = 1) => { m.position.copy(w).addScaledVector(dir, (a + b) / 2); m.quaternion.setFromUnitVectors(_UP, dir); m.scale.set(sx, b - a, sx); };
-    seg(this.cuff, 0.035, 0.075);
-    this.cuffRim.position.copy(w).addScaledVector(dir, 0.075); this.cuffRim.quaternion.copy(this.cuff.quaternion);   // borda enrolada do cano
+  // [SÓ LUVAS] base da mão: arredonda o fim da palma, fechada e sem punho (usa a pose da palma; chamar antes de end)
+  heel() {
+    _d.set(0, 0, 0.034).applyQuaternion(this.palm.quaternion).add(this.palm.position);
+    this.spheres.setMatrixAt(this.ns++, _m4.compose(_d, this.palm.quaternion, _s.set(0.036, 0.0148, 0.023)));
   }
   begin() { this.ns = 0; this.nc = 0; }
   // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' (verde)
@@ -1790,13 +1784,9 @@ function drawTrackedGlove(glove, joints) {
   }
   const th = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'];
   if (th.every(J)) glove.chain(th.map(J), th.map((n, k) => rad(n, [0.012, 0.011, 0.0095, 0.0085][k]) * 1.08));
-  glove.sphere(w, 0.022);
-  // punho da luva, na direção do antebraço (+Z da articulação do pulso)
-  _d.set(0, 0, 1).applyQuaternion(joints['wrist'].quaternion);
-  glove.forearm(w, _d);                                  // [LUVAS]
-  glove.end();
   glove.palm.position.addVectors(w, mp).multiplyScalar(0.5);
   glove.palm.quaternion.copy(mm.quaternion);
+  glove.heel(); glove.end();
 }
 
 // Mãos nos controles: pose gerada (aberta ↔ fechada) no espaço do grip
@@ -1806,7 +1796,7 @@ const PHAL = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02],
 const OPEN = [0.15, 0.2, 0.12], FIST = [0.65, 1.3, 0.95];
 const THUMB_OPEN = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0.006, -0.022, -0.06), V(-0.004, -0.045, -0.066)];
 const THUMB_FIST = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0.0, -0.012, -0.048), V(-0.02, -0.026, -0.04)];
-const WRIST = V(0.036, 0.078, 0), PALM_C = V(0.034, 0.032, 0);
+const PALM_C = V(0.034, 0.032, 0);
 function drawControllerGlove(glove, curl, left) {
   const sx = left ? -1 : 1, mir = v => (v.x *= sx, v);
   glove.group.visible = true; glove.begin();
@@ -1821,14 +1811,11 @@ function drawControllerGlove(glove, curl, left) {
     if (f === 0) glove.tipLocal = pts[pts.length - 1];   // ponta do indicador (botão da capela)
   });
   glove.chain(THUMB_OPEN.map((a, k) => mir(a.clone().lerp(THUMB_FIST[k], curl))), [0.012, 0.011, 0.0095, 0.0085]);
-  const w = mir(WRIST.clone());
-  glove.sphere(w, 0.022);
-  glove.forearm(w, V(0, 1, 0));                          // [SÓ LUVAS]
-  glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   // eixos da palma: X ao longo dos nós dos dedos, -Y saindo da palma, -Z em direção aos dedos
   _m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0));
   glove.palm.quaternion.setFromRotationMatrix(_m4);
+  glove.heel(); glove.end();
 }
 
 // ---------- VR: controles e mãos ----------
@@ -2119,13 +2106,10 @@ function drawControllerGlove2(glove, c, pinch, left) {
     th[3].lerp(tgt, pinch); th[2].lerp(th[1].clone().lerp(tgt, 0.6), pinch * 0.8);
   }
   glove.chain(th, [0.012, 0.011, 0.0095, 0.0085]);
-  const w = mir(WRIST.clone());
-  glove.sphere(w, 0.022);
-  glove.forearm(w, V(0, 1, 0));                          // [SÓ LUVAS]
-  glove.end();
   glove.palm.position.copy(mir(PALM_C.clone()));
   _m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0));
   glove.palm.quaternion.setFromRotationMatrix(_m4);
+  glove.heel(); glove.end();
 }
 // pose de cada objeto na mão (controle)
 function ctrlPose(i, item, left) {
