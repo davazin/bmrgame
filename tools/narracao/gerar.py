@@ -36,7 +36,7 @@ FALA = {
            (r'MiniLoc', 'Mini Loc'), (r'BMR Medical', 'B M R Médical'), (r'\bflush\b', 'flash'), (r' \+ ', ' más ')],
 }
 # quebras de linha do painel viram espaço no catálogo: devolve a pausa antes da frase seguinte
-PAUSA = re.compile(r'(?<=[\w)]) (?=(?:Segura|Aperta|Peças|Analógico direito|Holds|Presses|Small|Right stick|Sujeta|Aprieta|Piezas|Joystick derecho)\b)')
+PAUSA = re.compile(r'(?<=[\w)]) (?=(?:Segura|Aperta|Peças|Fecha|Move|Puxa|Aciona|Analógico direito|Holds|Presses|Small|Closes|Moves|Pulls|Works|Right stick|Sujeta|Aprieta|Piezas|Cierra|Mueve|Tira|Acciona|Joystick derecho)\b)')
 
 
 def texto_falado(idioma, texto):
