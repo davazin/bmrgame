@@ -1986,6 +1986,7 @@ function nearestItem(point, maxDist, ignore = null, hand = null) {
 const PINCH_OK = it => it && (it === P.syringe || isSache(it) || isGauze(it) || it === P.label || it === P.sad || it === P.adapter || it.userData.trash);
 function grab(i, mode) {
   if (!isHand[i]) grabMode[i] = mode;      // controle: 'grip' (mão) ou 'pinch' (gatilho)
+  if (mode === 'pinch' && salaPress(i)) return;   // [SALA-VR] botão do relatório final
   const a = anchorFor(i); a.getWorldPosition(_p);
   if (procGrab(i, _p, mode)) return;       // êmbolo, girar/puxar a seringa, rasgar o sachê, abrir o campo
   if (mode === 'pinch') {                  // pinça: só itens pequenos, bem perto da ponta dos dedos
@@ -7820,13 +7821,14 @@ function showReport(id = null) {
     <h3>${T('Ocorrências e contaminação')}</h3>
     <table class="grid small">${reportErrors(r).map(([t, n]) => `<tr><td>${T(t)}</td><td class="${n ? 'bad' : 'good'}">${n}</td></tr>`).join('')}</table>
     <p class="uvline">${uvLineOf(r.uv)}</p>
-    <div class="foot noPrint"><button id="repCsv">${T('Exportar CSV')}</button><button id="repJson">${T('Exportar JSON')}</button><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repClose">${T('Fechar')}</button></div>`;
+    <div class="foot noPrint"><button id="repCsv">${T('Exportar CSV')}</button><button id="repJson">${T('Exportar JSON')}</button><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repSala">${T('← Voltar ao menu')}</button><button id="repClose">${T('Fechar')}</button></div>`;
   document.getElementById('repCsv').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'csv');
   document.getElementById('repJson').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'json');
   repEl.classList.add('show');
   const sel = document.getElementById('repSel'); if (sel) sel.onchange = e => showReport(e.target.value ? +e.target.value : null);
   document.getElementById('repName').oninput = e => renameReport(r.id, e.target.value);
   document.getElementById('repPrint').onclick = () => window.print();
+  document.getElementById('repSala').onclick = () => goSala();   // [SALA-VR]
   document.getElementById('repClose').onclick = () => repEl.classList.remove('show');
 }
 repEl.addEventListener('pointerdown', ev => ev.stopPropagation());
@@ -8145,6 +8147,70 @@ setInterval(() => { if (SPLASH.on && capelaRef) splashEl.classList.add('ready');
 }
 splashTexts();
 
+// ===================== [SALA-VR] voltar à sala do menu sem sair do VR =====================
+// 1) caixa "MENU" atrás dos botões da mesa: no meio do procedimento pede confirmação (apertar de novo em 4 s);
+// 2) botão grande sob o relatório final: aponte e aperte o gatilho (ou faça a pinça), ou toque com o dedo.
+Object.assign(I18N, { 'Voltar à sala do menu': ['Back to the menu room', 'Volver a la sala del menú'], 'SALA DO MENU': ['MENU ROOM', 'SALA DEL MENÚ'], 'CONFIRMAR?': ['CONFIRM?', '¿CONFIRMAR?'],
+  'aperte de novo para sair': ['press again to leave', 'pulsa otra vez para salir'], 'voltar': I18N['voltar'] || ['back', 'volver'], 'Abrindo a sala…': ['Opening the room…', 'Abriendo la sala…'], '← Voltar ao menu': ['← Back to menu', '← Volver al menú'] });
+const SALA = { arm: 0, going: false, t: 0, hot: -1, key: '', inside: [true, true], ray: new THREE.Raycaster(), lines: [] };
+function goSala() {
+  if (SALA.going) return; SALA.going = true;
+  try { stopVoice(); musicStop(0.3); } catch (e) {}
+  const vr = renderer.xr.isPresenting; drawSala();
+  // a sessão de VR fica aberta de propósito: o navegador do Quest a entrega à página do menu ("sessiongranted")
+  setTimeout(() => { location.href = vr ? 'index.html?sala' : 'index.html'; }, vr ? 250 : 0);
+}
+addEventListener('pageshow', e => { if (e.persisted) SALA.going = false; });
+const salaBox = makeBenchButton({ pos: new THREE.Vector3(1.13, 0.838, 0.0), w: 0.05, d: 0.17, btns: [{ color: 0x1478c2, z: 0, r: 0.02, fn: () => {
+  if (P.allDone || (P.step === 0 && !P.allDone) || performance.now() < SALA.arm) return goSala();
+  SALA.arm = performance.now() + 4000; setHint('aperte de novo para sair', 4000);
+} }] });
+{ const s = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.15), new THREE.MeshStandardMaterial({ color: 0x9aa2a9, metalness: 0.7, roughness: 0.35 })); s.position.y = -0.045; salaBox.group.add(s); }   // suporte preso à mesa
+const salaCv = document.createElement('canvas'); salaCv.width = 1100; salaCv.height = 190;
+const salaTex = new THREE.CanvasTexture(salaCv); salaTex.colorSpace = THREE.SRGBColorSpace; salaTex.anisotropy = 8;
+const salaBtn = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.076), new THREE.MeshBasicMaterial({ map: salaTex, transparent: true, toneMapped: false })); salaBtn.visible = false; salaBtn.userData.noEnv = true; scene.add(salaBtn);
+function drawSala() {
+  const arm = performance.now() < SALA.arm, hot = SALA.hot >= 0, key = [LANG, arm, hot, SALA.going].join(); if (key === SALA.key) return; SALA.key = key;
+  { const c = salaBox.ctx, W = 480, H = 160; c.fillStyle = arm ? '#7a3b12' : '#2a2e33'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff'; c.font = 'bold 50px system-ui, sans-serif'; c.fillText(T(arm ? 'CONFIRMAR?' : 'SALA DO MENU'), W / 2, 62, W - 24);
+    c.fillStyle = '#cfd6dc'; c.font = '30px system-ui, sans-serif'; c.fillText(T(arm ? 'aperte de novo para sair' : 'voltar'), W / 2, 118, W - 24); salaBox.tex.needsUpdate = true; salaBox.entries[0].mat.color.setHex(arm ? 0xf28c28 : 0x1478c2); }
+  { const c = salaCv.getContext('2d'), W = 1100, H = 190; c.clearRect(0, 0, W, H); c.beginPath(); c.roundRect(8, 8, W - 16, H - 16, 44); c.fillStyle = hot ? '#ffffff' : '#1478c2'; c.fill(); c.strokeStyle = hot ? '#1478c2' : '#8fd0ff'; c.lineWidth = 9; c.stroke();
+    c.fillStyle = hot ? '#0b4f86' : '#ffffff'; c.font = 'bold 76px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(SALA.going ? T('Abrindo a sala…') : '← ' + T('Voltar à sala do menu'), W / 2, H / 2 + 4, W - 90); salaTex.needsUpdate = true; }
+}
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i), line = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.0024, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4fd1ff, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }));
+  line.visible = false; line.frustumCulled = false; c.add(line); SALA.lines[i] = line;
+  c.addEventListener('selectstart', () => salaPress(i));
+}
+function salaPress(i) {                                    // gatilho ou pinça apontando para o botão (vem antes de pegar um item)
+  if (SALA.going || !salaBtn.visible || performance.now() - SALA.t < 800 || held[i] || !salaRay(i)) return false;
+  fx('button', null, [i]); goSala(); return true;
+}
+function salaRay(i) {                                      // o raio do controle (ou da mão) aponta para o botão?
+  const c = renderer.xr.getController(i); if (!c.visible) return null; c.updateWorldMatrix(true, false);
+  SALA.ray.ray.origin.setFromMatrixPosition(c.matrixWorld); SALA.ray.ray.direction.set(0, 0, -1).transformDirection(c.matrixWorld);
+  return SALA.ray.intersectObject(salaBtn)[0] || null;
+}
+const _sb = new THREE.Vector3();
+function updateSala() {
+  const on = renderer.xr.isPresenting && P.allDone && !jumping; SALA.hot = -1; for (const l of SALA.lines) l.visible = false;
+  if (on !== salaBtn.visible) { salaBtn.visible = on; SALA.t = performance.now(); SALA.inside = [true, true]; }
+  if (on) {
+    const s = panel.scale.y;
+    salaBtn.quaternion.copy(panel.quaternion); salaBtn.position.set(0, -0.387 / 2 * s - 0.052, 0.012).applyQuaternion(panel.quaternion).add(panel.position); salaBtn.updateMatrixWorld();
+    for (let i = 0; i < 2; i++) {
+      if (!sources[i] || held[i]) continue;
+      const h = salaRay(i); if (h) { SALA.hot = i; SALA.lines[i].visible = true; SALA.lines[i].scale.z = h.distance; }
+      const g = glovesCtrl[i], j = isHand[i] && hands[i].joints['index-finger-tip'], ok = isHand[i] ? !!j : !!(g.tipLocal && g.group.visible); if (!ok) continue;
+      if (isHand[i]) j.getWorldPosition(_sb); else g.group.localToWorld(_sb.copy(g.tipLocal));
+      salaBtn.worldToLocal(_sb); const inside = Math.abs(_sb.x) < 0.22 && Math.abs(_sb.y) < 0.038 && Math.abs(_sb.z) < 0.018;
+      if (inside && !SALA.inside[i] && performance.now() - SALA.t > 800) { fx('button', null, [i]); goSala(); } SALA.inside[i] = inside;
+    }
+  }
+  salaBtn.scale.setScalar(SALA.hot >= 0 ? 1.05 : 1); drawSala();
+}
+drawSala();
+
 // [BMR-VR] a escolha do jogo fica no index.html (menu BMR VR Games); daqui só se volta para ele
 const GAME_OTHER = 'index.html';   // [BMR-VR] a troca de jogo passa pelo menu neutro
 document.getElementById('swGame').onclick = () => { try { musicStop(0.3); } catch (e) {} location.href = GAME_OTHER; };
@@ -8243,6 +8309,7 @@ renderer.setAnimationLoop(() => {
   updateProcedure(Math.min(raw, 0.25));                  // timers do procedimento em tempo real
   updateCapela(dt, time);
   updateResetButton(dt); updateModeButton(dt); updateExtraButtons(dt);
+  updateSala();                                         // [SALA-VR]
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
   grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
   czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas

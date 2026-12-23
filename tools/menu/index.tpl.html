@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2d4a">
 <title>BMR VR Games</title>
+<script>/* [SALA-VR] voltando de um jogo dentro do VR, o navegador do Quest entrega a sessão aberta a esta página */ try { navigator.xr?.addEventListener('sessiongranted', () => { window.BMR_XR_GRANTED = true; window.BMR_XR_ENTER?.(); }); } catch (e) {}</script>
 <!-- [BMR-VR] Menu neutro: só a marca BMR e a escolha do treinamento. Nenhum jogo é carregado aqui (só a sala 3D do menu, sala/sala.js);
      o arquivo do jogo escolhido (oncosafe.html / oncokit.html) só é aberto depois do clique. -->
 <style>
@@ -94,10 +95,10 @@
     background: linear-gradient(180deg, #1478c2, #005b9a); box-shadow: 0 8px 18px rgba(0,91,154,.3); }
   [data-g="kit"] .gGo { background: linear-gradient(180deg, #17a58e, #0a7f74); box-shadow: 0 8px 18px rgba(10,127,116,.3); }
 
-  .soon { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 14px 20px; text-align: left; border-radius: 16px; border: 2px dashed #9db3c2; background: rgba(238,243,246,.8); color: #3f5a70; font-size: 15px; }
+  .soon { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; border-radius: 12px; border: 1px dashed #b4c5d0; color: #56707f; font-size: 14px; }
   .soon { cursor: default; transition: transform .15s, box-shadow .15s, border-color .15s, background .15s; }
-  .soon:hover { transform: translateY(-6px) scale(1.025); border: 2px solid #4b6072; background: #fff; box-shadow: 0 0 0 6px rgba(75,96,114,.3), 0 22px 44px rgba(16,44,70,.28); }
-  .soon b { flex: none; padding: 7px 14px; border-radius: 999px; background: #4b6072; color: #fff; font-size: 14px; } .soon strong { display: block; color: var(--ink); font-size: 17px; }
+  .soon:hover { transform: translateY(-3px) scale(1.012); border: 1px solid #7f9bb0; background: #fff; box-shadow: 0 0 0 4px rgba(75,96,114,.18), 0 10px 22px rgba(16,44,70,.16); }
+  .soon b { flex: none; color: #4b6072; } .soon span { font-weight: 600; }
 
   .row { display: flex; flex-wrap: wrap; gap: 12px 18px; justify-content: center; align-items: center; margin: 20px 0 4px; font-size: 16px; color: #3b5266; font-weight: 600; animation: up .8s ease 2.1s both; }
   .seg { display: inline-flex; border-radius: 12px; overflow: hidden; border: 2px solid #b8cad8; background: rgba(255,255,255,.7); }
@@ -152,17 +153,17 @@
       <span class="gArt">__SVG_SAFE__<span><b>OncoSafe</b><em data-t="safeSub">Farmácia · Capela</em></span></span>
       <span class="gTx"><span data-t="safeTx">Manipulação segura de quimioterápicos em capela de fluxo laminar</span>
         <span class="gChips"><i data-t="safeC1">Sistema fechado</i><i data-t="safeC2">Sistema aberto</i></span>
-        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 15 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">__MB_SAFE__</b></span></span></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 15 min</span></span></span>
       <span class="gGo" data-t="safeGo">Jogar OncoSafe →</span>
     </button>
     <button class="gcard" data-g="kit" data-href="oncokit.html?menu">
       <span class="gArt">__SVG_KIT__<span><b>OncoKit</b><em data-t="kitSub">Enfermagem · Internação</em></span></span>
       <span class="gTx"><span data-t="kitTx">Punção do cateter totalmente implantado com o kit estéril OncoKit</span>
         <span class="gChips"><i data-t="kitC1">Cateter totalmente implantado</i><i data-t="kitC2">Kit estéril</i></span>
-        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b class="mb">__MB_KIT__</b></span></span></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
       <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
     </button>
-    <div class="soon"><b data-t="soon">Em breve</b><span><strong data-t="soonT">Novos treinamentos</strong><span data-t="soonTx">Mais treinamentos em realidade virtual da BMR Medical</span></span></div>
+    <div class="soon"><b data-t="soon">Em breve</b><span data-t="soonT">Novos treinamentos</span></div>
   </div>
   <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span>
     <button id="music" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><span data-t="music">Música</span></button>
@@ -184,12 +185,11 @@ const TX = {
   kitC1: ['Cateter totalmente implantado', 'Totally implanted catheter', 'Catéter totalmente implantado'], kitC2: ['Kit estéril', 'Sterile kit', 'Kit estéril'],
   kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
   lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
-  music: ['Música', 'Music', 'Música'], of: ['de', 'of', 'de'],
+  music: ['Música', 'Music', 'Música'],
   enterRoom: ['Entrar na sala em VR', 'Enter the VR room', 'Entrar a la sala en VR'], exploreRoom: ['Explorar a sala em 3D', 'Explore the 3D room', 'Explorar la sala en 3D'],
-  leave: ['← Voltar ao menu', '← Back to menu', '← Volver al menú'], back2d: ['Voltar ao menu', 'Back to menu', 'Volver al menú'], exitVr: ['Sair do VR', 'Exit VR', 'Salir del VR'],
+  leave: ['← Voltar ao menu', '← Back to menu', '← Volver al menú'], exitVr: ['Sair do VR', 'Exit VR', 'Salir del VR'],
   vrFail: ['Não foi possível abrir o VR. Tente de novo ou escolha o treinamento abaixo.', 'Could not open VR. Try again or choose a training below.', 'No se pudo abrir el VR. Inténtalo de nuevo o elige el entrenamiento abajo.'],
   soon: ['Em breve', 'Coming soon', 'Próximamente'], soonT: ['Novos treinamentos', 'New trainings', 'Nuevos entrenamientos'],
-  soonTx: ['Mais treinamentos em realidade virtual da BMR Medical', 'More virtual reality training from BMR Medical', 'Más entrenamientos en realidad virtual de BMR Medical'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
 };
 const LANGS = ['pt', 'en', 'es'];
@@ -202,7 +202,7 @@ function texts() {
   document.querySelectorAll('[data-t]').forEach(el => { const t = TX[el.dataset.t]; if (t) el.textContent = t[i]; });
   document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
 }
-function setLang(l) { LANG = l; try { localStorage.setItem('bmr_lang', l); } catch (e) {} texts(); sizesText(); if (window.SALA) SALA.redraw(); }
+function setLang(l) { LANG = l; if (window.MENU) MENU.hush(); try { localStorage.setItem('bmr_lang', l); } catch (e) {} texts(); if (window.SALA) SALA.redraw(); }
 document.querySelectorAll('#lang button').forEach(b => b.onclick = () => setLang(b.dataset.v));
 texts();
 
@@ -291,14 +291,14 @@ const MENU_MUSIC = (() => {
   function sync() { btn.classList.toggle('on', M.on); btn.setAttribute('aria-pressed', M.on); }
   btn.onclick = ev => { ev.stopPropagation(); toggle(); };
   addEventListener('pointerdown', () => start(), { once: true });   // o navegador só libera o áudio depois de um toque
+  const duck = on => { if (M.playing) master.gain.setTargetAtTime(on ? 0.16 : 0.55, a.currentTime, 0.4); };
   sync();
-  return { start, stop, toggle, get on() { return M.on; } };
+  return { start, stop, toggle, duck, get on() { return M.on; } };
 })();
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
 const GAME_BYTES = { 'oncosafe.html': __BYTES_SAFE__, 'oncokit.html': __BYTES_KIT__ };
-const fmtMB = b => (b / 1048576).toLocaleString(['pt-BR', 'en', 'es'][LANGS.indexOf(LANG)], { maximumFractionDigits: b < 10485760 ? 1 : 0 }) + ' MB';
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
   try {
@@ -322,7 +322,7 @@ function showGo(c) {
 }
 function goProgress(p, got, size) {
   go.classList.add('real'); go.style.setProperty('--p', p);
-  goPct.textContent = size ? `${Math.round(p * 100)}% · ${fmtMB(got)} ${TX.of[LANGS.indexOf(LANG)]} ${fmtMB(size)}` : '';
+  goPct.textContent = size ? `${Math.round(p * 100)}%` : '';
 }
 document.querySelectorAll('.gcard').forEach(c => c.onclick = async () => {
   if (go.classList.contains('on')) return;
@@ -330,8 +330,7 @@ document.querySelectorAll('.gcard').forEach(c => c.onclick = async () => {
   await preloadGame(c.dataset.href, goProgress);
   setTimeout(() => { location.href = c.dataset.href; }, 250);
 });
-function sizesText() { document.querySelectorAll('.gcard').forEach(c => { c.querySelector('.mb').textContent = '≈ ' + fmtMB(GAME_BYTES[c.dataset.href.split('?')[0]]); }); }
-sizesText();
+
 // voltando pelo botão "voltar" do navegador, a página sai do cache já com a transição ligada
 addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList.remove('on', 'real'); document.title = 'BMR VR Games'; });
 
@@ -341,7 +340,7 @@ addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList
 const VERSION = '__VERSION__';
 async function checkVersion() {
   try {
-    if (window.SALA?.inUse() || go.classList.contains('on')) return;
+    if (window.BMR_XR_GRANTED || window.SALA?.inUse() || go.classList.contains('on')) return;
     const v = (await (await fetch('sala/versao.txt', { cache: 'no-store' })).text()).trim();
     if (!/^[0-9a-f]{12}$/.test(v) || v === VERSION || sessionStorage.getItem('bmr_versao') === v) return;
     sessionStorage.setItem('bmr_versao', v);               // recarrega uma vez só por versão
@@ -349,19 +348,29 @@ async function checkVersion() {
     if (!window.SALA?.inUse() && !go.classList.contains('on')) location.reload();
   } catch (e) {}
 }
-checkVersion();
+const BACK = new URLSearchParams(location.search).has('sala');   // voltou de um jogo: não recarrega, para não perder a sessão de VR
+if (BACK) history.replaceState(null, '', location.pathname); else checkVersion();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 const HREF = { safe: 'oncosafe.html', kit: 'oncokit.html' }, MINUTES = { safe: 15, kit: 10 };
 const roomMsg = document.getElementById('roomMsg');
-function explore(on) { document.body.classList.toggle('explore', on); SALA.explore(on); }
+function explore(on) { document.body.classList.toggle('explore', on); SALA.explore(on); if (on) welcome(); else hush(); }
+// Boas-vindas: uma vez por visita, com a música mais baixa; respeita a chave "Narração" dos jogos
+let voice = null;
+function hush() { try { voice?.pause(); } catch (e) {} voice = null; MENU_MUSIC.duck(false); }
+function welcome() {
+  try { if (localStorage.getItem('bmr_voz') === '0' || sessionStorage.getItem('bmr_ola')) return; sessionStorage.setItem('bmr_ola', '1'); } catch (e) {}
+  hush(); const a = voice = new Audio(`sala/voz-${LANG}.ogg`); a.onended = a.onerror = () => { if (voice === a) hush(); };
+  setTimeout(() => { if (voice === a) { MENU_MUSIC.duck(true); a.play().catch(() => { if (voice === a) hush(); }); } }, 900);
+}
 window.MENU = {
   logo: getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''),
   sfx: SFX, music: MENU_MUSIC, setLang, explore, get lang() { return LANG; },
   t: k => TX[k][LANGS.indexOf(LANG)],
-  meta: id => `≈ ${MINUTES[id]} min  ·  ≈ ${fmtMB(GAME_BYTES[HREF[id]])}`,
-  preload: (id, onP) => preloadGame(HREF[id], (p, got, size) => onP(p, size ? `${Math.round(p * 100)}%  ·  ${fmtMB(got)} ${TX.of[LANGS.indexOf(LANG)]} ${fmtMB(size)}` : '')),
+  meta: id => `≈ ${MINUTES[id]} min`,
+  preload: (id, onP) => preloadGame(HREF[id], (p, got, size) => onP(p, size ? `${Math.round(p * 100)}%` : '')),
   open: (id, vr) => { location.href = HREF[id] + (vr ? '?menu&vr' : '?menu'); },
-  vr: on => { if (on) { MENU_MUSIC.start(); document.body.classList.remove('explore'); SALA.explore(false); } },
+  hush,
+  vr: on => { if (!on) hush(); if (on) { if (!BACK) welcome(); MENU_MUSIC.start(); document.body.classList.remove('explore'); SALA.explore(false); } },
 };
 (async () => {
   try {
@@ -369,6 +378,8 @@ window.MENU = {
     document.body.prepend(sala.canvas); requestAnimationFrame(() => document.body.classList.add('sala'));
     let ok = false; try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) {}
     const b = document.getElementById('enterRoom'); document.body.classList.toggle('vr', ok);
+    window.BMR_XR_ENTER = async () => { try { if (!sala.inUse()) await sala.enterVR(); } catch (e) { console.warn(e); } };
+    if (ok && window.BMR_XR_GRANTED) window.BMR_XR_ENTER();
     b.onclick = async () => { roomMsg.textContent = ''; try { await sala.enterVR(); } catch (e) { console.warn(e); roomMsg.textContent = MENU.t('vrFail'); } };
     document.getElementById('exploreRoom').onclick = () => explore(true);
     document.getElementById('leave').onclick = () => explore(false);
