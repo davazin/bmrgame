@@ -9,6 +9,7 @@
     "sala": "esbuild menu/sala.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=../sala/sala.js"
   },
   "devDependencies": {
+    "@webxr-input-profiles/assets": "1.0.20",
     "cannon-es": "0.20.0",
     "esbuild": "0.24.2",
     "three": "0.160.0"
