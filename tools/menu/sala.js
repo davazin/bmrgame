@@ -382,10 +382,14 @@ class Glove {
 }
 const FR = [0.0095, 0.0088, 0.008, 0.0074], KN = [V(0.028, -0.014, -0.027), V(0.03, -0.018, -0.008), V(0.028, -0.015, 0.011), V(0.024, -0.01, 0.028)], PH = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]];
 const OPEN = [0.15, 0.2, 0.12], FIST = [0.65, 1.3, 0.95], TO = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0.006, -0.022, -0.06), V(-0.004, -0.045, -0.066)], TF = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0, -0.012, -0.048), V(-0.02, -0.026, -0.04)];
-function ctrlGlove(gl, trig, grip, left) {
-  const sx = left ? -1 : 1, mir = v => (v.x *= sx, v); gl.begin();
-  KN.forEach((k, f) => { const c = f ? 0.55 + 0.45 * grip : 0.05 + 0.6 * trig; let p = k.clone(), th = 0; const pts = [mir(p.clone())]; for (let s = 0; s < 3; s++) { th += OPEN[s] + (FIST[s] - OPEN[s]) * c; p = p.clone().add(V(-Math.sin(th), -Math.cos(th), 0).multiplyScalar(PH[f][s])); pts.push(mir(p.clone())); } gl.chain(pts, FR); });
-  gl.chain(TO.map((a, k) => mir(a.clone().lerp(TF[k], 0.6))), [0.012, 0.011, 0.0095, 0.0085]);
+// cada botão move só os seus dedos, como nos jogos: grip = 3 dedos, A/X = polegar, gatilho = indicador; A/X + gatilho = pinça
+function ctrlGlove(gl, trig, grip, thumb, left) {
+  const sx = left ? -1 : 1, mir = v => (v.x *= sx, v); gl.begin(); let tip = null;
+  const meet = thumb === 1 && grip < 0.5 ? Math.min(1, Math.max(0, (trig - 0.15) / 0.4)) : 0, ix = 0.12 + 0.85 * trig;
+  KN.forEach((k, f) => { const c = f ? 0.2 + 0.8 * grip : ix + (0.55 - ix) * meet; let p = k.clone(), th = 0; const pts = [mir(p.clone())]; for (let s = 0; s < 3; s++) { th += OPEN[s] + (FIST[s] - OPEN[s]) * c; p = p.clone().add(V(-Math.sin(th), -Math.cos(th), 0).multiplyScalar(PH[f][s])); pts.push(mir(p.clone())); } if (!f) tip = pts[3].clone().add(V(0, 0, -0.012)); gl.chain(pts, FR); });
+  const th = TO.map((a, k) => mir(a.clone().lerp(TF[k], thumb)));
+  if (meet) { th[3].lerp(tip, meet); th[2].lerp(th[1].clone().lerp(tip, 0.6), meet * 0.8); }
+  gl.chain(th, [0.012, 0.011, 0.0095, 0.0085]);
   gl.palm.position.copy(mir(V(0.034, 0.032, 0))); gl.palm.quaternion.setFromRotationMatrix(_m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0)));
   gl.heel(); gl.end();
 }
@@ -411,7 +415,7 @@ let active = pads[1];
 function updatePads() {
   for (const p of pads) {
     p.act = null; p.line.visible = p.dot.visible = false; if (!p.src) { p.gc.group.visible = p.gh.group.visible = false; continue; }
-    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || []; ctrlGlove(p.gc, b[0]?.value || 0, b[1]?.value || 0, p.src.handedness === 'left'); }
+    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || []; ctrlGlove(p.gc, b[0]?.value || 0, b[1]?.value || 0, b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, p.src.handedness === 'left'); }
     if (busy || !p.ctrl.visible) continue;
     p.ctrl.updateWorldMatrix(true, false); ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld); ray.ray.direction.set(0, 0, -1).transformDirection(p.ctrl.matrixWorld);
     const h = pick(); p.act = h?.object.userData.act || null; p.line.visible = true; p.line.scale.z = h ? h.distance : 1.2; p.line.material.opacity = h ? 0.8 : 0.3; if (h) { p.dot.position.copy(h.point); p.dot.visible = true; }
