@@ -6599,7 +6599,7 @@ function drawStepFocus(g, W, k, vr, idxs, tag, info) {
     if (tag) { g.fillStyle = '#cfe3f2'; g.font = 'bold 32px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(tag, W - 34, 430, W - 120 - idxs.length * 74); }
   }
   const rows = info.filter(([t]) => t).map(([t, c]) => [t.replace(/\s{3,}/g, ' | '), c]);
-  if (rows.length) drawFitted(g, fitLines(g, rows.map(r => r[0]), W - 68, 114, 36, 26), 34, 474, 114, W - 68, rows.map(r => r[1]));
+  if (rows.length) drawFitted(g, fitLines(g, rows.map(r => r[0]), W - 68, 114, 36, 24), 34, 474, 114, W - 68, rows.map(r => r[1]));
   g.textAlign = 'left';
 }
 function drawProcPanel() {
