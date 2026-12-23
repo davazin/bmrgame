@@ -2,6 +2,7 @@
 // O index.html carrega o resultado (sala/sala.js) sob demanda; se falhar, o menu 2D continua funcionando sozinho.
 // Gerar de novo:  cd tools && npm install && npm run sala
 import * as THREE from 'three';
+import { MaoLuva } from './mao-luva.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -361,44 +362,22 @@ function pulse(src, k, ms) { try { src?.gamepad?.hapticActuators?.[0]?.pulse(k, 
 
 // ---------- luvas (padrão dos jogos: só as luvas, nunca braços) ----------
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
-const _d = V(0, 0, 0), _s = V(0, 0, 0), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _w = V(0, 0, 0);
-// punho maciço: peça única, fechada nas duas pontas (+Z = do pulso para o cotovelo), igual ao dos jogos
-const CUFF_GEO = new THREE.LatheGeometry([[0, -0.034], [0.012, -0.033], [0.018, -0.028], [0.0235, -0.014], [0.0268, 0.002], [0.0278, 0.02], [0.0284, 0.045], [0.03, 0.075], [0.0318, 0.098], [0.0316, 0.104], [0.0295, 0.1095], [0.0245, 0.1135], [0.015, 0.1158], [0, 0.1165]].map(p => new THREE.Vector2(...p)), 24).scale(1, 1, 0.78).rotateX(Math.PI / 2);
 class Glove {
-  constructor(parent) {
-    this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group);
-    const m = mat(0x5b8fe3, { roughness: 0.42 });
-    this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, 32); this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14), m, 32);
-    this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), m); this.cuff = new THREE.Mesh(CUFF_GEO, m);
-    for (const o of [this.spheres, this.cyls, this.palm, this.cuff]) { o.frustumCulled = false; this.group.add(o); }
-  }
-  begin() { this.ns = this.nc = 0; this.group.visible = true; }
-  sphere(p, r) { this.spheres.setMatrixAt(this.ns++, _m4.compose(p, _q.identity(), _s.setScalar(r))); }
-  bone(a, b, r) { _d.subVectors(b, a); const l = _d.length(); if (l < 1e-5) return; _q.setFromUnitVectors(UP, _d.divideScalar(l)); this.cyls.setMatrixAt(this.nc++, _m4.compose(_w.addVectors(a, b).multiplyScalar(0.5), _q, _s.set(r, l, r))); }
-  chain(p, r) { p.forEach((q, k) => { this.sphere(q, r[k]); if (k) this.bone(p[k - 1], q, Math.min(r[k - 1], r[k])); }); }
-  // base da mão arredondada + punho maciço (usa a pose da palma; q = direção do pulso; chamar antes de end)
-  heel(q = this.palm.quaternion) { const p = this.palm; this.spheres.setMatrixAt(this.ns++, _m4.compose(_w.set(0, 0, 0.034).applyQuaternion(p.quaternion).add(p.position), p.quaternion, _s.set(0.036, 0.0148, 0.023))); this.cuff.position.set(0, 0, 0.046).applyQuaternion(p.quaternion).add(p.position); this.cuff.quaternion.copy(q); }
-  end() { this.spheres.count = this.ns; this.cyls.count = this.nc; this.spheres.instanceMatrix.needsUpdate = this.cyls.instanceMatrix.needsUpdate = true; }
+  constructor(parent) { this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group); this.mao = new MaoLuva(this.group, mat(0x5b8fe3, { roughness: 0.42 })); }
 }
-const FR = [0.0095, 0.0088, 0.008, 0.0074], KN = [V(0.028, -0.014, -0.027), V(0.03, -0.018, -0.008), V(0.028, -0.015, 0.011), V(0.024, -0.01, 0.028)], PH = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]];
+const KN = [V(0.028, -0.014, -0.027), V(0.03, -0.018, -0.008), V(0.028, -0.015, 0.011), V(0.024, -0.01, 0.028)], PH = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]];
 const OPEN = [0.15, 0.2, 0.12], FIST = [0.65, 1.3, 0.95], TO = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0.006, -0.022, -0.06), V(-0.004, -0.045, -0.066)], TF = [V(0.032, 0.05, -0.022), V(0.02, 0.012, -0.045), V(0, -0.012, -0.048), V(-0.02, -0.026, -0.04)];
 // cada botão move só os seus dedos, como nos jogos: grip = 3 dedos, A/X = polegar, gatilho = indicador; A/X + gatilho = pinça
 function ctrlGlove(gl, trig, grip, thumb, left) {
-  const sx = left ? -1 : 1, mir = v => (v.x *= sx, v); gl.begin(); let tip = null;
+  const sx = left ? -1 : 1, mir = v => (v.x *= sx, v), dedos = []; gl.group.visible = true; let tip = null;
   const meet = thumb === 1 && grip < 0.5 ? Math.min(1, Math.max(0, (trig - 0.15) / 0.4)) : 0, ix = 0.12 + 0.85 * trig;
-  KN.forEach((k, f) => { const c = f ? 0.2 + 0.8 * grip : ix + (0.55 - ix) * meet; let p = k.clone(), th = 0; const pts = [mir(p.clone())]; for (let s = 0; s < 3; s++) { th += OPEN[s] + (FIST[s] - OPEN[s]) * c; p = p.clone().add(V(-Math.sin(th), -Math.cos(th), 0).multiplyScalar(PH[f][s])); pts.push(mir(p.clone())); } if (!f) tip = pts[3].clone().add(V(0, 0, -0.012)); gl.chain(pts, FR); });
+  KN.forEach((k, f) => { const c = f ? 0.2 + 0.8 * grip : ix + (0.55 - ix) * meet; let p = k.clone(), th = 0; const pts = [mir(p.clone())]; for (let s = 0; s < 3; s++) { th += OPEN[s] + (FIST[s] - OPEN[s]) * c; p = p.clone().add(V(-Math.sin(th), -Math.cos(th), 0).multiplyScalar(PH[f][s])); pts.push(mir(p.clone())); } if (!f) tip = pts[3].clone().add(V(0, 0, -0.012)); dedos.push(pts); });
   const th = TO.map((a, k) => mir(a.clone().lerp(TF[k], thumb)));
   if (meet) { th[3].lerp(tip, meet); th[2].lerp(th[1].clone().lerp(tip, 0.6), meet * 0.8); }
-  gl.chain(th, [0.012, 0.011, 0.0095, 0.0085]);
-  gl.palm.position.copy(mir(V(0.034, 0.032, 0))); gl.palm.quaternion.setFromRotationMatrix(_m4.makeBasis(V(0, 0, sx), V(sx, 0, 0), V(0, 1, 0)));
-  gl.heel(); gl.end();
+  gl.mao.controle(dedos, th, left);
 }
-function handGlove(gl, joints) {
-  const J = n => joints[n]?.position, R = (n, d) => (joints[n]?.jointRadius || d) * 1.08, w = J('wrist'), mm = joints['middle-finger-metacarpal'], mp = J('middle-finger-phalanx-proximal');
-  if (!w || !mm || !mp || !joints.wrist.visible) { gl.group.visible = false; return; } gl.begin();
-  for (const f of ['index', 'middle', 'ring', 'pinky']) { const n = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].map(s => `${f}-finger-${s}`); if (n.every(J)) gl.chain(n.map(J), n.map((q, k) => R(q, [0.009, ...FR][k]))); }
-  const t = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']; if (t.every(J)) gl.chain(t.map(J), t.map((q, k) => R(q, [0.012, 0.011, 0.0095, 0.0085][k])));
-  gl.palm.position.addVectors(w, mp).multiplyScalar(0.5); gl.palm.quaternion.copy(mm.quaternion); gl.heel(joints.wrist.quaternion); gl.end();
+function handGlove(gl, joints, left) {
+  gl.group.visible = !!joints.wrist?.visible; if (gl.group.visible) gl.mao.rastreada(joints, left);
 }
 
 // ---------- controles do VR ----------
@@ -415,7 +394,7 @@ let active = pads[1];
 function updatePads() {
   for (const p of pads) {
     p.act = null; p.line.visible = p.dot.visible = false; if (!p.src) { p.gc.group.visible = p.gh.group.visible = false; continue; }
-    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || []; ctrlGlove(p.gc, b[0]?.value || 0, b[1]?.value || 0, b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, p.src.handedness === 'left'); }
+    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints, p.src.handedness === 'left'); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || []; ctrlGlove(p.gc, b[0]?.value || 0, b[1]?.value || 0, b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, p.src.handedness === 'left'); }
     if (busy || !p.ctrl.visible) continue;
     p.ctrl.updateWorldMatrix(true, false); ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld); ray.ray.direction.set(0, 0, -1).transformDirection(p.ctrl.matrixWorld);
     const h = pick(); p.act = h?.object.userData.act || null; p.line.visible = true; p.line.scale.z = h ? h.distance : 1.2; p.line.material.opacity = h ? 0.8 : 0.3; if (h) { p.dot.position.copy(h.point); p.dot.visible = true; }
