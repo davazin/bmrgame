@@ -362,20 +362,22 @@ function pulse(src, k, ms) { try { src?.gamepad?.hapticActuators?.[0]?.pulse(k, 
 // ---------- luvas (padrão dos jogos: só as luvas, nunca braços) ----------
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const _d = V(0, 0, 0), _s = V(0, 0, 0), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _w = V(0, 0, 0);
+// punho maciço: peça única, fechada nas duas pontas (+Z = do pulso para o cotovelo), igual ao dos jogos
+const CUFF_GEO = new THREE.LatheGeometry([[0, -0.034], [0.012, -0.033], [0.018, -0.028], [0.0235, -0.014], [0.0268, 0.002], [0.0278, 0.02], [0.0284, 0.045], [0.03, 0.075], [0.0318, 0.098], [0.0316, 0.104], [0.0295, 0.1095], [0.0245, 0.1135], [0.015, 0.1158], [0, 0.1165]].map(p => new THREE.Vector2(...p)), 24).scale(1, 1, 0.78).rotateX(Math.PI / 2);
 class Glove {
   constructor(parent) {
     this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group);
     const m = mat(0x5b8fe3, { roughness: 0.42 });
     this.spheres = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, 32); this.cyls = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14), m, 32);
-    this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), m);
-    for (const o of [this.spheres, this.cyls, this.palm]) { o.frustumCulled = false; this.group.add(o); }
+    this.palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.092, 4, 0.0145), m); this.cuff = new THREE.Mesh(CUFF_GEO, m);
+    for (const o of [this.spheres, this.cyls, this.palm, this.cuff]) { o.frustumCulled = false; this.group.add(o); }
   }
   begin() { this.ns = this.nc = 0; this.group.visible = true; }
   sphere(p, r) { this.spheres.setMatrixAt(this.ns++, _m4.compose(p, _q.identity(), _s.setScalar(r))); }
   bone(a, b, r) { _d.subVectors(b, a); const l = _d.length(); if (l < 1e-5) return; _q.setFromUnitVectors(UP, _d.divideScalar(l)); this.cyls.setMatrixAt(this.nc++, _m4.compose(_w.addVectors(a, b).multiplyScalar(0.5), _q, _s.set(r, l, r))); }
   chain(p, r) { p.forEach((q, k) => { this.sphere(q, r[k]); if (k) this.bone(p[k - 1], q, Math.min(r[k - 1], r[k])); }); }
-  // base da mão fechada e arredondada, sem punho (usa a pose da palma; chamar antes de end)
-  heel() { const p = this.palm; this.spheres.setMatrixAt(this.ns++, _m4.compose(_w.set(0, 0, 0.034).applyQuaternion(p.quaternion).add(p.position), p.quaternion, _s.set(0.036, 0.0148, 0.023))); }
+  // base da mão arredondada + punho maciço (usa a pose da palma; q = direção do pulso; chamar antes de end)
+  heel(q = this.palm.quaternion) { const p = this.palm; this.spheres.setMatrixAt(this.ns++, _m4.compose(_w.set(0, 0, 0.034).applyQuaternion(p.quaternion).add(p.position), p.quaternion, _s.set(0.036, 0.0148, 0.023))); this.cuff.position.set(0, 0, 0.046).applyQuaternion(p.quaternion).add(p.position); this.cuff.quaternion.copy(q); }
   end() { this.spheres.count = this.ns; this.cyls.count = this.nc; this.spheres.instanceMatrix.needsUpdate = this.cyls.instanceMatrix.needsUpdate = true; }
 }
 const FR = [0.0095, 0.0088, 0.008, 0.0074], KN = [V(0.028, -0.014, -0.027), V(0.03, -0.018, -0.008), V(0.028, -0.015, 0.011), V(0.024, -0.01, 0.028)], PH = [[0.042, 0.026, 0.02], [0.046, 0.029, 0.021], [0.043, 0.027, 0.02], [0.034, 0.021, 0.018]];
@@ -392,7 +394,7 @@ function handGlove(gl, joints) {
   if (!w || !mm || !mp || !joints.wrist.visible) { gl.group.visible = false; return; } gl.begin();
   for (const f of ['index', 'middle', 'ring', 'pinky']) { const n = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].map(s => `${f}-finger-${s}`); if (n.every(J)) gl.chain(n.map(J), n.map((q, k) => R(q, [0.009, ...FR][k]))); }
   const t = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']; if (t.every(J)) gl.chain(t.map(J), t.map((q, k) => R(q, [0.012, 0.011, 0.0095, 0.0085][k])));
-  gl.palm.position.addVectors(w, mp).multiplyScalar(0.5); gl.palm.quaternion.copy(mm.quaternion); gl.heel(); gl.end();
+  gl.palm.position.addVectors(w, mp).multiplyScalar(0.5); gl.palm.quaternion.copy(mm.quaternion); gl.heel(joints.wrist.quaternion); gl.end();
 }
 
 // ---------- controles do VR ----------
