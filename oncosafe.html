@@ -6563,6 +6563,45 @@ function stepIcon(g, x, y, kind, n) {
     g.fillStyle = '#9aa3ab'; g.font = 'bold 17px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(String(n), x, y + 6); }
   g.restore();
 }
+// [LEITURA] texto do painel legível no óculos: quebra em linhas e usa a maior letra que couber na caixa (não espreme mais a frase numa linha só)
+function wrapLines(g, text, maxW) {
+  const out = []; let line = '';
+  for (const w of text.replace(/ ✓/g, '\u00a0✓').split(/[ \n]+/).filter(Boolean)) {   // o ✓ não fica sozinho na linha
+    const t = line ? line + ' ' + w : w;
+    if (line && g.measureText(t).width > maxW) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function fitLines(g, texts, maxW, maxH, max, min, weight = 'bold ') {   // texts: cada item começa em linha própria
+  for (let s = max; ; s -= 2) {
+    g.font = `${weight}${s}px system-ui, sans-serif`;
+    const lines = texts.flatMap((t, i) => wrapLines(g, t, maxW).map(l => ({ l, i }))), lh = Math.round(s * 1.18);
+    if (s <= min || (lines.length * lh <= maxH && lines.every(o => g.measureText(o.l).width <= maxW))) return { lines, lh, s };
+  }
+}
+function drawFitted(g, fit, x, y, h, maxW, colors) {                    // centraliza o bloco na altura h
+  const y0 = y + (h - fit.lines.length * fit.lh) / 2 + fit.s * 0.92;
+  g.textAlign = 'left';
+  fit.lines.forEach((o, n) => { g.fillStyle = colors[o.i] || colors[0]; g.fillText(o.l, x, y0 + n * fit.lh, maxW); });
+}
+// [LEITURA] só o passo atual aparece por extenso, num cartão grande; os outros da fase viram uma fileira de ícones, que dá lugar à dica
+function drawStepFocus(g, W, k, vr, idxs, tag, info) {
+  g.fillStyle = 'rgba(255,214,0,0.15)'; g.beginPath(); g.roundRect(18, 122, W - 36, 236, 22); g.fill();
+  g.fillStyle = '#ffd600'; g.beginPath(); g.roundRect(18, 122, 14, 236, [22, 0, 0, 22]); g.fill();
+  drawFitted(g, fitLines(g, [stepText(k, vr)], W - 104, 216, 64, 40), 54, 132, 216, W - 104, ['#ffffff']);
+  if (P.hint) {
+    g.fillStyle = 'rgba(255,183,77,0.2)'; g.beginPath(); g.roundRect(18, 370, W - 36, 98, 18); g.fill();
+    g.save(); g.translate(62, 420); g.scale(1.7, 1.7); stepIcon(g, 0, 0, 'warn'); g.restore();
+    drawFitted(g, fitLines(g, [T(P.hint)], W - 140, 90, 40, 28), 106, 374, 90, W - 140, ['#ffcc80']);
+  } else {
+    idxs.forEach((i, n) => { g.save(); g.translate(56 + n * 74, 419); g.scale(1.7, 1.7); stepIcon(g, 0, 0, i < k ? 'ok' : i === k ? 'now' : 'todo', i + 1); g.restore(); });
+    if (tag) { g.fillStyle = '#cfe3f2'; g.font = 'bold 32px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(tag, W - 34, 430, W - 120 - idxs.length * 74); }
+  }
+  const rows = info.filter(([t]) => t).map(([t, c]) => [t.replace(/\s{3,}/g, ' | '), c]);
+  if (rows.length) drawFitted(g, fitLines(g, rows.map(r => r[0]), W - 68, 114, 36, 24), 34, 474, 114, W - 68, rows.map(r => r[1]));
+  g.textAlign = 'left';
+}
 function drawProcPanel() {
   const vr = renderer.xr.isPresenting, k = P.step, id = curStep();
   const status = statusLine(), contam = contamLine();
@@ -6577,10 +6616,10 @@ function drawProcPanel() {
   g.clearRect(0, 0, W, H);
   g.fillStyle = 'rgba(16,22,30,0.92)'; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 28); g.fill();
   g.fillStyle = P.allDone ? (isOpen() ? '#8a3b1e' : '#1e8a4c') : isOpen() ? '#a4461b' : '#005b9a'; g.beginPath(); g.roundRect(4, 4, W - 8, 84, [28, 28, 0, 0]); g.fill();
-  g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 36px system-ui, sans-serif';
-  g.fillText(P.allDone ? T('PROCEDIMENTO CONCLUÍDO ✓') : stepLabel(k + 1, STEPS.length), 32, 58);
-  g.font = 'bold 24px system-ui, sans-serif'; g.textAlign = 'right';
-  g.fillText(T(isOpen() ? 'SISTEMA ABERTO' : 'SISTEMA FECHADO') + ' · ' + (P.allDone ? T(' · FIM').slice(3) : T(STEPS[k].fase).toUpperCase()), W - 30, 56);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 44px system-ui, sans-serif';
+  g.fillText(P.allDone ? T('PROCEDIMENTO CONCLUÍDO ✓') : stepLabel(k + 1, STEPS.length), 32, 62);
+  g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'right';
+  g.fillText(P.allDone ? T(' · FIM').slice(3) : T(STEPS[k].fase).toUpperCase(), W - 30, 59, 540);
   // barra de progresso
   g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(24, 100, W - 48, 10);
   g.fillStyle = '#5ee08a'; g.fillRect(24, 100, (W - 48) * Math.min(1, k / STEPS.length), 10);
@@ -6588,23 +6627,9 @@ function drawProcPanel() {
   const fase = STEPS[Math.min(k, STEPS.length - 1)].fase;
   const idxs = P.allDone ? [] : STEPS.map((s, i) => i).filter(i => STEPS[i].fase === fase);
   if (P.allDone) drawReportOnPanel(g, W);              // [RELATÓRIO] resumo no painel do VR
-  idxs.forEach((i, n) => {
-    const y = 160 + n * 58, done = i < k, now = i === k;
-    if (now) { g.fillStyle = 'rgba(255,214,0,0.14)'; g.fillRect(16, y - 38, W - 32, 52); }
-    stepIcon(g, 44, y - 11, done ? 'ok' : now ? 'now' : 'todo', i + 1);   // [POLIMENTO] ícones vetoriais nítidos
-    g.fillStyle = done ? '#a9e8c0' : now ? '#ffffff' : '#9aa3ab';
-    g.font = (now ? 'bold ' : '') + '24px system-ui, sans-serif'; g.fillText(stepText(i, vr), 80, y, W - 104);
-  });
-  if (P.hint && !P.allDone) {
-    g.fillStyle = 'rgba(255,183,77,0.16)'; g.fillRect(16, H - 156, W - 32, 44);
-    stepIcon(g, 44, H - 134, 'warn'); g.textAlign = 'left';
-    g.fillStyle = '#ffcc80'; g.font = 'bold 24px system-ui, sans-serif'; g.fillText(T(P.hint), 68, H - 126, W - 96);
-  }
   // contaminação (aerossol): em destaque no sistema aberto, zero no fechado
-  if (!P.allDone) {
-  g.fillStyle = isOpen() ? (P.contam > 0 ? '#ff8a65' : '#cfe3f2') : '#7fe0a6'; g.font = 'bold 24px system-ui, sans-serif'; g.fillText(T(contam), 32, H - 74, W - 60);
-  g.fillStyle = '#cfe3f2'; g.font = '24px system-ui, sans-serif'; g.fillText(T(P.allDone ? (isOpen() ? 'Bolsa pronta · compare com o sistema fechado (botão na mesa).' : 'Bolsa pronta e embalada · capela limpa · zero aerossol.') : status), 32, H - 30, W - 60);
-  }
+  if (!P.allDone) drawStepFocus(g, W, k, vr, idxs, T(isOpen() ? 'SISTEMA ABERTO' : 'SISTEMA FECHADO'),
+    [[T(contam), isOpen() ? (P.contam > 0 ? '#ff8a65' : '#cfe3f2') : '#7fe0a6'], [T(status), '#ffffff']]);
   panelTex.needsUpdate = true;
   countEl.textContent = P.allDone ? T('Procedimento concluído') + ' ✓' : stepText(k, vr);      // [MENU] cartão do passo
   document.getElementById('stepNum').textContent = P.allDone ? T('CONCLUÍDO') : stepLabel(k + 1, STEPS.length);
