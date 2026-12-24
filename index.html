@@ -301,7 +301,7 @@ const MENU_MUSIC = (() => {
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
-const GAME_BYTES = { 'oncosafe.html': 16016884, 'oncokit.html': 9057805 };
+const GAME_BYTES = { 'oncosafe.html': 16020868, 'oncokit.html': 9061448 };
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
   try {
@@ -340,7 +340,7 @@ addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList
 // ===================== [SALA-VR] sala clínica: fundo 3D do menu e menu dentro do VR (tools/menu/sala.js) =====================
 // Carrega depois do menu 2D. Sem WebGL ou sem o arquivo da sala, o menu 2D segue funcionando como antes.
 // Versão nova publicada: quem está com o menu antigo (aba aberta ou cache) recebe a atual sozinho, sem limpar nada.
-const VERSION = 'cca1640ae000';
+const VERSION = 'a0a330c9a3d3';
 async function checkVersion() {
   try {
     if (window.BMR_XR_GRANTED || window.SALA?.inUse() || go.classList.contains('on')) return;
