@@ -6,6 +6,7 @@
   "scripts": {
     "embutir": "node embutir-bibliotecas.mjs ../oncosafe.html",
     "embutir:oncokit": "node embutir-bibliotecas.mjs ../oncokit.html",
+    "produtos": "node menu/extrair-produtos.mjs",
     "sala": "esbuild menu/sala.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=../sala/sala.js"
   },
   "devDependencies": {

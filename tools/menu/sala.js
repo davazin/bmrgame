@@ -3,6 +3,7 @@
 // Gerar de novo:  cd tools && npm install && npm run sala
 import * as THREE from 'three';
 import { MaoLuva } from './mao-luva.js';
+import { exposicao } from './produtos.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -245,7 +246,7 @@ function updateLights(dt) {
 }
 // sombra de contato e anel de luz no piso de cada estação
 const blob = tex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 8, 64, 64, 64); r.addColorStop(0, 'rgba(20,30,38,.55)'); r.addColorStop(1, 'rgba(20,30,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
-for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [-3, 1.35, 0.9, 1.7, 0], [-1.55, 2.2, 1.1, 1.1, 0], [-0.45, 2.2, 1.1, 1.1, 0], [2.95, 2.35, 0.6, 0.6, 0]]) {
+for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [-3, 1.35, 0.9, 1.7, 0], [-1.55, 2.2, 1.1, 1.1, 0], [-0.45, 2.2, 1.1, 1.1, 0], [2.95, 2.35, 0.6, 0.6, 0], [-0.43, -0.86, 0.75, 0.65, 0.32], [0.43, -0.86, 0.75, 0.65, -0.32]]) {
   const m = plane(w, d, blob, x, 0.004, z, 0, { transparent: true, depthWrite: false }); m.rotation.set(-Math.PI / 2, 0, ry);
 }
 
@@ -307,6 +308,9 @@ function drawSoon() {
 const title = canvasPanel(1.9, 0.12, 1520, 96, signs, { transparent: true }); title.position.set(0, 2.31, -0.405);
 function drawTitle() { const g = title.userData.g; g.clearRect(0, 0, 1520, 96); g.fillStyle = '#0b2d4a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 58px ${FT}`; g.fillText('BMR VR GAMES  ·  ' + MENU.t('pickT'), 760, 50, 1500); title.userData.t.needsUpdate = true; }
 
+// ---------- produtos em exposição ----------
+const expo = exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap });
+
 // barra sobre o balcão: idioma, música e sair do VR
 const bar = new THREE.Group(); bar.position.set(0, deskTop + 0.075, ROOM.minZ + 0.52); bar.rotation.x = -0.42; scene.add(bar);
 const barBack = new THREE.Mesh(new RoundedBoxGeometry(1.66, 0.17, 0.03, 3, 0.014), mat(0x20262b, { roughness: 0.4 })); barBack.position.z = -0.018; bar.add(barBack);
@@ -324,7 +328,7 @@ function drawBtn(b) {
 ['pt', 'en', 'es'].forEach((l, i) => addBtn(-0.71 + i * 0.185, 0.17, () => l.toUpperCase(), () => MENU.lang === l, () => MENU.setLang(l)));
 addBtn(0.05, 0.42, () => '♪ ' + MENU.t('music') + (MENU.music.on ? ' ✓' : ''), () => MENU.music.on, () => { MENU.music.toggle(); btns.forEach(drawBtn); });
 addBtn(0.545, 0.5, () => MENU.t('exitVr'), () => false, () => renderer.xr.getSession()?.end(), () => renderer.xr.isPresenting);   // no computador, quem volta é o botão da página
-function redraw() { drawCard('safe'); drawCard('kit'); drawSoon(); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
+function redraw() { expo.redraw(); drawCard('safe'); drawCard('kit'); drawSoon(); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
 
 // tela de carregamento: aparece no lugar dos cartões depois da escolha
 const load = canvasPanel(1.7, 0.95, 1360, 760, signs, { transparent: true }); load.position.set(0, 1.62, 0.12); load.visible = false;
@@ -336,7 +340,7 @@ function drawLoad(id, p, txt) {
 }
 let busy = false;
 async function choose(id) {
-  if (busy) return; busy = true; setHover(null);
+  if (busy) return; busy = true; setHover(null); expo.dropAll();
   const vr = renderer.xr.isPresenting;
   for (const c of Object.values(cards)) c.p.visible = false; bar.visible = false; load.visible = true; drawLoad(id, 0, '');
   MENU.hush(); MENU.music.stop(1.5); let last = -1;
@@ -386,16 +390,31 @@ const pads = [0, 1].map(i => {
   const line = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0028, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4fd1ff, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); line.visible = false; line.frustumCulled = false; ctrl.add(line);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false })); dot.renderOrder = 50; dot.visible = false; scene.add(dot);
   const p = { ctrl, line, dot, src: null, act: null, gc: new Glove(grip), gh: new Glove(rig), hand };
-  ctrl.addEventListener('connected', e => { p.src = e.data; }); ctrl.addEventListener('disconnected', () => { p.src = null; p.act = null; });
-  ctrl.addEventListener('selectstart', () => { active = p; MENU.music.start(); updatePads(); if (p.act?.click) { MENU.sfx.click(); pulse(p.src, 0.5, 35); p.act.click(); } });
+  ctrl.addEventListener('connected', e => { p.src = e.data; }); ctrl.addEventListener('disconnected', () => { p.src = null; p.act = null; p.grip = false; if (p.prod) letGo(p); });
+  ctrl.addEventListener('squeezestart', () => { p.grip = true; if (p.src?.hand || p.prod) return; updatePads(); if (p.act?.prod) grab(p, 'grip'); });
+  ctrl.addEventListener('squeezeend', () => { p.grip = false; if (p.prod?.hold.how === 'grip') letGo(p); });
+  ctrl.addEventListener('selectend', () => { if (p.prod?.hold.how !== 'select') return; if (p.grip) p.prod.hold.how = 'grip'; else letGo(p); });   // passou do gatilho para o grip: continua na mão
+  ctrl.addEventListener('selectstart', () => { active = p; MENU.music.start(); updatePads(); if (p.act?.prod) grab(p, 'select'); else if (p.act?.click) { MENU.sfx.click(); pulse(p.src, 0.5, 35); p.act.click(); } });
   return p;
 });
 let active = pads[1];
+// ponto de pega: entre as pontas do polegar e do indicador (mão rastreada) ou no meio da luva (controle)
+function anchorOf(p) {
+  const j = p.hand.joints; if (p.src.hand) return j['thumb-tip'] && j['index-finger-tip'] ? j['thumb-tip'].getWorldPosition(V(0, 0, 0)).lerp(j['index-finger-tip'].getWorldPosition(V(0, 0, 0)), 0.5) : null;
+  p.gc.group.updateWorldMatrix(true, false); return p.gc.group.localToWorld(V(0, -0.03, -0.03));
+}
+function grab(p, how) {
+  const left = p.src.handedness === 'left', hand = !!p.src.hand, anchor = anchorOf(p); if (!anchor) return;
+  MENU.sfx.click(); pulse(p.src, 0.5, 35); const it = p.act.prod; setHover(null); camera.getWorldPosition(head);
+  expo.take(it, p, how, { frame: hand ? p.hand.joints.wrist : p.gc.group, anchor, left, canon: !hand }, head); p.act = null;
+}
+function letGo(p) { expo.drop(p.prod); pulse(p.src, 0.2, 20); }
 function updatePads() {
   for (const p of pads) {
     p.act = null; p.line.visible = p.dot.visible = false; if (!p.src) { p.gc.group.visible = p.gh.group.visible = false; continue; }
-    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints, p.src.handedness === 'left'); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || []; ctrlGlove(p.gc, b[0]?.value || 0, b[1]?.value || 0, b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, p.src.handedness === 'left'); }
-    if (busy || !p.ctrl.visible) continue;
+    if (p.src.hand) { p.gc.group.visible = false; handGlove(p.gh, p.hand.joints, p.src.handedness === 'left'); } else { p.gh.group.visible = false; const b = p.src.gamepad?.buttons || [], w = p.prod ? 0.72 : 0; ctrlGlove(p.gc, Math.max(w, b[0]?.value || 0), w || b[1]?.value || 0, w ? 0.9 : b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, p.src.handedness === 'left'); }
+    if (busy || p.prod || !p.ctrl.visible) continue;
+    const a = anchorOf(p), n = a && expo.near(a); if (n) { p.act = n.act; continue; }   // encostou no produto: pega direto, sem o raio
     p.ctrl.updateWorldMatrix(true, false); ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld); ray.ray.direction.set(0, 0, -1).transformDirection(p.ctrl.matrixWorld);
     const h = pick(); p.act = h?.object.userData.act || null; p.line.visible = true; p.line.scale.z = h ? h.distance : 1.2; p.line.material.opacity = h ? 0.8 : 0.3; if (h) { p.dot.position.copy(h.point); p.dot.visible = true; }
   }
@@ -403,22 +422,24 @@ function updatePads() {
 }
 let recenter = 0, turnLatch = false, clickLatch = false;
 const head = V(0, 0, 0), dir = V(0, 0, 0);
+// Posição da cabeça no VR: usar "camera". Antes de desenhar o quadro, renderer.xr.getCamera() ainda não soma o deslocamento do rig.
 function placePlayer() {                                   // de frente para as telas; sentado, a sala sobe para o olho ficar a 1,35 m
-  const cam = renderer.xr.getCamera(); rig.updateMatrixWorld(true); cam.updateMatrixWorld(true); cam.getWorldPosition(head); const l = rig.worldToLocal(head.clone()); cam.getWorldDirection(dir);
+  const cam = camera; rig.updateMatrixWorld(true); cam.getWorldPosition(head); const l = rig.worldToLocal(head.clone()); cam.getWorldDirection(dir);
   rig.rotation.y -= Math.atan2(-dir.x, -dir.z); const o = V(l.x, 0, l.z).applyAxisAngle(UP, rig.rotation.y); rig.position.set(HOME.x - o.x, l.y < 1.35 ? 1.35 - l.y : 0, HOME.z - o.z);
 }
 function move(dt) {
   if (recenter > 0 && --recenter === 0) placePlayer(); let press = false;
-  for (const s of renderer.xr.getSession().inputSources) { const g = s.gamepad; if (!g || s.hand) continue; const x = g.axes[2] || 0, y = g.axes[3] || 0, cam = renderer.xr.getCamera();
+  for (const s of renderer.xr.getSession().inputSources) { const g = s.gamepad; if (!g || s.hand) continue; const x = g.axes[2] || 0, y = g.axes[3] || 0, cam = camera;
     if (s.handedness === 'left') { if (g.buttons[3]?.pressed) press = true;
       if (Math.hypot(x, y) > 0.15) { cam.getWorldDirection(dir); dir.y = 0; dir.normalize(); const dx = (-dir.x * y - dir.z * x) * 1.4 * dt, dz = (-dir.z * y + dir.x * x) * 1.4 * dt; cam.getWorldPosition(head);
+        if (expo.blocks(head.x + dx, head.z + dz, head.x, head.z)) continue;
         if (Math.abs(head.x + dx) < 1.6 || Math.abs(head.x + dx) < Math.abs(head.x)) rig.position.x += dx; if ((head.z + dz > -1.0 && head.z + dz < 1.6) || Math.abs(head.z + dz - 0.3) < Math.abs(head.z - 0.3)) rig.position.z += dz; } }
     else if (Math.abs(x) > 0.7 && !turnLatch) { turnLatch = true; const a = -Math.sign(x) * Math.PI / 6; cam.getWorldPosition(head); head.y = rig.position.y; rig.position.sub(head).applyAxisAngle(UP, a).add(head); rig.rotation.y += a; } else if (Math.abs(x) < 0.3) turnLatch = false; }
   if (press && !clickLatch) placePlayer(); clickLatch = press;
 }
 async function enterVR() {
   const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking', 'layers'] });
-  s.addEventListener('end', () => { rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); for (const p of pads) { p.line.visible = p.dot.visible = false; } setHover(null); MENU.vr(false); if (!busy) reset(); camera.fov = 62; resize(); });
+  s.addEventListener('end', () => { rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); for (const p of pads) { p.line.visible = p.dot.visible = false; } setHover(null); expo.dropAll(true); MENU.vr(false); if (!busy) reset(); camera.fov = 62; resize(); });
   await renderer.xr.setSession(s); recenter = 3; MENU.vr(true); redraw();
 }
 
@@ -428,14 +449,14 @@ const el = renderer.domElement, ndc = new THREE.Vector2();
 const aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, camera); return pick(); };
 el.addEventListener('pointerdown', e => { if (!look.on) return; look.drag = { x: e.clientX, y: e.clientY, m: 0 }; el.setPointerCapture(e.pointerId); });
 el.addEventListener('pointermove', e => { if (!look.on || renderer.xr.isPresenting) return; const d = look.drag;
-  if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; d.m += Math.abs(dx) + Math.abs(dy); d.x = e.clientX; d.y = e.clientY; if (d.m > 6) { look.ty += dx * 0.0032; look.tp = THREE.MathUtils.clamp(look.tp + dy * 0.0032, -0.9, 0.7); } }
+  if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; d.m += Math.abs(dx) + Math.abs(dy); d.x = e.clientX; d.y = e.clientY; if (d.m > 6 && expo.flat) expo.spin(dx, dy); else if (d.m > 6) { look.ty += dx * 0.0032; look.tp = THREE.MathUtils.clamp(look.tp + dy * 0.0032, -0.9, 0.7); } }
   else { const h = aim(e); setHover(h?.object.userData.act || null); el.style.cursor = h?.object.userData.act.click ? 'pointer' : h ? 'default' : 'grab'; } });
-el.addEventListener('pointerup', e => { const d = look.drag; look.drag = null; if (!look.on || !d || d.m > 6) return; const h = aim(e); if (h?.object.userData.act.click) { MENU.sfx.click(); h.object.userData.act.click(); } });
-function explore(on) { look.on = on; look.ty = look.tp = look.yaw = look.pitch = 0; setHover(null); if (on) redraw(); }
+el.addEventListener('pointerup', e => { const d = look.drag; look.drag = null; if (!look.on || !d || d.m > 6) return; const act = aim(e)?.object.userData.act, was = expo.flat; if (was) expo.drop(was); if (act?.click && act.prod !== was) { MENU.sfx.click(); act.click(); } });
+function explore(on) { look.on = on; look.ty = look.yaw = 0; look.tp = look.pitch = on ? -0.1 : 0; setHover(null); expo.dropAll(!on); if (on) redraw(); }
 function resize() { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1.25 ? Math.min(112, 2 * Math.atan(Math.tan(0.7) / camera.aspect) * 180 / Math.PI) : 62; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
 addEventListener('resize', resize);
 function flatCamera(t, dt) {
-  if (look.on) { const k = Math.min(1, dt * 12); look.yaw += (look.ty - look.yaw) * k; look.pitch += (look.tp - look.pitch) * k; camera.position.set(0, 1.6, camera.aspect > 1.45 ? 0.35 : 0.75); camera.rotation.set(look.pitch, look.yaw, 0); return; }
+  if (look.on) { const k = Math.min(1, dt * 12); look.yaw += (look.ty - look.yaw) * k; look.pitch += (look.tp - look.pitch) * k; camera.position.set(0, 1.6, 0.75); camera.rotation.set(look.pitch, look.yaw, 0); return; }
   const a = CALM ? 0 : Math.sin(t * 0.08) * 0.5; camera.position.set(Math.sin(a) * 1.1, 1.7, 1.75); camera.lookAt(-Math.sin(a) * 0.9, 1.25, -1.2);
 }
 
@@ -467,8 +488,8 @@ function frame() {
   if (t - monT > 0.066) { monT = t; drawMonitor(t); }
   const d = new Date(), c = scene.userData.clock, s = d.getSeconds(), m = d.getMinutes() + s / 60; c.s.rotation.z = -s * Math.PI / 30; c.m.rotation.z = -m * Math.PI / 30; c.h.rotation.z = -(d.getHours() % 12 + m / 60) * Math.PI / 6;
   for (const k of Object.values(cards)) { k.k += ((k.hover ? 1 : 0) - k.k) * Math.min(1, dt * 12); k.p.position.z = k.k * (k.base ? 0.04 : 0.07) + (k.base ? 0.02 : 0); k.p.scale.setScalar((k.base || CS) * (1 + k.k * 0.03)); if (k.ring) k.ring.material.opacity = 0.25 + k.k * 0.65; }
-  updateLights(dt);
-  const f = fade.material; f.opacity += Math.sign(fade.to - f.opacity) * Math.min(Math.abs(fade.to - f.opacity), dt * 3); fade.visible = f.opacity > 0.002; if (fade.visible) (vr ? renderer.xr.getCamera() : camera).getWorldPosition(fade.position);
+  updateLights(dt); expo.update(t, dt, camera, vr, camera.aspect < 1.25);
+  const f = fade.material; f.opacity += Math.sign(fade.to - f.opacity) * Math.min(Math.abs(fade.to - f.opacity), dt * 3); fade.visible = f.opacity > 0.002; if (fade.visible) camera.getWorldPosition(fade.position);
   renderer.render(scene, camera);
 }
 resize(); redraw();
@@ -480,4 +501,4 @@ renderer.setAnimationLoop(frame);
 const inUse = () => busy || renderer.xr.isPresenting;
 export { enterVR, explore, redraw, reset, inUse };
 export const canvas = el;
-export const debug = { renderer, scene, camera, rig, cards, btns, stations, look, frame };
+export const debug = { renderer, scene, camera, rig, cards, btns, stations, look, frame, expo, pads };

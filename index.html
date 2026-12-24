@@ -190,6 +190,9 @@ const TX = {
   leave: ['← Voltar ao menu', '← Back to menu', '← Volver al menú'], exitVr: ['Sair do VR', 'Exit VR', 'Salir del VR'],
   vrFail: ['Não foi possível abrir o VR. Tente de novo ou escolha o treinamento abaixo.', 'Could not open VR. Try again or choose a training below.', 'No se pudo abrir el VR. Inténtalo de nuevo o elige el entrenamiento abajo.'],
   soon: ['Em breve', 'Coming soon', 'Próximamente'], soonT: ['Novos treinamentos', 'New trainings', 'Nuevos entrenamientos'],
+  takeIt: ['Pegue na mão e ouça', 'Pick it up and listen', 'Tómalo y escucha'], scaled: ['modelo ampliado 2×', 'model at 2× scale', 'modelo ampliado 2×'],
+  giveVr: ['Solte para devolver ao pedestal', 'Let go to return it to the stand', 'Suéltalo para devolverlo al pedestal'],
+  giveFlat: ['Arraste para girar · clique para devolver', 'Drag to turn · click to return', 'Arrastra para girar · clic para devolver'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
 };
 const LANGS = ['pt', 'en', 'es'];
@@ -298,7 +301,7 @@ const MENU_MUSIC = (() => {
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
-const GAME_BYTES = { 'oncosafe.html': 16016884, 'oncokit.html': 9057805 };
+const GAME_BYTES = { 'oncosafe.html': 16020868, 'oncokit.html': 9061448 };
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
   try {
@@ -337,7 +340,7 @@ addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList
 // ===================== [SALA-VR] sala clínica: fundo 3D do menu e menu dentro do VR (tools/menu/sala.js) =====================
 // Carrega depois do menu 2D. Sem WebGL ou sem o arquivo da sala, o menu 2D segue funcionando como antes.
 // Versão nova publicada: quem está com o menu antigo (aba aberta ou cache) recebe a atual sozinho, sem limpar nada.
-const VERSION = 'd54265956f5b';
+const VERSION = 'a0a330c9a3d3';
 async function checkVersion() {
   try {
     if (window.BMR_XR_GRANTED || window.SALA?.inUse() || go.classList.contains('on')) return;
@@ -362,6 +365,12 @@ function welcome() {
   hush(); const a = voice = new Audio(`sala/voz-${LANG}.ogg`); a.onended = a.onerror = () => { if (voice === a) hush(); };
   setTimeout(() => { if (voice === a) { MENU_MUSIC.duck(true); a.play().catch(() => { if (voice === a) hush(); }); } }, 900);
 }
+// Fala de um produto em exposição: também segue a chave "Narração" dos jogos (o texto aparece no cartão de qualquer jeito)
+function say(name) {
+  hush(); try { if (localStorage.getItem('bmr_voz') === '0') return; } catch (e) {}
+  const a = voice = new Audio(`sala/${name}-${LANG}.ogg`); a.onended = a.onerror = () => { if (voice === a) hush(); };
+  MENU_MUSIC.duck(true); a.play().catch(() => { if (voice === a) hush(); });
+}
 window.MENU = {
   logo: getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''),
   sfx: SFX, music: MENU_MUSIC, setLang, explore, get lang() { return LANG; },
@@ -369,7 +378,7 @@ window.MENU = {
   meta: id => `≈ ${MINUTES[id]} min`,
   preload: (id, onP) => preloadGame(HREF[id], (p, got, size) => onP(p, size ? `${Math.round(p * 100)}%` : '')),
   open: (id, vr) => { location.href = HREF[id] + (vr ? '?menu&vr' : '?menu'); },
-  hush,
+  hush, say,
   vr: on => { if (!on) hush(); if (on) { if (!BACK) welcome(); MENU_MUSIC.start(); document.body.classList.remove('explore'); SALA.explore(false); } },
 };
 (async () => {
