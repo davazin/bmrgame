@@ -1,0 +1,12 @@
+{
+  "safe": {
+    "pt": "Este é o OncoSafe, dispositivo de sistema fechado para o preparo de quimioterápicos. Aqui ele está encaixado em um frasco. Ele perfura o septo, recebe a seringa no conector, e o balão ajuda a equilibrar a pressão. Assim, o medicamento não escapa em aerossol.",
+    "en": "This is OncoSafe, a closed system device for preparing chemotherapy drugs. Here it is fitted onto a vial. It pierces the septum, takes the syringe on its connector, and the balloon helps balance the pressure. That way, the drug does not escape as aerosol.",
+    "es": "Este es el OncoSafe, dispositivo de sistema cerrado para la preparación de quimioterápicos. Aquí está encajado en un vial. Perfora el septo, recibe la jeringa en el conector, y el globo ayuda a equilibrar la presión. Así, el medicamento no escapa en aerosol."
+  },
+  "kit": {
+    "pt": "Este é o OncoKit, o kit estéril para a punção do cateter totalmente implantado, o port. Em uma só bandeja, ele reúne luvas, campo fenestrado, clorexidina, agulha MiniLoc, seringa com soro fisiológico, conector OncoSafe, protetor cutâneo, tiras adesivas e etiqueta.",
+    "en": "This is OncoKit, the sterile kit for accessing a totally implanted catheter, the port. In a single tray, it brings together gloves, a fenestrated drape, chlorhexidine, a MiniLoc needle, a saline syringe, an OncoSafe connector, a skin protectant, adhesive strips and a label.",
+    "es": "Este es el OncoKit, el kit estéril para la punción del catéter totalmente implantado, el port. En una sola bandeja reúne guantes, campo fenestrado, clorhexidina, aguja MiniLoc, jeringa con suero fisiológico, conector OncoSafe, protector cutáneo, tiras adhesivas y etiqueta."
+  }
+}
