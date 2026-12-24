@@ -1761,9 +1761,10 @@ function release(i) {
   wakeAll();
   fx('release', null, [i]);
 }
-function pulse(i, strength, ms) {
+function vibra(i, strength, ms) {
   try { sources[i]?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch (e) {}
 }
+function pulse(i, strength, ms) { if (performance.now() >= sinalMao[i].ate) vibra(i, strength, ms); }   // [SINAIS] vibração miúda não corta um sinal
 function trackHistory(time) {
   for (let i = 0; i < 2; i++) {
     if (!held[i]) continue;
@@ -2200,7 +2201,6 @@ const SFX = {
   liga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1000, 0.1, 0.05, 'square', 0.02); tone(o, t, 1500, 0.15, 0.05, 'square', 0.13); }),
   desliga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1500, 0.1, 0.05, 'square', 0.02); tone(o, t, 1000, 0.15, 0.05, 'square', 0.13); }),
   alarme: pos => sfxAt(pos, (o, t) => { tone(o, t, 2700, 0.17, 0.07, 'square'); tone(o, t, 2150, 0.17, 0.07, 'square', 0.2); }),   // [SOM] bipe duplo (alto-baixo)
-  erro: pos => sfxAt(pos, (o, t) => { tone(o, t, 196, 0.12, 0.12, 'square'); tone(o, t, 165, 0.16, 0.12, 'square', 0.15); }),       // [SOM] erro: dois tons graves
   bolha: (pos, k) => sfxAt(pos, (o, t) => { const f = 420 + Math.random() * 500, oo = actx.createOscillator(), g = actx.createGain();
     oo.frequency.setValueAtTime(f, t); oo.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.035);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03 + 0.06 * k, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
@@ -2486,9 +2486,7 @@ const FX = {
   rip:     { snd: (o, t) => { for (let g = 0; g < 14; g++) noiseHit(o, t + g * 0.016 + Math.random() * 0.008, 3000 + Math.random() * 6000, 2.5, 0.02, 0.12); noiseHit(o, t, 900, 1, 0.08, 0.08); }, hap: [0.95, 80] },
   press:   { snd: (o, t, k) => { noiseHit(o, t, 500 + 400 * k, 4, 0.03, 0.015 + 0.03 * k); },          hap: k => [0.12 + 0.55 * k, 22] },
   pop:     { snd: (o, t) => { noiseHit(o, t, 700, 2, 0.04, 0.18); tone(o, t, 300, 0.05, 0.06, 'triangle'); }, hap: [0.6, 40] },
-  snap:    { snd: (o, t) => { noiseHit(o, t, 3800, 6, 0.012, 0.35); tone(o, t, 2100, 0.03, 0.12, 'square'); tone(o, t, 900, 0.05, 0.08, 'triangle', 0.01); }, hap: [1.0, 70] },
   ratchet: { snd: (o, t) => { noiseHit(o, t, 5200, 8, 0.008, 0.16); tone(o, t, 2600, 0.012, 0.05, 'square'); }, hap: [0.35, 14] },
-  seated:  { snd: (o, t) => { tone(o, t, 880, 0.09, 0.08, 'sine'); tone(o, t, 1320, 0.12, 0.08, 'sine', 0.08); }, hap: [0.7, 90] },
   wall:    { snd: () => {}, hap: k => [0.2 + 0.5 * k, 18] },
   button:  { snd: () => {}, hap: [0.7, 50] },                                   // botões físicos (capela, mesa)
   deny:    { snd: () => {}, hap: [0.15, 15] },                                  // ação recusada (ex.: tentar roubar da outra mão)
@@ -2506,6 +2504,56 @@ function fx(name, pos, hands = [0, 1], k = 1) {
   for (const i of hands) if (typeof i === 'number') pulse(i, Math.min(1, h[0] * GRAB.hapticIntensity), h[1]);   // [PEGADA2] intensidade global
 }
 
+// ===================== [SINAIS] encaixe certo, erro e contaminação: cada um com som e vibração próprios =====================
+// Dá para reconhecer sem olhar: encaixe = um "clac" firme · erro = dois toques fortes iguais · contaminação = tremor longo
+// que vai sumindo, só na mão que se contaminou. hap: [início ms, força, duração ms]. Um sinal não é cortado pelas vibrações
+// miúdas (pegar, encostar, soltar): no Quest cada pulso novo apaga o anterior.
+const SINAIS = {
+  encaixe:   { pri: 1, pausa: 0,    dur: 130, hap: [[0, 1, 60], [80, 0.35, 45]], snd: (o, t) => {
+    noiseHit(o, t, 3800, 5, 0.018, 0.38); tone(o, t, 180, 0.08, 0.26, 'triangle'); noiseHit(o, t + 0.05, 5200, 6, 0.014, 0.2); tone(o, t, 1568, 0.16, 0.05, 'sine', 0.05); } },
+  erro:      { pri: 2, pausa: 600,  dur: 290, hap: [[0, 0.95, 90], [170, 0.95, 110]], snd: (o, t) => {
+    tone(o, t, 196, 0.12, 0.12, 'square'); tone(o, t, 165, 0.16, 0.12, 'square', 0.17); } },
+  contamina: { pri: 3, pausa: 1500, dur: 700, hap: [0, 1, 2, 3, 4, 5, 6].map(k => [k * 95, 0.9 - k * 0.1, 50]), snd: (o, t) => {
+    for (const e of [0, 0.19, 0.38]) noiseHit(o, t + e, 5200, 0.8, 0.22, 0.16 - e * 0.2);   // chiado de spray + tom que treme e desce, no ritmo da vibração
+    const w = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), prof = actx.createGain();
+    w.type = 'triangle'; w.frequency.setValueAtTime(740, t); w.frequency.exponentialRampToValueAtTime(330, t + 0.65);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.02); g.gain.linearRampToValueAtTime(0.06, t + 0.45); g.gain.linearRampToValueAtTime(0.0001, t + 0.7);
+    const trem = actx.createGain(); trem.gain.value = 0.5; lfo.frequency.value = 10.5; prof.gain.value = 0.5;
+    lfo.connect(prof).connect(trem.gain); w.connect(trem).connect(g).connect(o);
+    w.start(t); lfo.start(t); w.stop(t + 0.75); lfo.stop(t + 0.75); } },
+};
+const sinalMao = [0, 1].map(() => ({ pri: 0, ate: 0, ult: {}, timers: [] })), sinalSom = {};
+// pos: Vector3 = som naquele ponto · null = som sem posição · false = só vibra (a cena já toca um som próprio)
+function sinal(nome, pos = null, hands = [0, 1]) {
+  if (jumping) return;
+  const s = SINAIS[nome], agora = performance.now(), livre = ult => agora - (ult[nome] ?? -1e9) >= s.pausa;
+  hands = hands.filter(i => typeof i === 'number' && livre(sinalMao[i].ult));
+  const som = pos !== false && livre(sinalSom);
+  for (const i of hands) sinalMao[i].ult[nome] = agora;
+  if (som) sinalSom[nome] = agora;
+  if (!hands.length && !som) return;
+  const p = pos ? pos.clone() : null;
+  const toca = () => {
+    const t = performance.now();
+    if (som) sfxAt(p, s.snd);
+    for (const i of hands) {
+      const m = sinalMao[i]; if (m.pri > s.pri && t < m.ate) continue;      // não corta um sinal mais importante
+      m.timers.forEach(clearTimeout); m.timers = []; m.pri = s.pri; m.ate = t + s.dur;
+      for (const [em, forca, ms] of s.hap) { const f = () => vibra(i, forca * GRAB.hapticIntensity, ms); if (em) m.timers.push(setTimeout(f, em)); else f(); }
+    }
+  };
+  if (s.pri < 3) return toca();
+  // a contaminação costuma nascer junto do encaixe (agulha no septo): espera o "clac" terminar para os dois serem sentidos
+  setTimeout(() => { const t = performance.now(), falta = Math.max(0, ...hands.map(i => sinalMao[i].pri < 3 ? sinalMao[i].ate - t : 0)); falta > 0 ? setTimeout(toca, falta + 40) : toca(); }, 30);
+}
+const maosOcupadas = () => { const h = [0, 1].filter(i => held[i]); return h.length ? h : [0, 1]; };
+// tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca uma vez por tentativa (não conta na nota)
+let foraDeHoraT = -1e9;
+function foraDeHora(t, ms) {
+  setHint(t, ms);
+  const agora = performance.now(); if (agora - foraDeHoraT > 700) sinal('erro', null, maosOcupadas());
+  foraDeHoraT = agora;
+}
 
 // ===================== [IDIOMA] Português / English / Español + narração em voz =====================
 let LANG = 'pt', voiceOn = true;
@@ -3451,7 +3499,7 @@ function duoRelease(i) {
   // as mãos nunca soltam no mesmo quadro: vale a posição de até 1/4 s atrás
   if (performance.now() - DUO.ready < 250 && !jumping) {
     if (curStep() === 'campo') { placeDrape(); return; }
-    setHint('Ainda não: siga o passo atual do painel.', 2500);
+    foraDeHora('Ainda não: siga o passo atual do painel.', 2500);
   }
   if (DUO.e[1 - k] >= 0) DUO.w[k] = 1;
   else { DUO.back = 0; for (const j of [0, 1]) DUO.from[j].copy(DUO.p[j]); }
@@ -3618,7 +3666,7 @@ function connectSyringe() {                        // seringa na extensão da ag
   n.children[0].add(vis); vis.position.set(-0.231, 0.0028, 0); vis.quaternion.identity();
   P.syrOn = 'agulha'; P.syr.userData.label.visible = false;
   if (items.includes(n)) rebuildBodyOf(n);
-  SFX.trava(luerWorld()); fx('snap', null, [0, 1]);
+  sinal('encaixe', luerWorld());
 }
 function detachSyringe() {                         // tira a seringa da extensão (passo OncoSafe)
   const s = P.syr, vis = P.syrVis, wp = new THREE.Vector3(), wq = new THREE.Quaternion();
@@ -3636,20 +3684,20 @@ function punctureNow() {                           // agulha fixa no reservatór
   P.punc = true; P.angleWarn = false;
   P.tubeMesh.material.color.setHex(0xeaf6ff); P.tubeMesh.material.opacity = 0.85;
   sfxAt(PORT, (o, t) => { noiseHit(o, t, 900, 2, 0.06, 0.25); tone(o, t, 140, 0.09, 0.12, 'triangle', 0.03); });
-  fx('seated', null, [0, 1]);
+  sinal('encaixe', false);
   if (!jumping) try { vfxPuncture(); } catch (e) {}   // [VISUAL3] agulha desce até o fundo, pele afunda
 }
 function connectOncoSafe() {
   const o = P.onco; consume(o);
   const g = new THREE.Group(); g.position.set(-0.168, 0.014, 0); g.rotation.z = Math.PI / 2; P.needle.children[0].add(g); oncoSafeShape(g);
-  P.safeOn = true; SFX.trava(luerWorld()); fx('snap', null, [0, 1]);
+  P.safeOn = true; sinal('encaixe', luerWorld());
 }
 function placeDrape() {
   if (!jumping) try { DRAPE.from = DUO.up && DUO.pts ? DUO.pts : duoFolded(P.campo); } catch (e) { DRAPE.from = null; }   // o pano assenta a partir de como estava na mão
-  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; fx('place', null, [0, 1]); SFX.pegar(PORT);
+  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false); SFX.pegar(PORT);
 }
-function applyDressing() { consume(P.tiras); P.needle.children[0].add(dressing); dressing.visible = true; P.fixed = true; fx('place', null, [0, 1]); SFX.trava(PORT); }
-function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; fx('place', null, [0, 1]); SFX.pegar(pront.getWorldPosition(new THREE.Vector3())); }
+function applyDressing() { consume(P.tiras); P.needle.children[0].add(dressing); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT); }
+function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3())); }
 function donGloves() {
   consume(P.luvas); P.gloves = true; setGloveColor(GLOVE_STERILE);
   sfxAt(null, (o, t) => { noiseHit(o, t, 1400, 1, 0.12, 0.12); noiseHit(o, t + 0.18, 1800, 1, 0.1, 0.1); });
@@ -3704,11 +3752,11 @@ let scrubT = 0;
 function onPick(it) {                              // item acabou de ser pego (mão ou mouse)
   if (typeof tut !== "undefined" && tut.step >= 0) return;   // durante o tutorial, só treino
   if (it === P.luvas) {
-    if (!reached('luvas')) { setHint(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000); return; }
+    if (!reached('luvas')) { foraDeHora(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000); return; }
     donGloves(); return;
   }
   if (it.userData.sterile && !P.gloves) {
-    logError('assep', it.getWorldPosition(new THREE.Vector3()));
+    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, [it.userData.heldBy].filter(h => typeof h === 'number'));
     setHint('Material estéril: calce as luvas estéreis antes de tocar no kit.', 3500);
   }
 }
@@ -3770,14 +3818,14 @@ function updateProcedure(dt) {
   updateDuo(dt); updateFloorItems(dt);
   if (!vr && P.campo && items.includes(P.campo) && !heldOrMouse(P.campo)) {   // PC: o mouse é uma mão só; o campo desdobra ao ser solto no lugar
     const c = P.campo.getWorldPosition(new THREE.Vector3());
-    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) setHint('Ainda não: siga o passo atual do painel.', 300); }
+    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
   }
   // seringa → extensão da agulha
   if (P.syrOn === null && P.syr && items.includes(P.syr) && items.includes(P.needle) && !P.punc) {
     const tip = P.syr.localToWorld(SYR_TIP.clone()), lu = luerWorld();
     const d = tip.distanceTo(lu), dc = P.syr.getWorldPosition(new THREE.Vector3()).distanceTo(lu);
     const ok = vr ? d < 0.035 : (!heldOrMouse(P.syr) && (d < 0.07 || dc < 0.12));
-    if (ok) { if (reached('preencher')) connectSyringe(); else setHint('Ainda não: siga o passo atual do painel.', 300); }
+    if (ok) { if (reached('preencher')) connectSyringe(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
   }
   // punção: ponta da agulha no reservatório, a 90°
   if (!P.punc && P.needle && items.includes(P.needle)) {
@@ -3785,8 +3833,8 @@ function updateProcedure(dt) {
     const up = frameOf(P.needle).up, ang = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(up.y, -1, 1)));
     const heldN = heldOrMouse(P.needle), closeVR = vr && heldN && dxz < 0.03 && tip.y < SKIN_Y + 0.015, closePC = !vr && !heldN && dxz < 0.07 && tip.y < SKIN_Y + 0.05;
     if (closeVR || closePC) {
-      if (id !== 'puncao') setHint(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400);
-      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, true); } }
+      if (id !== 'puncao') (reached('puncao') ? setHint : foraDeHora)(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400);
+      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, false, [P.needle.userData.heldBy]); } }
       else punctureNow();
     } else if (dxz > 0.06) P.angleWarn = false;
   }
@@ -3798,12 +3846,12 @@ function updateProcedure(dt) {
   // tiras adesivas sobre a agulha · etiqueta no prontuário
   if (P.tiras && items.includes(P.tiras) && P.punc) {
     const c = P.tiras.getWorldPosition(new THREE.Vector3()), near = Math.hypot(c.x - PORT.x, c.z - PORT.z) < (vr ? 0.06 : 0.09) && c.y < SKIN_Y + 0.1;
-    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) setHint('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
   }
   if (P.etq && items.includes(P.etq)) {
     const pc = pront.getWorldPosition(new THREE.Vector3()), c = P.etq.getWorldPosition(new THREE.Vector3());
     const near = Math.hypot(c.x - pc.x, c.z - pc.z) < 0.13 && c.y < pc.y + 0.12 && c.y > pc.y - 0.05;
-    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else setHint('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
   }
   // lixeira: seringa, aplicadores e embalagens soltos sobre a boca caem dentro
   updateWasteLid(dt);
@@ -3814,7 +3862,7 @@ function updateProcedure(dt) {
     if (!it.userData.toWaste) {
       const Wn = overWaste(c, 0.045);
       if (Wn && c.y < Wn.y + Wn.h + 0.35 && c.y > Wn.y) {
-        if (!reached('descartar')) { setHint('Ainda não: descarte só no final do procedimento.', 1500); continue; }
+        if (!reached('descartar')) { foraDeHora('Ainda não: descarte só no final do procedimento.', 1500); continue; }
         it.userData.toWaste = performance.now(); it.userData.toBin = Wn;
         if (b) { b.velocity.x = (Wn.x - c.x) * 2.6; b.velocity.z = (Wn.z - c.z) * 2.6; if (c.y < Wn.y + Wn.h + 0.02) b.velocity.y = Math.max(b.velocity.y, 0.6); b.wakeUp(); }
       }
@@ -4520,6 +4568,8 @@ function reportErrors(r) {
 }
 // [RELATÓRIO2] erros com o momento, o passo e a forma correta; nota de 0 a 100 por passo
 // [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
+// o que cai no chão ou é tocado sem luva estéril está contaminado: sinal de contaminação, não de erro
+const ERR_SINAL = { chao: 'contamina', assep: 'contamina', angulo: 'erro' };
 const ERR_INFO = {
   chao:   ['Item caiu no chão', 'Mantenha os itens sobre a bandeja ou o paciente e apoie antes de soltar. Item que caiu no chão é descartado.'],
   assep:  ['Quebra de técnica asséptica', 'Calce as luvas estéreis antes de tocar no material do OncoKit; só o pacote de luvas e a etiqueta podem ser tocados antes.'],
@@ -4545,13 +4595,11 @@ Object.assign(I18N, {
   'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
   'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
 });
-function logError(kind, pos = null, quiet = false) {
+function logError(kind, pos = null, quiet = false, hands = null) {
   if (!R || jumping || P.allDone) return;
   (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
   if (quiet) return;
-  SFX.erro(null);                                       // [SOM] dois tons graves
-  for (let i = 0; i < 2; i++) if (sources[i]) {          // [TÁTIL] vibração dupla e forte = erro (diferente do clique de acerto)
-    pulse(i, 0.95 * GRAB.hapticIntensity, 90); setTimeout(() => pulse(i, 0.95 * GRAB.hapticIntensity, 110), 170); }
+  sinal(ERR_SINAL[kind] || 'erro', pos && hands ? pos : null, hands || [0, 1]);   // [SINAIS]
 }
 function stepScores(r) {
   const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
@@ -4797,7 +4845,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { supportAt, srcs: sources, resetIt: resetOne, pinchW: i => ctrlPinch[i].getWorldPosition(new THREE.Vector3()), DUO, get DRAPE(){return DRAPE}, drape, pickFor, itemDist, duoHole, narrationCatalog, voiceKey, hasClip, HINT_TEXTS, get voicePlaying(){return voicePlaying}, get lastSpoken(){return lastSpoken}, ffStep, camera, controls, scene, items, get P(){return P}, table, renderer, T, jumpTo, get R(){return R}, showReport, syncMenu, setVoice, setLang, showCtrlGuide, EXTRA_BTNS, STEPS, curStep, luerWorld, syrWorld, needleTip, PORT, SKIN_Y, procGrab, held, holdItem, release, world, tut, logError, snapReport, overallScore, startMouseDragAt, dropMouseItem, raycaster, get dragging(){return dragging}, PUMP_TOP, band, alcool, port, pront, WASTE, punctureNow, connectSyringe, resetItems, get LANG(){return LANG}, endTutorial, get PERF(){return PERF}, drawReportOnPanel, panelCanvas }; // acesso para depuração no console
+window.game = { supportAt, srcs: sources, resetIt: resetOne, pinchW: i => ctrlPinch[i].getWorldPosition(new THREE.Vector3()), DUO, get DRAPE(){return DRAPE}, drape, pickFor, itemDist, duoHole, narrationCatalog, voiceKey, hasClip, HINT_TEXTS, get voicePlaying(){return voicePlaying}, get lastSpoken(){return lastSpoken}, ffStep, camera, controls, scene, items, get P(){return P}, table, renderer, T, jumpTo, get R(){return R}, showReport, syncMenu, setVoice, setLang, showCtrlGuide, EXTRA_BTNS, STEPS, curStep, luerWorld, syrWorld, needleTip, PORT, SKIN_Y, procGrab, held, holdItem, release, world, tut, logError, sinal, foraDeHora, sinalMao, snapReport, overallScore, startMouseDragAt, dropMouseItem, raycaster, get dragging(){return dragging}, PUMP_TOP, band, alcool, port, pront, WASTE, punctureNow, connectSyringe, resetItems, get LANG(){return LANG}, endTutorial, get PERF(){return PERF}, drawReportOnPanel, panelCanvas }; // acesso para depuração no console
 // ===================== [INÍCIO] tela inicial BMR: logo animado, sala girando ao fundo e música suave =====================
 // A música é sintetizada (WebAudio, sem arquivos): pad em acordes lentos (Cmaj9–Am9–Fmaj9–G6), baixo suave e
 // sininhos pentatônicos com eco e reverberação. O navegador só libera áudio após um toque: o 1º toque abre o menu e

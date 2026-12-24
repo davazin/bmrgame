@@ -2305,9 +2305,10 @@ function release(i) {
   wakeAll();
   fx('release', null, [i]);
 }
-function pulse(i, strength, ms) {
+function vibra(i, strength, ms) {
   try { sources[i]?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch (e) {}
 }
+function pulse(i, strength, ms) { if (performance.now() >= sinalMao[i].ate) vibra(i, strength, ms); }   // [SINAIS] vibração miúda não corta um sinal
 function trackHistory(time) {
   for (let i = 0; i < 2; i++) {
     if (!held[i]) continue;
@@ -3133,7 +3134,6 @@ const SFX = {
   liga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1000, 0.1, 0.05, 'square', 0.02); tone(o, t, 1500, 0.15, 0.05, 'square', 0.13); }),
   desliga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1500, 0.1, 0.05, 'square', 0.02); tone(o, t, 1000, 0.15, 0.05, 'square', 0.13); }),
   alarme: pos => sfxAt(pos, (o, t) => { tone(o, t, 2700, 0.17, 0.07, 'square'); tone(o, t, 2150, 0.17, 0.07, 'square', 0.2); }),   // [SOM] bipe duplo (alto-baixo)
-  erro: pos => sfxAt(pos, (o, t) => { tone(o, t, 196, 0.12, 0.12, 'square'); tone(o, t, 165, 0.16, 0.12, 'square', 0.15); }),       // [SOM] erro: dois tons graves
   bolha: (pos, k) => sfxAt(pos, (o, t) => { const f = 420 + Math.random() * 500, oo = actx.createOscillator(), g = actx.createGain();
     oo.frequency.setValueAtTime(f, t); oo.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.035);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03 + 0.06 * k, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
@@ -3778,9 +3778,7 @@ const FX = {
   rip:     { snd: (o, t) => { for (let g = 0; g < 14; g++) noiseHit(o, t + g * 0.016 + Math.random() * 0.008, 3000 + Math.random() * 6000, 2.5, 0.02, 0.12); noiseHit(o, t, 900, 1, 0.08, 0.08); }, hap: [0.95, 80] },
   press:   { snd: (o, t, k) => { noiseHit(o, t, 500 + 400 * k, 4, 0.03, 0.015 + 0.03 * k); },          hap: k => [0.12 + 0.55 * k, 22] },
   pop:     { snd: (o, t) => { noiseHit(o, t, 700, 2, 0.04, 0.18); tone(o, t, 300, 0.05, 0.06, 'triangle'); }, hap: [0.6, 40] },
-  snap:    { snd: (o, t) => { noiseHit(o, t, 3800, 6, 0.012, 0.35); tone(o, t, 2100, 0.03, 0.12, 'square'); tone(o, t, 900, 0.05, 0.08, 'triangle', 0.01); }, hap: [1.0, 70] },
   ratchet: { snd: (o, t) => { noiseHit(o, t, 5200, 8, 0.008, 0.16); tone(o, t, 2600, 0.012, 0.05, 'square'); }, hap: [0.35, 14] },
-  seated:  { snd: (o, t) => { tone(o, t, 880, 0.09, 0.08, 'sine'); tone(o, t, 1320, 0.12, 0.08, 'sine', 0.08); }, hap: [0.7, 90] },
   wall:    { snd: () => {}, hap: k => [0.2 + 0.5 * k, 18] },
   button:  { snd: () => {}, hap: [0.7, 50] },                                   // botões físicos (capela, mesa)
   deny:    { snd: () => {}, hap: [0.15, 15] },                                  // ação recusada (ex.: tentar roubar da outra mão)
@@ -3798,6 +3796,56 @@ function fx(name, pos, hands = [0, 1], k = 1) {
   for (const i of hands) if (typeof i === 'number') pulse(i, Math.min(1, h[0] * GRAB.hapticIntensity), h[1]);   // [PEGADA2] intensidade global
 }
 
+// ===================== [SINAIS] encaixe certo, erro e contaminação: cada um com som e vibração próprios =====================
+// Dá para reconhecer sem olhar: encaixe = um "clac" firme · erro = dois toques fortes iguais · contaminação = tremor longo
+// que vai sumindo, só na mão que se contaminou. hap: [início ms, força, duração ms]. Um sinal não é cortado pelas vibrações
+// miúdas (pegar, encostar, soltar): no Quest cada pulso novo apaga o anterior.
+const SINAIS = {
+  encaixe:   { pri: 1, pausa: 0,    dur: 130, hap: [[0, 1, 60], [80, 0.35, 45]], snd: (o, t) => {
+    noiseHit(o, t, 3800, 5, 0.018, 0.38); tone(o, t, 180, 0.08, 0.26, 'triangle'); noiseHit(o, t + 0.05, 5200, 6, 0.014, 0.2); tone(o, t, 1568, 0.16, 0.05, 'sine', 0.05); } },
+  erro:      { pri: 2, pausa: 600,  dur: 290, hap: [[0, 0.95, 90], [170, 0.95, 110]], snd: (o, t) => {
+    tone(o, t, 196, 0.12, 0.12, 'square'); tone(o, t, 165, 0.16, 0.12, 'square', 0.17); } },
+  contamina: { pri: 3, pausa: 1500, dur: 700, hap: [0, 1, 2, 3, 4, 5, 6].map(k => [k * 95, 0.9 - k * 0.1, 50]), snd: (o, t) => {
+    for (const e of [0, 0.19, 0.38]) noiseHit(o, t + e, 5200, 0.8, 0.22, 0.16 - e * 0.2);   // chiado de spray + tom que treme e desce, no ritmo da vibração
+    const w = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), prof = actx.createGain();
+    w.type = 'triangle'; w.frequency.setValueAtTime(740, t); w.frequency.exponentialRampToValueAtTime(330, t + 0.65);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.02); g.gain.linearRampToValueAtTime(0.06, t + 0.45); g.gain.linearRampToValueAtTime(0.0001, t + 0.7);
+    const trem = actx.createGain(); trem.gain.value = 0.5; lfo.frequency.value = 10.5; prof.gain.value = 0.5;
+    lfo.connect(prof).connect(trem.gain); w.connect(trem).connect(g).connect(o);
+    w.start(t); lfo.start(t); w.stop(t + 0.75); lfo.stop(t + 0.75); } },
+};
+const sinalMao = [0, 1].map(() => ({ pri: 0, ate: 0, ult: {}, timers: [] })), sinalSom = {};
+// pos: Vector3 = som naquele ponto · null = som sem posição · false = só vibra (a cena já toca um som próprio)
+function sinal(nome, pos = null, hands = [0, 1]) {
+  if (jumping) return;
+  const s = SINAIS[nome], agora = performance.now(), livre = ult => agora - (ult[nome] ?? -1e9) >= s.pausa;
+  hands = hands.filter(i => typeof i === 'number' && livre(sinalMao[i].ult));
+  const som = pos !== false && livre(sinalSom);
+  for (const i of hands) sinalMao[i].ult[nome] = agora;
+  if (som) sinalSom[nome] = agora;
+  if (!hands.length && !som) return;
+  const p = pos ? pos.clone() : null;
+  const toca = () => {
+    const t = performance.now();
+    if (som) sfxAt(p, s.snd);
+    for (const i of hands) {
+      const m = sinalMao[i]; if (m.pri > s.pri && t < m.ate) continue;      // não corta um sinal mais importante
+      m.timers.forEach(clearTimeout); m.timers = []; m.pri = s.pri; m.ate = t + s.dur;
+      for (const [em, forca, ms] of s.hap) { const f = () => vibra(i, forca * GRAB.hapticIntensity, ms); if (em) m.timers.push(setTimeout(f, em)); else f(); }
+    }
+  };
+  if (s.pri < 3) return toca();
+  // a contaminação costuma nascer junto do encaixe (agulha no septo): espera o "clac" terminar para os dois serem sentidos
+  setTimeout(() => { const t = performance.now(), falta = Math.max(0, ...hands.map(i => sinalMao[i].pri < 3 ? sinalMao[i].ate - t : 0)); falta > 0 ? setTimeout(toca, falta + 40) : toca(); }, 30);
+}
+const maosOcupadas = () => { const h = [0, 1].filter(i => held[i]); return h.length ? h : [0, 1]; };
+// tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca uma vez por tentativa (não conta na nota)
+let foraDeHoraT = -1e9;
+function foraDeHora(t, ms) {
+  setHint(t, ms);
+  const agora = performance.now(); if (agora - foraDeHoraT > 700) sinal('erro', null, maosOcupadas());
+  foraDeHoraT = agora;
+}
 
 // ===================== [IDIOMA] Português / English / Español + narração em voz =====================
 let LANG = 'pt', voiceOn = true;
@@ -4512,7 +4560,7 @@ function attachBaggy() {
   P.baggyOn = true;
   rebuildBody(P.bag, bagDef());
   czSpread?.(it, P.bag, medPortWorld());                // [CONTATO]
-  SFX.trava(it.getWorldPosition(new THREE.Vector3())); fx('snap', medPortWorld());
+  sinal('encaixe', medPortWorld());
 }
 function attachEquipo() {
   const it = P.equipo;
@@ -4520,7 +4568,7 @@ function attachEquipo() {
   const m = buildEquipo(true); P.bag.add(m); P.equipoMounted = m;
   P.equipoOn = true; P.primeT = 0;
   rebuildBody(P.bag, bagDef());
-  SFX.trava(infPortWorld()); fx('snap', infPortWorld());
+  sinal('encaixe', infPortWorld());
 }
 function updatePrime(dt) {                                // purga do equipo com soro (gravidade): o líquido corre pelo tubo
   const m = P.equipoMounted; if (!m || P.primeT >= 1) return;
@@ -4897,11 +4945,11 @@ function endPadTwo(place) {
   if (place && reached('campo') && span > 0.3 && insideSurface(new THREE.Vector3(pos.x, table.top, pos.z)) && pos.y < table.top + 0.15) {
     const cloth = padPreview; padPreview = null;      // o próprio pano da mão termina de abrir e assenta
     unfoldPadAt(P.pad, pos, t.t, cloth);
-    fx('place', null, [t.a, t.b]);
+    sinal('encaixe', false, [t.a, t.b]);
     return;
   }
   padPreview.visible = false;
-  if (place && !reached('campo')) setHint('Antes de forrar, limpe a bancada com álcool 70% e o wiper.', 3000);
+  if (place && !reached('campo')) foraDeHora('Antes de forrar, limpe a bancada com álcool 70% e o wiper.', 3000);
   else if (place) setHint('Abra bem o campo e apoie-o sobre a bancada, dentro da capela.', 3000);
   P.pad.visible = true;
 }
@@ -5841,7 +5889,7 @@ function lockAdapter() {
   rebuildBody(v, shapesFor('vial+adapter'));
   P.adapterOn = true;
   P.adSeated = false; P.adSeat = { cw: false, ccw: false, angle: 0, clicks: 0 };   // [REVISÃO] falta confirmar girando
-  fx('snap', v.localToWorld(new THREE.Vector3(0, SEAT_Y, 0)));
+  sinal('encaixe', v.localToWorld(new THREE.Vector3(0, SEAT_Y, 0)));
   // a mão que empurrou continua com os dedos no OncoSafe: já pode girar
   const ha = P.adIns?.hand, hv = P.vial.userData.heldBy;
   adapterInsertEnd(true);
@@ -5906,7 +5954,7 @@ function seatAdd(dA, pos, hands) {
   if (s.angle >= SEAT_ANG && !s.ccw) { s.ccw = true; fx('align', pos, hands); }
   P.adapter.rotation.y = s.angle;
   if (s.cw && s.ccw) {
-    P.adSeated = true; P.adTw = null; fx('seated', pos, hands);
+    P.adSeated = true; P.adTw = null; sinal('encaixe', pos, hands.length ? hands : [0, 1]);
     const a0 = s.angle; addAnim(0.25, u => { P.adapter.rotation.y = a0 * (1 - u); });
   }
 }
@@ -5966,7 +6014,7 @@ function attachSad() {
   s.add(a); a.position.set(0, SYR_IN, 0); a.quaternion.identity();
   P.sadOn = true; P.twist = null; controls.enabled = true;
   rebuildBody(s, syrShapes());
-  fx('snap', s.getWorldPosition(new THREE.Vector3()));   // [REVISÃO]
+  sinal('encaixe', s.getWorldPosition(new THREE.Vector3()));   // [REVISÃO]
   if (typeof sadHand === 'number') { held[sadHand] = null; }
   if (P.sadCap) {                                        // [CONECTOR] rosqueado ainda na tampa
     const sh = s.userData.heldBy;
@@ -6040,8 +6088,8 @@ function checkAsepsis() {
   for (const sf of surfaces) if (!sf.off && tip.x > sf.minX && tip.x < sf.maxX && tip.z > sf.minZ && tip.z < sf.maxZ) top = Math.max(top ?? -9, sf.top);
   if (top === null) return;
   if (tip.y < top + 0.0035) {
-    if (!P.asepTouch) { P.asepTouch = true; if (R) R.err.assep = (R.err.assep || 0) + 1; logError('assep', tip);
-      setHint('Quebra de técnica asséptica: a ponta estéril do conector tocou a bancada.', 3500); fx('deny', tip, [0, 1]); }
+    if (!P.asepTouch) { P.asepTouch = true; if (R) R.err.assep = (R.err.assep || 0) + 1; logError('assep', tip, false, [P.sad.userData.heldBy, P.syringe.userData.heldBy].filter(h => typeof h === 'number'));
+      setHint('Quebra de técnica asséptica: a ponta estéril do conector tocou a bancada.', 3500); }
   } else if (tip.y > top + 0.02) P.asepTouch = false;
 }
 // seringa (com adaptador) no OncoSafe: empurra até o clique
@@ -6054,7 +6102,7 @@ function connectToVial() {
   czSpread(s, P.vial, luerWorld());                    // [CONTATO] agulha ↔ septo
   P.syrOn = 'vial'; P.twist = null; controls.enabled = true;
   if (!renderer.xr.isPresenting && P.vial.userData.heldBy === null) standVial('up');   // PC: conjunto preso no suporte
-  fx('snap', luerWorld());                             // [REVISÃO] som + vibração sincronizados
+  sinal('encaixe', luerWorld());                             // [REVISÃO] som + vibração sincronizados
 }
 function layDownSyringe(nearP) {                     // PC: a seringa solta fica deitada ao lado
   const s = P.syringe;
@@ -6086,7 +6134,7 @@ function connectToBag() {
   rebuildBody(P.bag, { ...bagDef(), shapes: [...bagDef().shapes, { type: 'cyl', r: 0.007, h: 0.1, pos: [sc.x, sc.y, sc.z], ...(Math.abs(bp.portAxis.y) > 0.7 ? {} : { axis: 'x' }) }] });
   P.syrOn = 'bag';
   czSpread(s, P.bag, portWorld().p);                   // [CONTATO] agulha ↔ porta da bolsa
-  fx('snap', portWorld().p);                           // [REVISÃO]
+  sinal('encaixe', portWorld().p);                           // [REVISÃO]
 }
 function detachFromBag(hand) {
   const s = P.syringe;
@@ -6102,7 +6150,7 @@ function attachLabel() {
   const l = P.label;
   detachFromPlay(l);
   P.bag.add(l); l.position.set(-0.02, 0.0205, 0); l.quaternion.identity();
-  P.labelOn = true; SFX.clique(l.getWorldPosition(new THREE.Vector3()));
+  P.labelOn = true; sinal('encaixe', l.getWorldPosition(new THREE.Vector3()));
 }
 function discard(item) {
   detachFromPlay(item);
@@ -6303,7 +6351,7 @@ function updateProcedure(dt) {
     const vm = P.vial.children[0].children.find(m => m.material?.metalness >= 0.85)?.material;
     const twoHands = typeof ha === 'number' && typeof hv === 'number' && ha !== hv;
     const close = al.lateral < 0.10 && Math.abs(al.axial) < 0.12;
-    if (close && !reached('montagem') && (typeof ha === 'number' || ha === 'mouse')) setHint(id === 'septo' ? 'Antes de encaixar, desinfete o septo com o wiper.' : 'Ainda não: siga o passo atual do painel.', 300);
+    if (close && !reached('montagem') && (typeof ha === 'number' || ha === 'mouse')) (al.lateral < 0.04 && Math.abs(al.axial) < 0.06 ? foraDeHora : setHint)(id === 'septo' ? 'Antes de encaixar, desinfete o septo com o wiper.' : 'Ainda não: siga o passo atual do painel.', 300);
     else if (near && twoHands && al.axial < 0.003 && !P.adIns) { if (vm) vm.emissiveIntensity = 0; setGhost(false); lockAdapter(); }
     else {
       if (vm) { vm.emissive.setHex(0x22ff77); vm.emissiveIntensity = near && heldAny && reached('montagem') ? 0.6 : 0; }
@@ -6320,7 +6368,7 @@ function updateProcedure(dt) {
   if (!P.sadOn && P.sad && !P.twist && typeof sh === 'number') {
     const { up } = frameOf(P.sad), al = alignTo(sadTopWorld(), up);
     if (al.ok) {
-      if (!reached('sadapt')) setHint('Ainda não: siga o passo atual do painel.', 300);
+      if (!reached('sadapt')) foraDeHora('Ainda não: siga o passo atual do painel.', 300);
       else if (!otherHandHolds(P.sad, sh)) P.hint = 'Segure o conector (na tampa) com a outra mão.';
       else {
         const hw = handWorld(sh), o = P.sad.userData.heldBy;
@@ -6332,7 +6380,7 @@ function updateProcedure(dt) {
     if ((P.adapterOn || isOpen()) && !reached('desconectar') && !P.discarded.has(P.vial)) {
       const al = alignTo(luerWorld(), vialFrame().up);
       if (al.ok) {
-        if (!reached('conectar')) setHint('Ainda não: siga o passo atual do painel.', 300);
+        if (!reached('conectar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300);
         else if (!isOpen() && P.sadCap) P.hint = 'Retire a tampa protetora do conector antes de conectar ao frasco.';   // [CONECTOR]
         else if (!otherHandHolds(P.vial, sh)) P.hint = isOpen() ? 'Segure o frasco com a outra mão para perfurar.' : 'Segure o frasco com a outra mão para conectar.';
         else { P.hint = isOpen() ? 'Empurre a agulha através do septo.' : 'Pressione a seringa até o clique.'; if (al.axial < (isOpen() ? 0.006 : 0.002)) connectToVial(); }
@@ -6387,10 +6435,10 @@ function updateProcedure(dt) {
 
   // [BAGGY] Baggy access na porta de medicação; equipo Chemoset na porta de infusão (com a mão ou arrastando)
   if (P.baggy && !P.baggyOn && heldOrMouse(P.baggy) && baggyTipWorld().distanceTo(medPortWorld()) < 0.03) {
-    if (curStep() === 'baggy') attachBaggy(); else if (!reached('baggy')) setHint('Ainda não: siga o passo atual do painel.', 300);
+    if (curStep() === 'baggy') attachBaggy(); else if (!reached('baggy')) foraDeHora('Ainda não: siga o passo atual do painel.', 300);
   }
   if (P.equipo && !P.equipoOn && heldOrMouse(P.equipo) && equipoTipWorld().distanceTo(infPortWorld()) < 0.035) {
-    if (curStep() === 'equipo') attachEquipo(); else if (!reached('equipo')) setHint('Ainda não: siga o passo atual do painel.', 300);
+    if (curStep() === 'equipo') attachEquipo(); else if (!reached('equipo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300);
   }
   updatePrime(dt);
   // etiqueta, bandeja e descarte
@@ -6914,6 +6962,8 @@ function czMark(t, lvl, worldP, viaContact = true) {
   if (lvl <= prev) return false;
   czLvl.set(t, lvl);
   if (t.glove !== undefined) czGloveTint();
+  const mao = t.glove !== undefined ? t.glove : t.userData?.heldBy, naMao = typeof mao === 'number';   // [SINAIS] treme só a mão contaminada
+  if (naMao || viaContact) sinal('contamina', worldP, naMao ? [mao] : []);
   if (viaContact) {
     P.contactN = (P.contactN || 0) + 1;
     if (performance.now() - (P.czLogT || 0) > 3000) { P.czLogT = performance.now(); logError('contato', null, true); }   // [RELATÓRIO]
@@ -7652,6 +7702,8 @@ function reportErrors(r) {
 }
 // [RELATÓRIO2] erros com o momento, o passo e a forma correta; nota de 0 a 100 por passo
 // [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
+// o que cai no chão ou encosta onde não devia está contaminado: sinal de contaminação, não de erro
+const ERR_SINAL = { chao: 'contamina', gaze: 'contamina', assep: 'contamina', contato: 'contamina', aerossol: 'contamina' };
 const ERR_INFO = {
   chao:     ['Item caiu no chão', 'Mantenha os itens dentro da capela, sobre o campo, e apoie antes de soltar. Item que caiu no chão é descartado.'],
   gaze:     ['Lenço/wiper caiu no chão', 'Descarte o lenço que caiu e use um novo: o que toca o chão está contaminado.'],
@@ -7680,13 +7732,11 @@ Object.assign(I18N, {
   'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
   'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
 });
-function logError(kind, pos = null, quiet = false) {
+function logError(kind, pos = null, quiet = false, hands = null) {
   if (!R || jumping || P.allDone) return;
   (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
   if (quiet) return;
-  SFX.erro(null);                                       // [SOM] dois tons graves
-  for (let i = 0; i < 2; i++) if (sources[i]) {          // [TÁTIL] vibração dupla e forte = erro (diferente do clique de acerto)
-    pulse(i, 0.95 * GRAB.hapticIntensity, 90); setTimeout(() => pulse(i, 0.95 * GRAB.hapticIntensity, 110), 170); }
+  sinal(ERR_SINAL[kind] || 'erro', pos && hands ? pos : null, hands || [0, 1]);   // [SINAIS]
 }
 function stepScores(r) {
   const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
@@ -8021,7 +8071,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
+window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, sinal, foraDeHora, sinalMao, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
 // ===================== [INÍCIO] tela inicial BMR: logo animado, sala girando ao fundo e música suave =====================
 // A música é sintetizada (WebAudio, sem arquivos): pad em acordes lentos (Cmaj9–Am9–Fmaj9–G6), baixo suave e
 // sininhos pentatônicos com eco e reverberação. O navegador só libera áudio após um toque: o 1º toque abre o menu e
