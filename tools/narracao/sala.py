@@ -11,12 +11,17 @@ from gerar import FALA, VOZES, gravar
 
 RAIZ = Path(__file__).resolve().parents[2]
 # nomes que só aparecem nestas falas
-FALA['pt'] += [(r'\bport\b', 'pórt')]
+FALA['pt'] += [(r'\bport\b', 'pórt'), (r'EZmesh', 'Ízi Méch'), (r'\bsling\b', 'slíngui'), (r'\bL e R\b', 'éle e érre')]
+FALA['en'] += [(r'EZmesh', 'Easy Mesh')]
+FALA['es'] += [(r'EZmesh', 'Isi Mech'), (r'\bL y R\b', 'ele y erre')]
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--modelos', type=Path, required=True)
-modelos = ap.parse_args().modelos
+ap.add_argument('--so', nargs='*', help='grava só estas falas (ex.: heli curva); sem isto, grava todas')
+args = ap.parse_args()
+modelos = args.modelos
 falas = json.loads((RAIZ / 'tools/menu/falas-produtos.json').read_text(encoding='utf-8'))
+falas = {k: t for k, t in falas.items() if not args.so or k in args.so}
 for idioma in VOZES:
     for chave, opus in gravar(idioma, [{'key': k, 'text': t[idioma]} for k, t in falas.items()], modelos, 4).items():
         destino = RAIZ / f'sala/produto-{chave}-{idioma}.ogg'

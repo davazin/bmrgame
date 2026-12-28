@@ -44,7 +44,7 @@
   #leave { display: none; position: fixed; left: 16px; top: 16px; z-index: 2; padding: 12px 20px; border-radius: 999px; border: 0; background: rgba(11,45,74,.88); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
   body.explore #leave { display: block; }
 
-  main { position: relative; z-index: 1; width: min(900px, 100%); padding: 34px 40px 22px; border-radius: 28px; text-align: center;
+  main { position: relative; z-index: 1; width: min(1180px, 100%); padding: 34px 40px 22px; border-radius: 28px; text-align: center;
     background: linear-gradient(160deg, rgba(255,255,255,.80), rgba(244,249,252,.62)); border: 1px solid rgba(255,255,255,.95);
     box-shadow: 0 30px 80px rgba(16,44,70,.24), inset 0 1px 0 #fff; -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
     animation: card 1s cubic-bezier(.2,.8,.2,1) both; }
@@ -67,7 +67,7 @@
   @keyframes up { from { opacity: 0; transform: translateY(10px); } }
 
   #pickT { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; animation: up .8s ease 1.9s both; }
-  #pick { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; animation: up .8s ease 2s both; }
+  #pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; animation: up .8s ease 2s both; }
   .gcard { position: relative; display: flex; flex-direction: column; text-align: left; padding: 0; margin: 0; overflow: hidden; cursor: pointer; font: inherit; color: inherit;
     border-radius: 18px; border: 2px solid rgba(255,255,255,.95); background: rgba(255,255,255,.86); box-shadow: 0 10px 26px rgba(16,44,70,.14);
     transition: transform .15s, box-shadow .15s, border-color .15s; }
@@ -82,10 +82,10 @@
   .gMeta span { display: inline-flex; align-items: center; gap: 6px; }
   .gMeta svg { width: 18px; height: 18px; }
   .gcard:active { transform: scale(.985); }
-  .gArt { display: flex; align-items: center; gap: 16px; padding: 24px 24px; color: #fff; }
-  .gArt svg { width: 72px; height: 72px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
-  .gArt b { display: block; font-size: 34px; font-weight: 800; line-height: 1.05; }
-  .gArt em { display: block; font-style: normal; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .9; margin-top: 5px; }
+  .gArt { display: flex; align-items: center; gap: 14px; padding: 22px 20px; min-height: 116px; box-sizing: border-box; color: #fff; }
+  .gArt svg { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
+  .gArt b { display: block; font-size: 29px; font-weight: 800; line-height: 1.05; white-space: nowrap; }
+  .gArt em { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; opacity: .9; margin-top: 5px; }
   [data-g="safe"] .gArt { background: linear-gradient(120deg, #0a5fa8 0%, #0b86b8 100%); }
   [data-g="kit"] .gArt { background: linear-gradient(120deg, #0a7f74 0%, #13ad94 100%); }
   .gTx { display: block; padding: 16px 24px 14px; font-size: 16px; line-height: 1.45; color: #34506a; flex: 1; }
@@ -95,7 +95,6 @@
   .gGo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 18px 18px; padding: 18px; min-height: 60px; border-radius: 14px; font-weight: 800; font-size: 20px; color: #fff;
     background: linear-gradient(180deg, #1478c2, #005b9a); box-shadow: 0 8px 18px rgba(0,91,154,.3); }
   [data-g="kit"] .gGo { background: linear-gradient(180deg, #17a58e, #0a7f74); box-shadow: 0 8px 18px rgba(10,127,116,.3); }
-  [data-g="sling"] { grid-column: 1 / -1; }
   [data-g="sling"] .gArt { background: linear-gradient(120deg, #a3155f 0%, #d81b7e 100%); }
   [data-g="sling"] .gChips i { background: #fbe3ef; color: #8c1553; }
   [data-g="sling"] .gGo { background: linear-gradient(180deg, #d81b7e, #a3155f); box-shadow: 0 8px 18px rgba(163,21,95,.3); }
@@ -139,6 +138,7 @@
   #go.on > * { animation: up .5s ease both; }
   @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
+  @media (max-width: 960px) { #pick { grid-template-columns: 1fr; } }
   @media (max-width: 680px) { main { padding: 24px 18px 16px; } #pick { grid-template-columns: 1fr; } h1 { font-size: 32px; } #logo { height: 70px; width: 328px; } .gArt b { font-size: 24px; } #go .n { font-size: 44px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
@@ -208,6 +208,7 @@ const TX = {
   vrFail: ['Não foi possível abrir o VR. Tente de novo ou escolha o treinamento abaixo.', 'Could not open VR. Try again or choose a training below.', 'No se pudo abrir el VR. Inténtalo de nuevo o elige el entrenamiento abajo.'],
   soon: ['Em breve', 'Coming soon', 'Próximamente'], soonT: ['Novos treinamentos', 'New trainings', 'Nuevos entrenamientos'],
   takeIt: ['Pegue na mão e ouça', 'Pick it up and listen', 'Tómalo y escucha'], scaled: ['modelo ampliado 2×', 'model at 2× scale', 'modelo ampliado 2×'],
+  heli: ['Agulha helicoidal', 'Helical needle', 'Aguja helicoidal'], curva: ['Agulha curva', 'Curved needle', 'Aguja curva'],
   giveVr: ['Solte para devolver ao pedestal', 'Let go to return it to the stand', 'Suéltalo para devolverlo al pedestal'],
   giveFlat: ['Arraste para girar · clique para devolver', 'Drag to turn · click to return', 'Arrastra para girar · clic para devolver'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
@@ -318,7 +319,7 @@ const MENU_MUSIC = (() => {
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
-const GAME_BYTES = { 'oncosafe.html': 16037742, 'oncokit.html': 9098752, 'sling.html': 6615040 };
+const GAME_BYTES = { 'oncosafe.html': 16037742, 'oncokit.html': 9100140, 'sling.html': 6615040 };
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
   try {
@@ -357,7 +358,7 @@ addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList
 // ===================== [SALA-VR] sala clínica: fundo 3D do menu e menu dentro do VR (tools/menu/sala.js) =====================
 // Carrega depois do menu 2D. Sem WebGL ou sem o arquivo da sala, o menu 2D segue funcionando como antes.
 // Versão nova publicada: quem está com o menu antigo (aba aberta ou cache) recebe a atual sozinho, sem limpar nada.
-const VERSION = '9f215b40cc54';
+const VERSION = '2062e2b37d4a';
 async function checkVersion() {
   try {
     if (window.BMR_XR_GRANTED || window.SALA?.inUse() || go.classList.contains('on')) return;

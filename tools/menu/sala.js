@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MaoLuva } from './mao-luva.js';
 import { exposicao } from './produtos.js';
 import { janela } from './janela.js';
+import { centroCirurgico } from './centro-cirurgico.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -15,7 +16,7 @@ const BASE = new URL('.', import.meta.url).href;
 const FT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 const QUEST = /OculusBrowser|Quest/i.test(navigator.userAgent);
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ROOM = { minX: -3.3, maxX: 3.3, minZ: -2.1, maxZ: 2.7, H: 2.9 };
+const ROOM = { minX: -3.3, maxX: 3.3, minZ: -2.1, maxZ: 3.9, H: 2.9 };
 const HOME = new THREE.Vector3(0, 0, 0.45);                // onde o jogador começa, de frente para as telas
 
 // ---------- renderer / cena ----------
@@ -55,7 +56,7 @@ camera.rotation.order = 'YXZ'; rig.add(camera);
 const hemi = new THREE.HemisphereLight(0xfff1e2, 0xdcc6b2, LUZ.ceu); scene.add(hemi);
 const SUN_IN = new THREE.Vector3(-1.7, -1.6, -0.75).normalize();   // direção em que a luz do sol anda: entra pela janela da direita
 const sun = new THREE.DirectionalLight(0xffe0c0, LUZ.sol);
-sun.target.position.set(0, 0.6, 0.2); sun.position.copy(sun.target.position).addScaledVector(SUN_IN, -6); sun.castShadow = true;
+sun.target.position.set(0, 0.6, (ROOM.minZ + ROOM.maxZ) / 2); sun.position.copy(sun.target.position).addScaledVector(SUN_IN, -6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4.2, right: 4.2, top: 4, bottom: -4, near: 0.1, far: 12 });
 const foco = new THREE.SpotLight(0xffe6c4, LUZ.trabalho, 3.4, 0.62, 0.85, 1);   // destaca os produtos em exposição, sem sombra própria
@@ -103,7 +104,7 @@ let vidraca;                                               // janela viva (janel
     box(0.015, h, D, m, minX + 0.0075, y, cz); box(0.015, h, D, m, maxX - 0.0075, y, cz);
   }
   const lampM = new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false });
-  for (const x of [-2.1, 0, 2.1]) for (const z of [-0.9, 1.4]) { rbox(1.22, 0.03, 0.62, 0.01, mat(0xdfe3e6), x, H - 0.015, z).castShadow = false; box(1.16, 0.006, 0.56, lampM, x, H - 0.032, z).castShadow = false; }
+  for (const x of [-2.1, 0, 2.1]) for (const z of [-0.9, 1.0, 3.0]) { rbox(1.22, 0.03, 0.62, 0.01, mat(0xdfe3e6), x, H - 0.015, z).castShadow = false; box(1.16, 0.006, 0.56, lampM, x, H - 0.032, z).castShadow = false; }
   // painel ripado de madeira atrás das telas
   const wood = tex(512, 512, (g, w, h) => { const r = seeded(31); for (let i = 0; i < 8; i++) { const x = i * 64; g.fillStyle = `hsl(${29 + r() * 4},${40 + r() * 8}%,${60 + r() * 7}%)`; g.fillRect(x, 0, 64, h); for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(110,68,30,${0.04 + r() * 0.09})`; g.fillRect(x + r() * 62, 0, 0.6 + r() * 1.6, h); } g.fillStyle = 'rgba(60,34,14,.55)'; g.fillRect(x, 0, 5, h); } }, [6, 1]);
   put(new THREE.PlaneGeometry(3.3, 1.08), mat(0xffffff, { map: wood, roughness: 0.62 }), 0, 1.64, minZ + 0.02).castShadow = false; box(3.34, 0.03, 0.04, mat(0xb98a57), 0, 2.19, minZ + 0.02);
@@ -173,16 +174,16 @@ const monTex = new THREE.CanvasTexture(mon); monTex.colorSpace = THREE.SRGBColor
     lines.forEach((t, i) => { const y = 168 + i * 82; g.fillStyle = col; g.beginPath(); g.arc(50, y, 25, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `800 28px ${FT}`; g.textAlign = 'center'; g.fillText(i + 1, 50, y + 10); g.textAlign = 'left'; g.fillStyle = '#23404f'; g.font = `600 25px ${FT}`; g.fillText(t, 90, y + 9, w - 105); }); }, null, 2);
   const L = ROOM.minX + 0.03, ph = poster(['Higiene das mãos', '5 momentos'], '#0a7f74', ['Antes de tocar o paciente', 'Antes do procedimento', 'Após risco de fluidos', 'Após tocar o paciente', 'Após tocar o ambiente']);
   const fr = mat(0xdfe5e8, { roughness: 0.4 });
-  rbox(0.02, 0.76, 0.54, 0.006, fr, L - 0.012, 1.72, 1.35); plane(0.5, 0.715, ph, L, 1.72, 1.35, Math.PI / 2);
+  rbox(0.02, 0.76, 0.54, 0.006, fr, -L + 0.012, 1.72, 1.95); plane(0.5, 0.715, ph, -L, 1.72, 1.95, -Math.PI / 2);
   const uv = poster(['Quimioterápicos', 'manipulação segura'], '#0a5fa8', ['Paramentação completa', 'Capela ligada e limpa', 'Sistema fechado', 'Descarte identificado', 'Registro do preparo']);
-  rbox(0.54, 0.76, 0.02, 0.006, fr, -1.0, 1.75, ROOM.maxZ - 0.012); plane(0.5, 0.715, uv, -1.0, 1.75, ROOM.maxZ - 0.026, Math.PI);
+  rbox(0.54, 0.76, 0.02, 0.006, fr, -0.65, 1.75, ROOM.maxZ - 0.012); plane(0.5, 0.715, uv, -0.65, 1.75, ROOM.maxZ - 0.026, Math.PI);
   // relógio com a hora real
   const face = tex(256, 256, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); g.fillStyle = '#0b2d4a'; for (let i = 0; i < 60; i++) { g.save(); g.rotate(i * Math.PI / 30); g.fillRect(-1.5, -112, i % 5 ? 2 : 5, i % 5 ? 7 : 18); g.restore(); } }, null, 2);
   const c = new THREE.Group(); c.position.set(L, 2.3, 0.35); c.rotation.y = Math.PI / 2; env.add(c); c.userData.noBatch = true;
   put(new THREE.TorusGeometry(0.155, 0.014, 10, 40), mat(0x005b9a), 0, 0, 0, c); put(new THREE.CircleGeometry(0.152, 40), new THREE.MeshBasicMaterial({ map: face }), 0, 0, 0, c);
   const hand = (w, l, col, z) => { const h = put(new THREE.BoxGeometry(w, l, 0.003).translate(0, l / 2 - 0.012, 0), col, 0, 0, z, c); h.castShadow = false; return h; };
   c.userData.h = hand(0.01, 0.085, 0x0b2d4a, 0.004); c.userData.m = hand(0.007, 0.125, 0x0b2d4a, 0.008); c.userData.s = hand(0.003, 0.13, 0xc62828, 0.012); scene.userData.clock = c.userData;
-  const px = 2.95, pz = 2.35; cyl(0.17, 0.13, 0.36, mat(0xcfc7bd, { roughness: 0.8 }), px, 0.18, pz); cyl(0.155, 0.155, 0.02, 0x4a3828, px, 0.355, pz);
+  const px = 2.95, pz = ROOM.maxZ - 0.35; cyl(0.17, 0.13, 0.36, mat(0xcfc7bd, { roughness: 0.8 }), px, 0.18, pz); cyl(0.155, 0.155, 0.02, 0x4a3828, px, 0.355, pz);
   const r = seeded(21), leaf = mat(0x3f8b4a, { side: THREE.DoubleSide, roughness: 0.7 });
   for (let i = 0; i < 20; i++) { const g = new THREE.PlaneGeometry(0.075, 0.75, 2, 8).translate(0, 0.375, 0), q = g.attributes.position; for (let k = 0; k < q.count; k++) { const u = q.getY(k) / 0.75; q.setX(k, q.getX(k) * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1))); q.setZ(k, u * u * 0.3); } g.computeVertexNormals();
     const l = put(g, leaf, px, 0.35, pz); l.rotation.set(0.1 + r() * 0.35, r() * 6.28, 0, 'YXZ'); l.scale.setScalar(0.65 + r() * 0.45); }
@@ -197,15 +198,15 @@ function drawMonitor(t) {
   monTex.needsUpdate = true;
 }
 
-// ---------- estações dos treinamentos: capela (OncoSafe) e leito (OncoKit) ----------
+// ---------- estações dos treinamentos: capela (OncoSafe), leito (OncoKit) e centro cirúrgico (EZmesh Sling) ----------
 const loader = new GLTFLoader();
 const glb = n => loader.loadAsync(BASE + n + '.glb').then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; m.envMapIntensity = 0.85; if (m.emissiveMap) { m.emissiveMap = null; m.emissive.setHex(0); } } }); return g.scene; });
 function placeProp(m, x, z, h, ry) {
   const b = new THREE.Box3().setFromObject(m), k = h / (b.max.y - b.min.y), o = new THREE.Group(); o.userData.noBatch = true;
   m.scale.multiplyScalar(k); m.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k); o.add(m); o.position.set(x, 0, z); o.rotation.y = ry; env.add(o); return o;
 }
-const stations = { safe: new THREE.Group(), kit: new THREE.Group() };
-stations.safe.position.set(-2.02, 0, -0.78); stations.safe.rotation.y = 0.85; stations.kit.position.set(2.68, 0, -0.62);
+const stations = { safe: new THREE.Group(), kit: new THREE.Group(), sling: new THREE.Group() };
+stations.safe.position.set(-2.12, 0, -0.74); stations.safe.rotation.y = 0.85; stations.kit.position.set(2.68, 0, -0.62); stations.sling.position.set(-2.25, 0, 1.65);
 for (const s of Object.values(stations)) { s.userData.noBatch = true; env.add(s); }
 const jobs = [
   glb('capela').then(m => {
@@ -214,8 +215,8 @@ const jobs = [
     new THREE.TextureLoader().load(MENU.logo, t => { t.colorSpace = THREE.SRGBColorSpace; plane(1.05, 1.05 * t.image.height / t.image.width, t, -0.1, 1.74, -0.004, 0, { transparent: true }, stations.safe); });
   }),
   glb('leito').then(m => { stations.kit.add(m); }),
-  glb('armario').then(m => placeProp(m, ROOM.minX + 0.3, 1.35, 0.92, Math.PI / 2)),
-  glb('poltrona').then(m => { placeProp(m, -1.55, ROOM.maxZ - 0.5, 1.1, Math.PI); const c = m.clone(); c.scale.setScalar(1); c.position.set(0, 0, 0); placeProp(c, -0.45, ROOM.maxZ - 0.5, 1.1, Math.PI); }),
+  glb('armario').then(m => placeProp(m, -2.35, ROOM.maxZ - 0.3, 0.92, Math.PI)),
+  glb('poltrona').then(m => { placeProp(m, -1.2, ROOM.maxZ - 0.5, 1.1, Math.PI); const c = m.clone(); c.scale.setScalar(1); c.position.set(0, 0, 0); placeProp(c, -0.1, ROOM.maxZ - 0.5, 1.1, Math.PI); }),
 ];
 { // frascos, bolsa e bandeja na capela
   const g = new THREE.Group(); g.position.set(0, 0.579, -0.32); stations.safe.add(g); const blue = mat(0x1e6fc0, { roughness: 0.45 });
@@ -251,6 +252,13 @@ function stationLight(id, { lamp, glow, tint, power }) { lights[id] = { k: 0, la
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3).rotateX(-Math.PI / 2), additive(poolTex, 0xffd291)); floor.position.set(-0.25, 0.008, 0); floor.userData.max = 0.3; g.add(beam, pool, floor);
   stationLight('kit', { lamp, glow: [beam, pool, floor], tint: 0xffe3b8, power: 0.2 });
 }
+{ // centro cirúrgico: focos de teto sobre a mesa
+  const g = stations.sling, lamp = centroCirurgico({ g, env, ROOM, FT, mat, metal, put, rbox, box, cyl, tube, plane, tex, monTex });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.55, 1.2, 40, 1, true), additive(beamTex, 0xfff2dc)); beam.position.set(-0.03, 1.5, -0.38); beam.userData.max = 0.13;
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.2).rotateX(-Math.PI / 2), additive(poolTex, 0xfff0d8)); pool.position.set(0, 0.9, -0.35); pool.userData.max = 0.3;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3).rotateX(-Math.PI / 2), additive(poolTex, 0xffc4e0)); floor.position.set(0, 0.008, 0); floor.userData.max = 0.3; g.add(beam, pool, floor);
+  stationLight('sling', { lamp, glow: [beam, pool, floor], tint: 0xfff1e0, power: 0.07 });
+}
 for (const l of Object.values(lights)) { l.off = l.lamp.color.clone(); for (const m of l.glow) { m.visible = false; m.renderOrder = 6; } }
 function updateLights(dt) {
   let top = 0;
@@ -265,7 +273,8 @@ function updateLights(dt) {
 }
 // sombra de contato e anel de luz no piso de cada estação
 const blob = tex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 8, 64, 64, 64); r.addColorStop(0, 'rgba(20,30,38,.55)'); r.addColorStop(1, 'rgba(20,30,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
-for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [-3, 1.35, 0.9, 1.7, 0], [-1.55, 2.2, 1.1, 1.1, 0], [-0.45, 2.2, 1.1, 1.1, 0], [2.95, 2.35, 0.6, 0.6, 0], [-0.43, -0.86, 0.75, 0.65, 0.32], [0.43, -0.86, 0.75, 0.65, -0.32]]) {
+for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [-2.35, 3.6, 1.7, 0.9, 0], [-1.2, 3.4, 1.1, 1.1, 0], [-0.1, 3.4, 1.1, 1.1, 0], [2.95, 3.55, 0.6, 0.6, 0], [-0.82, -0.74, 0.75, 0.65, 0.5], [0, -0.9, 0.75, 0.65, 0], [0.82, -0.74, 0.75, 0.65, -0.5],
+  [-2.3, 1.65, 1.5, 2.7, 0], [-1.42, 1.0, 0.8, 0.7, 0], [-2.85, 3.0, 0.9, 0.8, 0.5]]) {
   const m = plane(w, d, blob, x, 0.004, z, 0, { transparent: true, depthWrite: false }); m.rotation.set(-Math.PI / 2, 0, ry);
 }
 
@@ -301,19 +310,23 @@ function drawCard(id) {
   g.restore(); mesh.userData.t.needsUpdate = true;
 }
 const CS = 0.84;
+const AREA = {                                             // anel: x, z e raios no piso · caixa e centro: no espaço da estação
+  safe: { anel: [-2.22, -0.82, 1.1, 1.1], caixa: [1.6, 2.2, 0.9], centro: [0, 1.1, -0.4] },
+  kit: { anel: [2.5, -0.6, 1.1, 1.35], caixa: [1.05, 1.2, 2.2], centro: [0, 0.6, 0] },
+  sling: { anel: [-2.2, 1.65, 1.0, 1.3], caixa: [1.0, 1.25, 2.1], centro: [0, 0.63, 0] },
+};
 for (const [id, x, ry] of [['safe', -1.2, 0.17], ['kit', 0, 0], ['sling', 1.2, -0.17]]) {
   const p = new THREE.Group(); p.position.set(x, 1.64, 0); p.rotation.y = ry; p.scale.setScalar(CS); signs.add(p);
   const frame = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.05, CH + 0.05, 0.035, 3, 0.017), mat(0x20262b, { roughness: 0.35 })); frame.position.z = -0.02; p.add(frame);
   const glow = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.09, CH + 0.09, 0.02, 3, 0.0099), new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false })); glow.position.z = -0.028; glow.visible = false; p.add(glow);
   const mesh = canvasPanel(CW, CH, 1040, 720, p, { transparent: true });
-  // anel de luz no piso, em volta da estação correspondente (o sling ainda não tem estação na sala)
-  let ring = null, hit = null; if (stations[id]) {
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COL[id][2], transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
-  ring.position.set(id === 'safe' ? -2.12 : 2.5, 0.006, id === 'safe' ? -0.86 : -0.6); ring.scale.set(1.1, 1, id === 'safe' ? 1.1 : 1.35); scene.add(ring);
-  hit = new THREE.Mesh(new THREE.BoxGeometry(id === 'safe' ? 1.6 : 1.05, id === 'safe' ? 2.2 : 1.2, id === 'safe' ? 0.9 : 2.2), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, id === 'safe' ? 1.1 : 0.6, id === 'safe' ? -0.4 : 0); stations[id].add(hit); }
+  // anel de luz no piso, em volta da estação correspondente, e a área dela que o raio alcança
+  const A = AREA[id], ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COL[id][2], transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+  ring.position.set(A.anel[0], 0.007, A.anel[1]); ring.scale.set(A.anel[2], 1, A.anel[3]); scene.add(ring);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(...A.caixa), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(...A.centro); stations[id].add(hit);
   cards[id] = { p, mesh, glow, ring, hover: false, k: 0 };
   const act = { hover: on => { const c = cards[id]; if (c.hover !== on) { c.hover = on; glow.visible = on; drawCard(id); } }, click: () => choose(id) };
-  for (const m of [mesh, hit]) if (m) { m.userData.act = act; targets.push(m); }
+  for (const m of [mesh, hit]) { m.userData.act = act; targets.push(m); }
 }
 for (const x of [-1.2, 0, 1.2]) { box(0.07, 0.07, 0.36, metal(), x, 1.64, ROOM.minZ + 0.18); rbox(0.24, 0.24, 0.025, 0.008, mat(0x20262b), x, 1.64, ROOM.minZ + 0.0125); }   // braços das telas
 // cartão "Em breve": acende e avança como os outros, mas não abre nada
@@ -330,7 +343,7 @@ const title = canvasPanel(1.9, 0.12, 1520, 96, signs, { transparent: true }); ti
 function drawTitle() { const g = title.userData.g; g.clearRect(0, 0, 1520, 96); g.fillStyle = '#0b2d4a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 58px ${FT}`; g.fillText('BMR VR GAMES  ·  ' + MENU.t('pickT'), 760, 50, 1500); title.userData.t.needsUpdate = true; }
 
 // ---------- produtos em exposição ----------
-const expo = exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap });
+const expo = exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap });
 
 // barra sobre o balcão: idioma, música e sair do VR
 const bar = new THREE.Group(); bar.position.set(0, deskTop + 0.075, ROOM.minZ + 0.52); bar.rotation.x = -0.42; scene.add(bar);
@@ -454,7 +467,8 @@ function move(dt) {
     if (s.handedness === 'left') { if (g.buttons[3]?.pressed) press = true;
       if (Math.hypot(x, y) > 0.15) { cam.getWorldDirection(dir); dir.y = 0; dir.normalize(); const dx = (-dir.x * y - dir.z * x) * 1.4 * dt, dz = (-dir.z * y + dir.x * x) * 1.4 * dt; cam.getWorldPosition(head);
         if (expo.blocks(head.x + dx, head.z + dz, head.x, head.z)) continue;
-        if (Math.abs(head.x + dx) < 1.6 || Math.abs(head.x + dx) < Math.abs(head.x)) rig.position.x += dx; if ((head.z + dz > -1.0 && head.z + dz < 1.6) || Math.abs(head.z + dz - 0.3) < Math.abs(head.z - 0.3)) rig.position.z += dz; } }
+        if (head.x + dx < -1.0 && head.z + dz > 0.35 && !(head.x < -1.0 && head.z > 0.35)) continue;   // mesa de instrumentais e mesa cirúrgica
+        if (Math.abs(head.x + dx) < 1.6 || Math.abs(head.x + dx) < Math.abs(head.x)) rig.position.x += dx; if ((head.z + dz > -1.0 && head.z + dz < 2.7) || Math.abs(head.z + dz - 0.85) < Math.abs(head.z - 0.85)) rig.position.z += dz; } }
     else if (Math.abs(x) > 0.7 && !turnLatch) { turnLatch = true; const a = -Math.sign(x) * Math.PI / 6; cam.getWorldPosition(head); head.y = rig.position.y; rig.position.sub(head).applyAxisAngle(UP, a).add(head); rig.rotation.y += a; } else if (Math.abs(x) < 0.3) turnLatch = false; }
   if (press && !clickLatch) placePlayer(); clickLatch = press;
 }
@@ -482,13 +496,13 @@ function flatCamera(t, dt) {
 }
 
 // ---------- junta as peças fixas de mesma aparência (menos chamadas de desenho no Quest) ----------
-function batchStatic() {
-  const groups = new Map(); env.updateMatrixWorld(true);
-  env.traverse(o => { if (!o.isMesh || !o.material.isMeshStandardMaterial || o.material.map || o.material.emissiveMap || o.material.transparent) return; for (let p = o; p; p = p.parent) if (p.userData.noBatch) return;
+function batchStatic(raiz = env) {
+  const groups = new Map(), inv = (raiz.updateMatrixWorld(true), raiz.matrixWorld.clone().invert());
+  raiz.traverse(o => { if (!o.isMesh || !o.material.isMeshStandardMaterial || o.material.map || o.material.emissiveMap || o.material.transparent) return; for (let p = o; p !== raiz; p = p.parent) if (p.userData.noBatch) return;
     const m = o.material, k = [m.roughness, m.metalness, m.side, o.castShadow, o.receiveShadow].join('|'); (groups.get(k) || groups.set(k, []).get(k)).push(o); });
   for (const list of groups.values()) { if (list.length < 2) continue;
-    const geos = list.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3), k = o.material.color; for (let i = 0; i < n; i++) c.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g.applyMatrix4(o.matrixWorld); });
-    const m = list[0].material.clone(); m.color.set(0xffffff); m.vertexColors = true; const b = new THREE.Mesh(mergeGeometries(geos), m); b.castShadow = list[0].castShadow; b.receiveShadow = list[0].receiveShadow; env.add(b); for (const o of list) o.removeFromParent(); }
+    const geos = list.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3), k = o.material.color; for (let i = 0; i < n; i++) c.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g.applyMatrix4(o.matrixWorld).applyMatrix4(inv); });
+    const m = list[0].material.clone(); m.color.set(0xffffff); m.vertexColors = true; const b = new THREE.Mesh(mergeGeometries(geos), m); b.castShadow = list[0].castShadow; b.receiveShadow = list[0].receiveShadow; raiz.add(b); for (const o of list) o.removeFromParent(); }
 }
 function captureEnv() {                                    // reflexos da própria sala no inox e no piso
   vidraca.luz.visible = false;                             // feixe, brilho e poeira ficam fora do reflexo
@@ -522,7 +536,7 @@ function frame() {
 resize(); redraw();
 const models = await Promise.allSettled(jobs);             // um modelo que falhar não impede a sala de abrir
 for (const r of models) if (r.status === 'rejected') console.warn('sala: modelo não carregou', r.reason);
-batchStatic(); renderer.shadowMap.needsUpdate = true; flatCamera(0, 0); captureEnv(); prewarmShaders(); renderer.shadowMap.needsUpdate = true;
+batchStatic(); batchStatic(stations.sling); renderer.shadowMap.needsUpdate = true; flatCamera(0, 0); captureEnv(); prewarmShaders(); renderer.shadowMap.needsUpdate = true;
 renderer.setAnimationLoop(frame);
 
 const inUse = () => busy || renderer.xr.isPresenting;
