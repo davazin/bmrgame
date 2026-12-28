@@ -1474,8 +1474,8 @@ const zone = new THREE.Mesh(
     const d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.abs(x / (w - 1) * 2 - 1), v = Math.abs(y / (h - 1) * 2 - 1), a = (1 - u ** 4) * (1 - v ** 6) * (1 - 0.9 * THREE.MathUtils.smoothstep(y / (h - 1), 0.3, 0.85)), i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; d.data[i + 3] = 255 * a; } g.putImageData(d, 0, 0); }) })
 );
 zone.rotation.x = -Math.PI / 2;
-zone.position.set((table.minX + table.maxX) / 2, table.top + 0.0008, (table.minZ + table.maxZ) / 2);   // entre o inox e o campo absorvente, que já é branco
-zone.material.polygonOffset = true; zone.material.polygonOffsetFactor = zone.material.polygonOffsetUnits = -1;
+zone.position.set((table.minX + table.maxX) / 2, table.top + 0.0006, (table.minZ + table.maxZ) / 2);   // entre o inox e o campo absorvente, que já é branco
+
 scene.add(zone);
 
 // Placar dentro do VR
@@ -3207,8 +3207,8 @@ function dressSash(parts) {
     p.material = glass ? glassMat : frameMat; p.castShadow = false; p.receiveShadow = false; p.renderOrder = glass ? 2 : 3;
   }
   // [NITIDEZ] faces no mesmo plano piscavam (vidro x painel frontal, barra x filetes, borda x filetes): o vidro perde o empate de profundidade
-  for (const [m, u] of [[glassMat, 2], [frameMat, 2]]) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = u; }
-  capelaRef.traverse(o => { if (o.isMesh && o.material.name === 'inox') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; o.material.polygonOffsetUnits = -1; } });   // quadro de inox x pintura
+  for (const [m, u] of [[glassMat, 4], [frameMat, 4]]) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = u; }
+  capelaRef.traverse(o => { if (o.isMesh && o.material.name === 'pintura') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = 1; o.material.polygonOffsetUnits = 1; } });   // quadro de inox x pintura: a pintura recua (o inox não avança, para não cobrir as grelhas da bancada)
   glassMat.forceSinglePass = true;                   // [FPS] vidro dos dois lados num passe só (antes eram 2 passes de tela cheia com clearcoat)
   caixilhoMat = frameMat;
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe4e9ed, metalness: 0.35, roughness: 0.25 });   // filete claro
@@ -3226,7 +3226,7 @@ function dressSash(parts) {
   for (const x of [-hw / 2 + 0.015, hw / 2 - 0.015]) add(new THREE.CylinderGeometry(0.004, 0.004, 0.016, 12).rotateX(Math.PI / 2), sashHandleMat, x, yc, cBox.max.z + 0.006);
   // vidro: borda com a cor da espessura e reflexos diagonais suaves
   const gw = gBox.max.x - gBox.min.x, gh = gBox.max.y - gBox.min.y, gz = (gBox.min.z + gBox.max.z) / 2, gy = (gBox.min.y + gBox.max.y) / 2;
-  const edge = new THREE.MeshBasicMaterial({ color: 0x9fd4dc, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  const edge = new THREE.MeshBasicMaterial({ color: 0x9fd4dc, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 6 });
   // [VIDRO] extensão do vidro para cima, escondida atrás da faixa/painel frontal: ao fechar a capela por completo
   // (vidro descendo até 40 cm) a extensão desce junto e o topo não fica aberto. Cabe sob o teto mesmo com o vidro no alto.
   const EXT = Math.min(-SASH_MIN + 0.08, 2.085 - SASH_MAX - gBox.max.y);   // [VIDRO] folha única: com o vidro todo embaixo o topo entra no painel
@@ -5012,7 +5012,7 @@ const tri01 = x => 1 - Math.abs((x % 2) - 1);
 function makeCloth() {
   const geo = new THREE.PlaneGeometry(PAD_W, PAD_D, 24, 16).rotateX(-Math.PI / 2);
   const mat = padTexture(); mat.side = THREE.DoubleSide;
-  mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2;   // [LUZ] sempre por cima do clarão da bancada
+
   const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true;
   prewarmRim(m); m.userData.base = Float32Array.from(geo.attributes.position.array);
   clothShape(m, 0);
