@@ -383,11 +383,20 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;            // [REALISMO] PCF com raio: penumbra suave e ajustável
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;                      // [REALISMO] com o reflexo da sala a cena fica mais clara: exposição um pouco menor
+// ===================== [LUZ] ajustes de luz num lugar só (mesmos nomes no OncoSafe e no OncoKit) =====================
+// Escuro demais: suba "exposicao" (1.0 -> 1.1). Branco estourado: baixe "exposicao" ou "trabalho". Sombra preta: suba "ceuVR".
+const LUZ = {
+  exposicao: 1.0,        // brilho geral da imagem
+  sol: 2.0,              // sol da manhã pela janela, a única luz com sombra em tempo real
+  ceu: 0.3, ceuVR: 0.62, // luz difusa da sala: no PC · no óculos (no óculos ela substitui as luminárias pontuais do teto)
+  trabalho: 1.5,         // luz da área de trabalho (bandeja e local da punção)
+  reflexo: 0.42, reflexoMetal: 1.0,   // reflexo da sala nos plásticos e tecidos · nos metais
+};
+renderer.toneMappingExposure = LUZ.exposicao;            // [REALISMO] com o reflexo da sala a cena fica mais clara: exposição um pouco menor
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
-// [VISUAL] Quest 3/3S: framebuffer 40% maior (bordas e rótulos nítidos; a foveação adaptativa segura o FPS); outros 1,3. ?res=1.6 testa outro valor
+// [VISUAL] XR_RES: 1,3 no Quest 3/3S e 1,2 nos outros (1,4 já foi testado e pesou). Se ficar lento, baixe para 1.2. ?res=1.2 no endereço testa outro valor
 const XR_RES = +new URLSearchParams(location.search).get("res") || (/Quest 3/i.test(navigator.userAgent) ? 1.3 : 1.2);   // [DESEMPENHO2] igual ao OncoSafe
 renderer.xr.setFramebufferScaleFactor(XR_RES);
 renderer.xr.setFoveation(0.35);
@@ -406,12 +415,13 @@ camera.position.set(0.15, 1.55, 0.75);
 rig.add(camera);
 
 // Iluminação do laboratório: luz geral + luz principal vinda do forro (com sombras) + 2 luzes dos painéis
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a939b, 0.3));   // [REALISMO] menos luz chapada: o reflexo da sala (IBL) faz a luz rebatida
-const sun = new THREE.DirectionalLight(0xfff0dc, 2.0);              // [VISUAL3] sol da manhã entrando pela janela (antes: LED do forro atrás do jogador)
+const luzCeu = new THREE.HemisphereLight(0xffffff, 0x8a939b, LUZ.ceu); scene.add(luzCeu);   // [REALISMO] menos luz chapada: o reflexo da sala (IBL) faz a luz rebatida
+const luzTeto = [];                                      // luminárias pontuais: só no PC
+const sun = new THREE.DirectionalLight(0xfff0dc, LUZ.sol);              // [VISUAL3] sol da manhã entrando pela janela (antes: LED do forro atrás do jogador)
 sun.target.position.set(0.1, 0.8, -0.7); scene.add(sun.target);
 sun.position.copy(sun.target.position).addScaledVector(new THREE.Vector3(-0.75, 1.35, -1.7).normalize(), 3.0);   // vem da janela: as mãos não fazem sombra no trabalho
 for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4], [0, 2.3]]) {   // [REALISMO2] 3ª luz: painéis do fundo da sala
-  const p = new THREE.PointLight(0xfff8f0, 3, 6, 2); p.position.set(x, 2.6, z); scene.add(p);
+  const p = new THREE.PointLight(0xfff8f0, 3, 6, 2); p.position.set(x, 2.6, z); scene.add(p); luzTeto.push(p);
 }
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);                 // [REVISÃO] sombra concentrada na área de trabalho: ~1,7 mm por pixel (antes ~6 mm)
@@ -428,6 +438,20 @@ function setShadowFocus(vr) {
 setShadowFocus(false);
 renderer.xr.addEventListener('sessionstart', () => setShadowFocus(true));
 renderer.xr.addEventListener('sessionend', () => setShadowFocus(false));
+// [LUZ] no óculos cada luz pontual pesa em todo pixel e quase não aparece: ficam a principal (com sombra), a difusa e a da área de trabalho.
+const NO_QUEST = /OculusBrowser|Quest/i.test(navigator.userAgent);
+function vrLuz(on) {
+  for (const p of luzTeto) p.visible = !on;
+  luzCeu.intensity = (on ? LUZ.ceuVR : LUZ.ceu) * (uvOn ? 0.07 : 1);
+}
+if (NO_QUEST) vrLuz(true);                               // no Quest já nasce assim: nenhum shader recompila ao entrar no VR
+renderer.xr.addEventListener('sessionstart', () => vrLuz(true));
+renderer.xr.addEventListener('sessionend', () => { if (!NO_QUEST) vrLuz(false); });
+// [LUZ] luz da área de trabalho: foco largo e macio, sem sombra própria (a mão não apaga o que se está vendo)
+function luzTrabalho(cor, forca, pos, alvo, alcance, angulo) {
+  const l = new THREE.SpotLight(cor, forca, alcance, angulo, 0.85, 1);
+  l.position.set(...pos); l.target.position.set(...alvo); l.castShadow = false; scene.add(l, l.target); return l;
+}
 
 // ---------- Quarto de internação (ambiente da sala) ----------
 // Sala: x de -2,6 a 2,6, z de -2,6 (parede da cabeceira) a 2,6, pé-direito 2,9 m. O leito fica de lado para o
@@ -498,16 +522,24 @@ const rbox = (w, h, d, r, c, x, y, z, p) => put(new RoundedBoxGeometry(w, h, d, 
 function cyl(r, h, c, x = 0, y = 0, z = 0, p, rz = 0, rx = 0, seg = 20) { const m = put(new THREE.CylinderGeometry(r, r, h, seg), c, x, y, z, p); m.rotation.set(rx, 0, rz); return m; }
 const lathe = (pts, c, x, y, z, p, seg = 24) => put(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), c, x, y, z, p);
 const tube = (pts, r, c, p, seg = 40) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg, r, 8, false), c, 0, 0, 0, p);
-function tex(w, h, draw, rep) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
+// [NITIDEZ] textura de texto: anisotropia máxima + mipmaps trilineares (igual ao OncoSafe). Lê bem de perto e não cintila de longe.
+function hiTex(c) {
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  return t;
+}
+// [NITIDEZ] ss = quantas vezes mais pixels, com o mesmo desenho. Alvo: uns 8 px por mm no que se pega na mão; só nas texturas de texto que precisam
+function tex(w, h, draw, rep, ss = 1) { const cv = document.createElement('canvas'); cv.width = w * ss; cv.height = h * ss; const g = cv.getContext('2d'); if (ss !== 1) g.scale(ss, ss); draw(g, w, h); const t = hiTex(cv); if (ss === 1) t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
 function noise(g, w, h, n, a, c) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${c},${Math.random() * a})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } }
 const FT = 'system-ui, "Segoe UI", Roboto, sans-serif';
-function printed(w, h, bg, lines) { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); for (const [t, x, y, s, c, wt] of lines) { g.fillStyle = c || '#123'; g.font = `${wt || 700} ${s}px ${FT}`; g.fillText(t, x, y); } }); }
+function printed(w, h, bg, lines) { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); for (const [t, x, y, s, c, wt] of lines) { g.fillStyle = c || '#123'; g.font = `${wt || 700} ${s}px ${FT}`; g.fillText(t, x, y); } }, null, 3); }
 // rótulo flutuante com o nome do item (aparece no item do passo atual e no que está ao alcance da mão)
 function labelSprite(text, w = 0.15) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const g = cv.getContext('2d'); g.scale(2, 2);   // [NITIDEZ]
   g.fillStyle = 'rgba(12,24,36,.9)'; g.beginPath(); g.roundRect(4, 14, 504, 100, 50); g.fill(); g.strokeStyle = '#4fd1ff'; g.lineWidth = 5; g.stroke();
   g.fillStyle = '#ffffff'; g.font = `700 44px ${FT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66, 470);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const t = hiTex(cv);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false })); s.scale.set(w, w / 4, 1); s.raycast = () => {}; s.renderOrder = 25; return s;
 }
 
@@ -521,8 +553,8 @@ const cavTex = tex(256, 256, (g, w, h) => { const r = g.createRadialGradient(128
 const syrLabel = tex(512, 128, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0d47a1'; g.fillRect(0, 0, w, 26); g.fillStyle = '#fff'; g.font = `700 20px ${FT}`; g.fillText('Praxiject', 10, 20); g.fillStyle = '#0d2a4a'; g.font = `800 40px ${FT}`; g.fillText('NaCl 0,9%', 14, 74); g.font = `600 26px ${FT}`; g.fillText('10 mL · estéril', 14, 110); for (let i = 0; i < 11; i++) g.fillRect(300 + i * 19, 40, 2, i % 5 ? 18 : 32); });
 const gloveTex = printed(256, 180, '#f7f7f2', [['Luvas', 18, 52, 40, '#0f6b74', 800], ['cirúrgicas estéreis', 18, 92, 24, '#345', 600], ['tam. 7,5', 18, 150, 30, '#0f6b74', 700]]);
 const stripTex = tex(256, 160, (g, w, h) => { g.fillStyle = '#fbfbfb'; g.fillRect(0, 0, w, h); g.setLineDash([8, 6]); g.strokeStyle = '#9aa'; g.lineWidth = 2; for (let y = 30; y < h; y += 32) { g.beginPath(); g.moveTo(10, y); g.lineTo(w - 10, y); g.stroke(); } g.setLineDash([]); g.fillStyle = '#0f6b74'; g.font = `700 18px ${FT}`; g.fillText('Tiras adesivas estéreis', 12, 20); });
-const checkTex = tex(256, 170, (g, w, h) => { g.fillStyle = '#ffd54f'; g.fillRect(0, 0, w, h); g.fillStyle = '#4e3b00'; g.font = `800 24px ${FT}`; g.fillText('Checklist OncoKit', 12, 30); g.font = `600 16px ${FT}`; ['Higiene', 'Antissepsia', 'Punção', 'Flush', 'Curativo'].forEach((t, i) => { g.strokeStyle = '#4e3b00'; g.lineWidth = 2; g.strokeRect(14, 44 + i * 24, 14, 14); g.fillText(t, 36, 57 + i * 24); }); });
-const chartTex = tex(256, 340, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0f6b74'; g.font = `800 26px ${FT}`; g.fillText('Prontuário', 16, 36); g.fillStyle = '#456'; g.font = `600 14px ${FT}`; g.fillText('Paciente: Leito 12', 16, 62); g.strokeStyle = '#c8d3d6'; for (let y = 84; y < h - 10; y += 22) { g.beginPath(); g.moveTo(16, y); g.lineTo(w - 16, y); g.stroke(); } });
+const checkTex = tex(256, 170, (g, w, h) => { g.fillStyle = '#ffd54f'; g.fillRect(0, 0, w, h); g.fillStyle = '#4e3b00'; g.font = `800 24px ${FT}`; g.fillText('Checklist OncoKit', 12, 30); g.font = `600 16px ${FT}`; ['Higiene', 'Antissepsia', 'Punção', 'Flush', 'Curativo'].forEach((t, i) => { g.strokeStyle = '#4e3b00'; g.lineWidth = 2; g.strokeRect(14, 44 + i * 24, 14, 14); g.fillText(t, 36, 57 + i * 24); }); }, null, 4);
+const chartTex = tex(256, 340, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0f6b74'; g.font = `800 26px ${FT}`; g.fillText('Prontuário', 16, 36); g.fillStyle = '#456'; g.font = `600 14px ${FT}`; g.fillText('Paciente: Leito 12', 16, 62); g.strokeStyle = '#c8d3d6'; for (let y = 84; y < h - 10; y += 22) { g.beginPath(); g.moveTo(16, y); g.lineTo(w - 16, y); g.stroke(); } }, null, 3);
 const kitTex = tex(512, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#005b9a'; g.font = `800 64px ${FT}`; g.fillText('OncoKit', 20, 82); g.fillStyle = '#4d6a6e'; g.font = `600 22px ${FT}`; g.fillText('kit para acesso ao cateter implantado', 20, 116); g.fillStyle = '#f57c00'; g.fillRect(330, 30, 160, 10); });
 { const im = new Image(); im.onload = () => { const g = kitTex.image.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(318, 20, 192, 50); g.drawImage(im, 326, 26, 176, 176 * im.height / im.width); kitTex.needsUpdate = true; }; im.src = BMR_LOGO; }   // [VISUAL3] marca BMR no kit
 const gelTex = printed(256, 128, '#ffffff', [['Álcool gel', 14, 52, 38, '#0f6b74', 800], ['70% · antisséptico', 14, 96, 24, '#456', 600]]);
@@ -726,9 +758,9 @@ const monitorPos = new THREE.Vector3(1.4, 1.55, -1.53);
   cyl(0.0085, 0.012, mat(0xd6ecf7, { transparent: true, opacity: 0.6, roughness: 0.05 }), 0.1, 1.552, 0, pole);
   const drop = put(new THREE.SphereGeometry(0.0028, 10, 8), mat(0xe8f6ff, { transparent: true, opacity: 0.85, roughness: 0.02 }), 0.1, 1.594, 0, pole);
   const pump = new THREE.Group(); pump.position.set(0, 1.3, 0.045); pole.add(pump);
-  rbox(0.15, 0.19, 0.09, 0.015, mat(0xeef2f4, { roughness: 0.4 }), 0, 0, 0, pump); rbox(0.155, 0.03, 0.095, 0.01, mat(0x005b9a, { roughness: 0.45 }), 0, 0.08, 0, pump);
+  rbox(0.15, 0.19, 0.09, 0.015, mat(0xeef2f4, { roughness: 0.4 }), 0, 0, 0, pump); rbox(0.155, 0.03, 0.095, 0.01, mat(0x005b9a, { roughness: 0.45 }), 0, 0.0806, 0, pump);   // [NITIDEZ] topo 0,6 mm acima do corpo: no mesmo plano os dois piscavam
   put(new THREE.PlaneGeometry(0.11, 0.07), new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(256, 160, (g, w, h) => { g.fillStyle = '#071a22'; g.fillRect(0, 0, w, h); g.fillStyle = '#7dff9a'; g.font = `800 50px ${FT}`; g.fillText('21', 14, 78); g.font = `700 22px ${FT}`; g.fillText('mL/h', 96, 78);
-    g.fillStyle = '#cfe8f0'; g.font = `600 20px ${FT}`; g.fillText('SF 0,9% · 500 mL', 14, 116); g.fillText('VTBI 480 mL', 14, 146); g.fillStyle = '#4fc3f7'; g.font = `800 18px ${FT}`; g.fillText('BMR', 200, 26); g.fillStyle = '#7dff9a'; g.fillText('▶ INFUNDINDO', 14, 26); }) }), 0, 0.015, 0.0455, pump);
+    g.fillStyle = '#cfe8f0'; g.font = `600 20px ${FT}`; g.fillText('SF 0,9% · 500 mL', 14, 116); g.fillText('VTBI 480 mL', 14, 146); g.fillStyle = '#4fc3f7'; g.font = `800 18px ${FT}`; g.fillText('BMR', 200, 26); g.fillStyle = '#7dff9a'; g.fillText('▶ INFUNDINDO', 14, 26); }, null, 2) }), 0, 0.015, 0.0455, pump);
   for (const [x, c] of [[-0.04, 0x2e7d32], [0, 0x9e9e9e], [0.04, 0xc62828]]) rbox(0.026, 0.014, 0.01, 0.004, c, x, -0.06, 0.045, pump);
   const led = put(new THREE.SphereGeometry(0.004, 10, 8), new THREE.MeshBasicMaterial({ color: 0x7dff9a, toneMapped: false }), 0.06, 0.06, 0.046, pump);
   rbox(0.03, 0.05, 0.03, 0.006, metal(), 0, 0, -0.055, pump);
@@ -812,7 +844,7 @@ const oldChair = environment.children.slice(_ch0);
   }
   let tvLast = -1; const tvT0 = performance.now();
   let tvVideo = false;
-  tvScr.onBeforeRender = () => { if (tvVideo) return; const T = (performance.now() - tvT0) / 1000; if (T - tvLast < 0.05) return; tvLast = T; tvDraw(T); };
+  tvScr.onBeforeRender = () => { if (tvVideo) return; const T = (performance.now() - tvT0) / 1000; if (T - tvLast < 0.1) return; tvLast = T; tvDraw(T); };   // [FPS] ~10x/s
   tvDraw(0);
   // vídeo da BMR (sem áudio) ao lado do HTML; se não carregar (ex.: HTML aberto sozinho), fica a animação acima
   { const v = document.createElement('video');
@@ -858,7 +890,8 @@ const TBL_X = -0.55;
 rbox(0.9, 0.03, 0.56, 0.012, mat(0xf1ece2, { roughness: 0.38 }), TBL_X, 0.928, -0.58);            // tampo laminado
 rbox(0.91, 0.012, 0.57, 0.006, mat(0x9aa3a9, { roughness: 0.45 }), TBL_X, 0.918, -0.58);          // borda de PVC
 box(0.86, 0.003, 0.52, mat(0xffffff, { map: sterileTex, roughness: 0.95 }), TBL_X, 0.949, -0.58);
-{ const trayM = new THREE.MeshPhysicalMaterial({ color: 0xf4f8fa, roughness: 0.22, transparent: true, opacity: 0.92, clearcoat: 1, clearcoatRoughness: 0.08 });   // [VISUAL3] PETG com brilho
+luzTrabalho(0xfff6ea, LUZ.trabalho, [0.0, 2.15, -0.35], [-0.12, 0.93, -0.66], 3, 0.72);   // [LUZ] destaca a bandeja e o local da punção; o resto do quarto fica com o sol da janela
+{ const trayM = new THREE.MeshPhysicalMaterial({ color: 0xdde8ed, roughness: 0.3, transparent: true, opacity: 0.94, clearcoat: 1, clearcoatRoughness: 0.2 });   // [VISUAL3] PETG com brilho · [LUZ] um tom abaixo do branco: as peças brancas aparecem
   box(0.82, 0.006, 0.46, trayM, TBL_X, 0.954, -0.6);
   for (const z of [-0.825, -0.375]) box(0.82, 0.025, 0.012, trayM, TBL_X, 0.966, z);
   for (const x of [-0.408, 0.408]) box(0.012, 0.025, 0.46, trayM, TBL_X + x, 0.966, -0.6);
@@ -939,6 +972,7 @@ const warnGLB = n => e => console.warn(`modelo 3D "${n}" não carregou`, e);
 // No modelo: escala real, comprimento em Z com a cabeceira em -Z, colchão a 0,655 m. Girada para a cabeceira ficar em +X.
 glbScene(GLB.leito).then(m => {
   prepMeshes(m, 0.9);
+  m.traverse(o => { if (o.isMesh && o.material.color?.getHexString() === '9aa4ab') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); });   // [NITIDEZ] frisos no mesmo plano da estrutura: o detalhe ganha, sem piscar
   const g = new THREE.Group(); g.add(m); g.rotation.y = -Math.PI / 2; g.position.set(0.14, 0.04, -0.90);
   environment.add(g); for (const o of oldBed) o.visible = false; pillow.visible = false;
 }).catch(warnGLB('leito'));
@@ -1188,10 +1222,10 @@ const RIM_COL = new THREE.Color(0x48c8ff), rimU = new WeakMap(), rimOn = new Map
 const STEP_COL = new THREE.Color(0x46f0a0), stepU = new WeakMap();   // [VISUAL3] contorno verde pulsante: item certo da etapa
 function rimPatch(m) {
   if (rimU.has(m) || !m.isMeshStandardMaterial) return rimU.get(m);
-  const u = { value: 0 }, us = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey(); rimU.set(m, u); stepU.set(m, us);   // [VISUAL] chave do patch anterior (não só o texto da função)
+  const u = { value: 0, cor: { value: RIM_COL.clone() } }, us = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey(); rimU.set(m, u); stepU.set(m, us);   // [VISUAL] chave do patch anterior (não só o texto da função)
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.uniforms.uRim = u; sh.uniforms.uRimCol = { value: RIM_COL }; sh.uniforms.uStep = us; sh.uniforms.uStepCol = { value: STEP_COL };
+    sh.uniforms.uRim = u; sh.uniforms.uRimCol = u.cor; sh.uniforms.uStep = us; sh.uniforms.uStepCol = { value: STEP_COL };
     sh.fragmentShader = 'uniform float uRim; uniform vec3 uRimCol; uniform float uStep; uniform vec3 uStepCol;\n' + sh.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\n if (uRim > 0.001) totalEmissiveRadiance += uRimCol * uRim * (0.12 + 1.4 * pow(1.0 - saturate(abs(dot(normal, geometryViewDir))), 2.2));' +
       '\n if (uStep > 0.001) totalEmissiveRadiance += uStepCol * uStep * (0.1 + 1.6 * pow(1.0 - saturate(abs(dot(normal, geometryViewDir))), 2.0));');
@@ -1553,7 +1587,7 @@ function holdItem(i, item) {
   const a = anchorFor(i), u = item.userData;
   // [REVISÃO] TRAVA: um item na mão nunca passa direto para a outra mão; é preciso soltá-lo na bancada antes
   if (typeof u.heldBy === 'number' && u.heldBy !== i) { fx('deny', null, [i]); return false; }
-  SFX.pegar(item.getWorldPosition(new THREE.Vector3())); tutEvent('grab');
+  SFX.pegar(item.getWorldPosition(new THREE.Vector3()), u.phys); tutEvent('grab');
   if (dragging === item) { dragging = null; controls.enabled = true; }
   a.attach(item);
   const left = sources[i]?.handedness === 'left';
@@ -1757,9 +1791,9 @@ function release(i) {
     if (ang > 1e-3) { u.body.angularVelocity.set(w.x, w.y, w.z);
       const c = u.com.clone().applyQuaternion(b.q), t = w.clone().cross(c); u.body.velocity.x += t.x; u.body.velocity.y += t.y; u.body.velocity.z += t.z; }   // o centro de massa sai com a velocidade dele, não a da origem do modelo
   }
-  held[i] = null;
+  held[i] = null; u.solta = { m: i, t: performance.now() };
   wakeAll();
-  fx('release', null, [i]);
+  SFX.soltar(item.getWorldPosition(new THREE.Vector3()), u.phys); fx('release', null, [i]);
 }
 function vibra(i, strength, ms) {
   try { sources[i]?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch (e) {}
@@ -2037,7 +2071,7 @@ function startMouseDragAt(item, e) {
   controls.enabled = false;
   dragging = item; item.userData.heldBy = 'mouse'; setHeldPhysics(item, true);
   item.quaternion.set(0, item.quaternion.y, 0, item.quaternion.w).normalize();   // levanta em pé ao arrastar
-  tutEvent('grab'); SFX.pegar(item.getWorldPosition(new THREE.Vector3()));
+  tutEvent('grab'); SFX.pegar(item.getWorldPosition(new THREE.Vector3()), item.userData.phys);
   _box.setFromObject(item); dragBottom = item.position.y - _box.min.y;
   dragOffset.set(0, 0, 0);
   if (e) {
@@ -2195,9 +2229,11 @@ const SFX = {
   }),
   trava: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3500, 4, 0.025, 0.35); tone(o, t, 180, 0.07, 0.25, 'triangle'); noiseHit(o, t + 0.06, 5000, 5, 0.02, 0.2); }),
   clique: pos => sfxAt(pos, (o, t) => noiseHit(o, t, 4200, 6, 0.012, 0.12)),
-  pegar: pos => sfxAt(pos, (o, t) => noiseHit(o, t, 2500, 2, 0.03, 0.1)),
-  confirma: () => sfxAt(null, (o, t) => { tone(o, t, 880, 0.18, 0.1); tone(o, t, 1320, 0.3, 0.1, 'sine', 0.11); }),
-  completo: () => sfxAt(null, (o, t) => [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12))),
+  // [FEEDBACK] mat = userData.phys: cada material tem o seu toque ao pegar e, mais baixo, ao soltar
+  pegar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 1)),
+  soltar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 0.55)),
+  confirma: () => sfxAt(null, (o, t) => { t += esperaSinal(); tone(o, t, 880, 0.18, 0.1); tone(o, t, 1320, 0.3, 0.1, 'sine', 0.11); }),   // espera o som do encaixe terminar
+  completo: () => sfxAt(null, (o, t) => { t += esperaSinal(); [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12)); }),
   liga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1000, 0.1, 0.05, 'square', 0.02); tone(o, t, 1500, 0.15, 0.05, 'square', 0.13); }),
   desliga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1500, 0.1, 0.05, 'square', 0.02); tone(o, t, 1000, 0.15, 0.05, 'square', 0.13); }),
   alarme: pos => sfxAt(pos, (o, t) => { tone(o, t, 2700, 0.17, 0.07, 'square'); tone(o, t, 2150, 0.17, 0.07, 'square', 0.2); }),   // [SOM] bipe duplo (alto-baixo)
@@ -2207,6 +2243,12 @@ const SFX = {
     oo.connect(g).connect(o); oo.start(t); oo.stop(t + 0.07); }),
   sopro: (pos, k) => sfxAt(pos, (o, t) => noiseHit(o, t, 2400, 1.5, 0.06, 0.02 + 0.05 * k)),
 };
+function toqueMat(o, t, mat, k) {
+  if (mat === 'vidro') { tone(o, t, 2650, 0.09, 0.045 * k); noiseHit(o, t, 4600, 3, 0.02, 0.07 * k); }          // tinido curto
+  else if (mat === 'tecido') noiseHit(o, t, 650, 0.7, 0.09, 0.1 * k);                                          // roçar abafado
+  else if (mat === 'pvc') { noiseHit(o, t, 1100, 1, 0.07, 0.09 * k); noiseHit(o, t + 0.04, 1700, 1.2, 0.05, 0.05 * k); }   // bolsa amassando
+  else { noiseHit(o, t, 2200, 2, 0.03, 0.1 * k); tone(o, t, 420, 0.03, 0.03 * k, 'triangle'); }                // plástico rígido
+}
 function impactSound(item, speed) {
   (SFX[item.userData.kind] || SFX.vidro)(item.getWorldPosition(new THREE.Vector3()), speed);
 }
@@ -2280,7 +2322,7 @@ function tutPractice(s, dt) {
     if (!hi) { tut.q0 = null; return; }
     hi.getWorldQuaternion(_tq);
     if (!tut.q0 || tut.qItem !== hi) { tut.q0 = _tq.clone(); tut.qItem = hi; return; }
-    if (tut.t > 0.6 && _tq.angleTo(tut.q0) > 1.9) { SFX.confirma(); fx('click', null, [0, 1]); tutNext(); }
+    if (tut.t > 0.6 && _tq.angleTo(tut.q0) > 1.9) { SFX.confirma(); fx('click', null, maosDe(hi)); tutNext(); }
   }
   if (!tutRing) {
     tutRing = new THREE.Group();
@@ -2297,7 +2339,7 @@ function tutPractice(s, dt) {
   const it = tut.item;
   if (it && !hi && tut.t > 0.5) {
     const p = it.getWorldPosition(_tt);
-    if (Math.hypot(p.x - TUT_TARGET.x, p.z - TUT_TARGET.z) < 0.14 && p.y < TUT_TARGET.y + 0.2 && p.y > TUT_TARGET.y - 0.05) { SFX.confirma(); fx('place', null, [0, 1]); tutNext(); }
+    if (Math.hypot(p.x - TUT_TARGET.x, p.z - TUT_TARGET.z) < 0.14 && p.y < TUT_TARGET.y + 0.2 && p.y > TUT_TARGET.y - 0.05) { SFX.confirma(); fx('place', null, maosDe(it)); tutNext(); }
   }
 }
 const tutEl = document.getElementById('tutorial'), tutText = document.getElementById('tutText');
@@ -2370,11 +2412,12 @@ function updateTutorial(dt) {
   while (text === null && tut.step >= 0) { tutNext(); if (tut.step < 0) return; text = tutText_(); }
   // [CONTROLES] passos interativos: avança quando o botão pedido é apertado
   if (renderer.xr.isPresenting && TUT[tut.step].ev?.startsWith('c_') && tut.t > 0.8) {
-    let gr = false, tr = false, th = false;
+    let gr = false, tr = false, th = false; const quem = [];
     for (const src of renderer.xr.getSession()?.inputSources || []) { const b = src.gamepad?.buttons; if (!b || src.hand) continue;
-      if (b[1]?.pressed) gr = true; if ((b[0]?.value || 0) > 0.6) tr = true; if (b[4]?.pressed) th = true; }
+      if (b[1]?.pressed) gr = true; if ((b[0]?.value || 0) > 0.6) tr = true; if (b[4]?.pressed) th = true;
+      if (b[1]?.pressed || b[4]?.pressed || (b[0]?.value || 0) > 0.6) quem.push(sources.findIndex(q => q?.handedness === src.handedness)); }
     const ev = TUT[tut.step].ev;
-    if ((ev === 'c_grip' && gr) || (ev === 'c_ax' && th) || (ev === 'c_trig' && tr) || (ev === 'c_pinch' && ctrlFirm.some(Boolean))) { fx('click', null, [0, 1]); tutNext(); return; }
+    if ((ev === 'c_grip' && gr) || (ev === 'c_ax' && th) || (ev === 'c_trig' && tr) || (ev === 'c_pinch' && ctrlFirm.some(Boolean))) { fx('click', null, quem.filter(i => i >= 0)); tutNext(); return; }
   }
   if (tut.mode === 'pc') {
     if (renderer.xr.isPresenting) { endTutorial(); return; }
@@ -2431,12 +2474,12 @@ let resetBtn = null, resetMat = null, resetPress = 0;
   // caixa inclinada com a etiqueta virada para o jogador
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.045, 0.12, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.45 }));
   housing.position.y = 0.0225; housing.castShadow = true; g.add(housing);
-  const lbl = document.createElement('canvas'); lbl.width = 480; lbl.height = 120;
-  const c = lbl.getContext('2d');
+  const lbl = document.createElement('canvas'); lbl.width = 960; lbl.height = 240;   // [NITIDEZ] dobro da resolução
+  const c = lbl.getContext('2d'); c.scale(2, 2);
   c.fillStyle = '#2a2e33'; c.fillRect(0, 0, 480, 120);
   c.fillStyle = '#ffffff'; c.font = 'bold 62px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText('REINICIAR', 240, 62);
-  const lt = new THREE.CanvasTexture(lbl); lt.colorSpace = THREE.SRGBColorSpace;
+  const lt = hiTex(lbl);
   const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.0275), new THREE.MeshBasicMaterial({ map: lt, toneMapped: false }));
   label.rotation.y = -Math.PI / 2; label.position.set(-0.0255, 0.0225, 0); g.add(label);
   // botão azul BMR com ícone de reiniciar
@@ -2524,17 +2567,19 @@ const SINAIS = {
 };
 const sinalMao = [0, 1].map(() => ({ pri: 0, ate: 0, ult: {}, timers: [] })), sinalSom = {};
 // pos: Vector3 = som naquele ponto · null = som sem posição · false = só vibra (a cena já toca um som próprio)
-function sinal(nome, pos = null, hands = [0, 1]) {
+// hands: só a(s) mão(s) que fez a ação · alvo: objeto que pisca junto (verde = certo, vermelho = erro, âmbar = contaminado)
+function sinal(nome, pos = null, hands = [], alvo = null) {
   if (jumping) return;
   const s = SINAIS[nome], agora = performance.now(), livre = ult => agora - (ult[nome] ?? -1e9) >= s.pausa;
   hands = hands.filter(i => typeof i === 'number' && livre(sinalMao[i].ult));
   const som = pos !== false && livre(sinalSom);
   for (const i of hands) sinalMao[i].ult[nome] = agora;
   if (som) sinalSom[nome] = agora;
-  if (!hands.length && !som) return;
+  if (!hands.length && !som && !(pos === false && alvo)) return;   // no PC não há mão, mas o objeto ainda pisca
   const p = pos ? pos.clone() : null;
   const toca = () => {
     const t = performance.now();
+    sinalAte = Math.max(sinalAte, t + s.dur); sinalVisual(nome, p, hands, alvo);
     if (som) sfxAt(p, s.snd);
     for (const i of hands) {
       const m = sinalMao[i]; if (m.pri > s.pri && t < m.ate) continue;      // não corta um sinal mais importante
@@ -2546,13 +2591,100 @@ function sinal(nome, pos = null, hands = [0, 1]) {
   // a contaminação costuma nascer junto do encaixe (agulha no septo): espera o "clac" terminar para os dois serem sentidos
   setTimeout(() => { const t = performance.now(), falta = Math.max(0, ...hands.map(i => sinalMao[i].pri < 3 ? sinalMao[i].ate - t : 0)); falta > 0 ? setTimeout(toca, falta + 40) : toca(); }, 30);
 }
-const maosOcupadas = () => { const h = [0, 1].filter(i => held[i]); return h.length ? h : [0, 1]; };
 // tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca uma vez por tentativa (não conta na nota)
 let foraDeHoraT = -1e9;
-function foraDeHora(t, ms) {
+function foraDeHora(t, ms, it = null) {
   setHint(t, ms);
-  const agora = performance.now(); if (agora - foraDeHoraT > 700) sinal('erro', null, maosOcupadas());
+  const agora = performance.now();
+  if (agora - foraDeHoraT > 700) { const p = it ? it.getWorldPosition(new THREE.Vector3()) : null, m = maosDe(it); sinal('erro', p, m, it); avisoSinal(t, 'erro', p, m); }
   foraDeHoraT = agora;
+}
+
+// ===================== [FEEDBACK] parte visual e tátil dos SINAIS (bloco igual no OncoSafe e no OncoKit) =====================
+// Cansou? "aviso" é o tempo do cartão, "repete" o intervalo mínimo entre avisos iguais. A força da vibração é GRAB.hapticIntensity.
+const FEEDBACK = { aviso: 3500, repete: 12000, brilho: 1.5 };
+const SINAL_VIS = {                                      // cor, piscadas e duração (ms), no mesmo ritmo da vibração
+  encaixe:   { cor: new THREE.Color(0x35e08a), n: 1, dur: 380 },
+  erro:      { cor: new THREE.Color(0xff4b3e), n: 2, dur: 480 },
+  contamina: { cor: new THREE.Color(0xffae1f), n: 3, dur: 900 },
+};
+let sinalAte = 0;                                        // até quando dura o sinal atual (o som de etapa concluída espera)
+const esperaSinal = () => Math.max(0, Math.min(0.4, (sinalAte - performance.now()) / 1000));
+// mão que está com o objeto ou que o soltou/encaixou há pouco
+const maosDe = it => { const u = it?.userData; if (!u) return []; if (typeof u.heldBy === 'number') return [u.heldBy]; return u.solta && performance.now() - u.solta.t < 4000 ? [u.solta.m] : []; };
+const pisca = new Map(), piscaMao = [null, null];
+const anelSinal = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+anelSinal.visible = false; anelSinal.renderOrder = 40; scene.add(anelSinal);
+function sinalVisual(nome, pos, hands, alvo) {
+  const v = SINAL_VIS[nome], t0 = performance.now(); if (!v) return;
+  if (alvo?.isObject3D) pisca.set(alvo, { v, t0 });
+  if (nome !== 'encaixe') for (const i of hands) piscaMao[i] = { v, t0 };          // no encaixe a luva já está verde
+  if (nome === 'encaixe' || (!alvo && !hands.length && pos)) {
+    if (pos) anelSinal.position.copy(pos); else if (alvo) alvo.getWorldPosition(anelSinal.position); else return;
+    anelSinal.material.color.copy(v.cor); anelSinal.userData.t0 = t0; anelSinal.visible = true;
+  }
+}
+// cartão curto que diz como corrigir: só visual (não é "dica", não conta na nota e não é narrado). Redesenhado só quando o texto muda.
+const AVISO = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 288; const tx = hiTex(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.27 * 288 / 1024), new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  m.visible = false; m.renderOrder = 60; scene.add(m);
+  return { c, tx, m, key: '', t0: -1e9, ult: {} };
+})();
+function avisoSinal(texto, nome, pos = null, hands = []) {
+  const t = performance.now(); if (jumping || !texto || t - (AVISO.ult[texto] ?? -1e9) < FEEDBACK.repete) return;
+  AVISO.ult[texto] = t; AVISO.t0 = t;
+  const txt = T(texto), key = nome + '|' + txt;
+  if (key !== AVISO.key) {
+    AVISO.key = key; const g = AVISO.c.getContext('2d'), W = 1024, H = 288, cor = '#' + SINAL_VIS[nome].cor.getHexString();
+    g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(14,22,30,0.94)'; g.strokeStyle = cor; g.lineWidth = 10;
+    g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 40); g.fill(); g.stroke();
+    g.fillStyle = cor; g.beginPath(); g.arc(112, H / 2, 58, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#10181f'; g.font = 'bold 84px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nome === 'erro' ? '✕' : '!', 112, H / 2 + 4);
+    g.fillStyle = '#ffffff'; g.textAlign = 'left'; let px = 62, L;
+    do { g.font = `bold ${px}px system-ui, sans-serif`; L = wrapLines(g, txt, W - 240); px -= 4; } while (L.length * px * 1.18 > H - 48 && px > 36);
+    L.forEach((l, k) => g.fillText(l, 200, H / 2 + (k - (L.length - 1) / 2) * (px + 4) * 1.16));
+    AVISO.tx.needsUpdate = true;
+  }
+  // perto do objeto ou da mão, se estiver à vista; senão, à frente do jogador, um pouco abaixo do olhar
+  const cam = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3());
+  let p = pos ? pos.clone() : hands.length ? handWorld(hands[0]).p : null;
+  if (p) { p.y += 0.12; const v = p.clone().sub(cam), d = v.length(); if (d < 0.28 || d > 1.4 || v.normalize().dot(dir) < 0.8) p = null; }
+  if (!p) { p = cam.addScaledVector(dir, 0.65); p.y -= 0.08; }
+  AVISO.m.position.copy(p); AVISO.m.visible = true;
+}
+function updateSinais() {
+  const t = performance.now(), forca = (q, v) => { const k = (t - q.t0) / v.dur; return k >= 1 ? 0 : Math.abs(Math.sin(Math.PI * k * v.n)) * (1 - 0.4 * k); };
+  for (const [o, q] of pisca) {
+    const f = forca(q, q.v), fim = t - q.t0 >= q.v.dur;
+    o.traverse(x => { if (x.isMesh) for (const m of [].concat(x.material)) { const u = rimPatch(m); if (!u) continue;
+      if (fim) { u.cor.value.copy(RIM_COL); u.value = rimOn.get(o) || 0; } else { u.cor.value.copy(q.v.cor); u.value = f * FEEDBACK.brilho; } } });
+    if (fim) pisca.delete(o);
+  }
+  for (let i = 0; i < 2; i++) { const q = piscaMao[i]; if (!q) continue;
+    if (t - q.t0 >= q.v.dur) { piscaMao[i] = null; continue; }
+    for (const g of [glovesCtrl[i], glovesHand[i]]) if (g) { g.mat.emissive.copy(q.v.cor); g.mat.emissiveIntensity = g.glow = forca(q, q.v) * 0.9; } }
+  if (anelSinal.visible) { const k = (t - anelSinal.userData.t0) / 380, e = 1 - (1 - k) * (1 - k);
+    if (k >= 1) anelSinal.visible = false; else { anelSinal.quaternion.copy(camera.getWorldQuaternion(_qSinal)); anelSinal.scale.setScalar(0.012 + 0.035 * e); anelSinal.material.opacity = 0.9 * (1 - k); } }
+  if (AVISO.m.visible) { const k = t - AVISO.t0;
+    if (k > FEEDBACK.aviso) AVISO.m.visible = false; else { camera.getWorldPosition(_pSinal); AVISO.m.lookAt(_pSinal);
+      AVISO.m.scale.setScalar(THREE.MathUtils.clamp(AVISO.m.position.distanceTo(_pSinal) / 0.6, 0.7, 2.4)); AVISO.m.material.opacity = Math.min(1, k / 120, (FEEDBACK.aviso - k) / 300); } }
+}
+const _qSinal = new THREE.Quaternion(), _pSinal = new THREE.Vector3();
+// "tique" ao chegar numa peça: um só por aproximação, mesmo se a mão ficar oscilando entre duas
+const tiqueUlt = [{ it: null, t: 0 }, { it: null, t: 0 }];
+function tiqueItem(i, it) {
+  const q = tiqueUlt[i], t = performance.now(); if (t - q.t < (it === q.it ? 700 : 120)) return;
+  q.it = it; q.t = t; pulse(i, 0.12 * GRAB.hapticIntensity, 12);
+}
+// êmbolo, vidro e peças que correm: um toque a cada "passo" metros, mais forte quanto mais rápido (vmax em m/s = força total)
+const arrastos = {};
+function arrasto(chave, d, hands, passo, vmax) {
+  if (d < 1e-6) return;
+  const a = arrastos[chave] ||= { d: 0, t0: 0, ult: 0 }, t = performance.now();
+  if (t - a.ult > 250) { a.d = 0; a.t0 = t; }
+  a.ult = t; a.d += d; if (a.d < passo || t - a.t0 < 60) return;
+  fx('press', null, hands, Math.min(1, a.d / ((t - a.t0) / 1000) / vmax)); a.d = 0; a.t0 = t;
 }
 
 // ===================== [IDIOMA] Português / English / Español + narração em voz =====================
@@ -3108,9 +3240,9 @@ const reached = id => { const k = stepIndex(id); return k >= 0 && P.step >= k; }
 const P = { step: 0, objs: [], hint: '', hintT: null, allDone: false, discarded: new Set(), labels: [], prog: {} };
 const _m42 = new THREE.Matrix4(), _sc = new THREE.Vector3();
 const YAXIS = new THREE.Vector3(0, 1, 0);
-function canvasMat(w, h, draw, extra = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+function canvasMat(w, h, draw, extra = {}) {               // [NITIDEZ] impressos com o dobro da resolução, mesmo desenho
+  const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const cx = c.getContext('2d'); cx.scale(2, 2); draw(cx, w, h);
+  const t = hiTex(c);
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, ...extra });
 }
 function mergeMeshes(list, parent) {
@@ -3137,7 +3269,7 @@ function mergeMeshes(list, parent) {
 // saco laranja por dentro, aba de fechamento aberta para trás e alça de transporte na lateral
 function detachFromPlay(item) {
   const u = item.userData;
-  if (typeof u.heldBy === 'number') held[u.heldBy] = null;
+  if (typeof u.heldBy === 'number') { held[u.heldBy] = null; u.solta = { m: u.heldBy, t: performance.now() }; }   // [FEEDBACK] quem encaixou
   if (dragging === item) { dragging = null; controls.enabled = true; }
   u.heldBy = null;
   if (u.body) { world.removeBody(u.body); u.body = null; }
@@ -3171,22 +3303,23 @@ function setGloveColor(hex) { GLOVE_COL = hex; }
 // materiais e texturas compartilhados pelos itens
 const kitM = {
   pp: () => mat(0xf4f6f7, { roughness: 0.32 }),                                 // polipropileno branco
-  ppClear: (op = 0.42) => new THREE.MeshPhysicalMaterial({ color: 0xf6fbff, roughness: 0.06, transmission: 0, transparent: true, opacity: op, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false }),
-  rubber: () => mat(0x3b4248, { roughness: 0.75 }),
+  // [LUZ] iguais aos do OncoSafe: plástico leitoso com brilho aberto (sem a camada extra de verniz, que pesava) · borracha fosca e escura
+  ppClear: (op = 0.42) => new THREE.MeshStandardMaterial({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: op, depthWrite: false }),
+  rubber: () => mat(0x17181a, { roughness: 0.9, envMapIntensity: 0.6 }),
   foam: () => mat(0xfbf7ee, { map: foamTex, roughness: 1 }),
 };
 const foamTex = tex(128, 128, (g, w, h) => { g.fillStyle = '#fbf7ee'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150,130,100,${Math.random() * 0.22})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 0.6 + Math.random() * 1.6, 0, 7); g.fill(); } }, [2, 2]);
 const gradTex = tex(512, 110, (g, w, h) => {                                    // escala impressa do corpo da seringa (fundo transparente)
-  g.fillStyle = '#1b2733'; g.font = `700 13px ${FT}`; g.textAlign = 'center';
-  for (let i = 0; i <= 50; i++) { const x = 20 + i * 9.4, L = i % 5 ? 10 : 20; g.fillRect(x, 4, 1.6, L); if (i % 10 === 0) g.fillText(String(i / 5), x, 42); }
-});
+  g.fillStyle = '#1b2733'; g.font = `800 28px ${FT}`; g.textAlign = 'center';   // [NITIDEZ] números de ~3 mm e traços mais grossos: legíveis a 60 cm. As marcas continuam nos mesmos pontos
+  for (let i = 0; i <= 50; i++) { const x = 20 + i * 9.4, big = i % 5 === 0, L = big ? 26 : 14, W = big ? 3 : 2; g.fillRect(x - (W - 1.6) / 2, 4, W, L); if (i % 10 === 0) g.fillText(String(i / 5), x, 58); }
+}, null, 3);
 const praxTex = tex(512, 320, (g, w, h) => {                                    // rótulo Praxiject
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#0b4ea2'; g.fillRect(0, 0, w, 64); g.fillStyle = '#29a3dd'; g.fillRect(0, 64, w, 10);
   g.fillStyle = '#fff'; g.font = `800 46px ${FT}`; g.fillText('Praxiject®', 18, 48);
   g.fillStyle = '#0d2a4a'; g.font = `800 86px ${FT}`; g.fillText('NaCl 0,9%', 16, 164);
   g.font = `600 30px ${FT}`; g.fillStyle = '#34506b'; g.fillText('Seringa pré-enchida · 10 mL', 18, 214); g.fillText('Estéril · uso único', 18, 252); g.fillText('Lote 26K118 · Val 11/2028', 18, 290);
-});
+}, null, 2);
 const clorexTex = tex(512, 480, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#e65100'; g.fillRect(0, 0, w, 56);
   g.fillStyle = '#fff'; g.font = `800 30px ${FT}`; g.fillText('CLOREXIDINA', 10, 30); g.font = `800 22px ${FT}`; g.fillText('alcoólica 2%', 10, 52);
@@ -3203,19 +3336,19 @@ const pouchTex = tex(512, 400, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;    
   g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 30); g.fillStyle = '#fff'; g.font = `800 18px ${FT}`; g.fillText('LUVAS CIRÚRGICAS', 12, 21);
   g.fillStyle = '#0f6b74'; g.font = `800 34px ${FT}`; g.fillText('7,5', 14, 82); g.fillStyle = '#345'; g.font = `600 15px ${FT}`; g.fillText('Látex · sem pó · estéreis', 14, 110); g.fillText('Esterilizado por óxido de etileno', 14, 132); g.fillStyle = '#005b9a'; g.font = `700 13px ${FT}`; g.fillText('OncoKit · BMR', 14, 172);
   g.strokeStyle = '#e65100'; g.lineWidth = 3; g.beginPath(); g.arc(w - 40, h - 40, 18, 0, 7); g.stroke(); g.fillStyle = '#e65100'; g.font = `800 12px ${FT}`; g.textAlign = 'center'; g.fillText('STERILE', w - 40, h - 36);
-});
+}, null, 2);
 const stripCardTex = tex(512, 384, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;                               // cartela das tiras adesivas
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 28);
   g.fillStyle = '#fff'; g.font = `800 16px ${FT}`; g.fillText('TIRAS ADESIVAS ESTÉREIS', 10, 19);
   g.fillStyle = '#c9d4d8'; for (let i = 0; i < 4; i++) g.fillRect(14 + i * 60, 40, 46, 140);
   g.strokeStyle = '#9aa'; g.setLineDash([4, 4]); for (let i = 0; i < 4; i++) { g.strokeRect(14 + i * 60, 40, 46, 140); } g.setLineDash([]);
-});
+}, null, 2);
 for (const t of [gradTex, praxTex, clorexTex, cavTexLbl]) { t.center.set(0.5, 0.5); t.rotation = -Math.PI / 2; }
 const filmTex = tex(256, 256, (g, w, h) => {                                    // curativo transparente com moldura de papel
   g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, 0, w, 22); g.fillRect(0, h - 22, w, 22); g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
   g.fillStyle = '#0f6b74'; g.font = `700 13px ${FT}`; g.fillText('curativo transparente IV · 7 × 8,5 cm', 22, 15);
   g.strokeStyle = 'rgba(15,107,116,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2 - 30, h - 22); g.quadraticCurveTo(w / 2, h - 80, w / 2 + 30, h - 22); g.stroke();
-});
+}, null, 3);
 function ellipseShape(rx, ry, n = 32) { const s = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; i ? s.lineTo(x, y) : s.moveTo(x, y); } return s; }
 function slab(shape, depth, c, x, y, z, p, bevel = 0.0008) {                    // forma 2D extrudada e deitada (espessura em y)
   const m = put(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 24 }), c, x, y, z, p);
@@ -3251,7 +3384,7 @@ function buildDrapeFolded() {
 function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: corpo ao longo de x, bico luer lock em +x
   const g = new THREE.Group(), s = new THREE.Group(); s.position.y = 0.0092; g.add(s);
   const brl = lathe([[0.0082, -0.045], [0.0088, -0.045], [0.0088, 0.043], [0.0072, 0.047], [0.0025, 0.049], [0.0018, 0.049]], kitM.ppClear(0.32), 0, 0, 0, s, 32); brl.rotation.z = -Math.PI / 2;
-  const liq = cyl(0.0079, 0.08, new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.42, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.33, depthWrite: false }), 0.004, 0, 0, s, Math.PI / 2, 0, 28); liq.userData.role = 'liq';   // [VISUAL5] soro com volume
+  const liq = cyl(0.0079, 0.08, new THREE.MeshStandardMaterial({ color: 0x7cc4f5, transparent: true, opacity: SORO_OP, roughness: 0.12, depthWrite: false }), 0.004, 0, 0, s, Math.PI / 2, 0, 28); liq.userData.role = 'liq';   // [VISUAL5] soro com volume
   const gr = put(new THREE.CylinderGeometry(0.00895, 0.00895, 0.08, 40, 1, true, -Math.PI * 0.3, Math.PI * 0.6), mat(0xffffff, { map: gradTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.3 }), 0.002, 0, 0, s); gr.rotation.set(0, 0, Math.PI / 2);
   const lb = put(new THREE.CylinderGeometry(0.0091, 0.0091, 0.06, 40, 1, true, Math.PI * 0.35, Math.PI * 1.3), mat(0xffffff, { map: praxTex, transparent: true, opacity: 0.97, side: THREE.DoubleSide, roughness: 0.45 }), 0.004, 0, 0, s); lb.rotation.set(Math.PI * 0.85, 0, Math.PI / 2);
   const fl = slab(ellipseShape(0.0085, 0.019), 0.0022, kitM.ppClear(0.6), -0.0462, 0, 0, s, 0.0006); fl.rotation.set(0, Math.PI / 2, 0);   // aba de apoio dos dedos
@@ -3265,6 +3398,7 @@ function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: c
   const tip = lathe([[0, 0], [0.002, 0], [0.0017, 0.02], [0, 0.02]], clear(0xffffff, 0.6), 0.048, 0, 0, s, 16); tip.rotation.z = -Math.PI / 2;
   return g;
 }
+const SORO_OP = 0.6;                                          // [LUZ] soro levemente azulado: dá para ler o volume contra a bandeja branca
 const SYR_TIP = new THREE.Vector3(0.067, 0.0092, 0);           // bico da seringa (espaço do item)
 function buildNeedle() {                           // agulha MiniLoc (Huber com trava de segurança): base oval transparente, corpo de perfil baixo, extensão com clamp, Y e luer em -x
   const g = new THREE.Group();
@@ -3282,7 +3416,7 @@ function buildNeedle() {                           // agulha MiniLoc (Huber com 
   const t = tube([[-0.006, 0.0245, 0], [-0.03, 0.021, 0.002], [-0.07, 0.019, 0.016], [-0.11, 0.016, 0.012], [-0.14, 0.0145, 0]], 0.0018, tm, g);
   t.userData.role = 'tube';
   { const fl = box(0.026, 0.0006, 0.014, mat(0xffffff, { roughness: 0.6, map: tex(256, 136, (q, w, h) => { q.fillStyle = '#fff'; q.fillRect(0, 0, w, h); q.fillStyle = '#005b9a'; q.fillRect(0, 0, w, 34);   // [VISUAL3] etiqueta MiniLoc
-      q.fillStyle = '#fff'; q.font = `800 26px ${FT}`; q.fillText('MiniLoc®', 10, 26); q.fillStyle = '#0d2a4a'; q.font = `800 30px ${FT}`; q.fillText('20G × 19 mm', 10, 74); q.font = `600 20px ${FT}`; q.fillStyle = '#345'; q.fillText('Agulha de segurança', 10, 104); q.fillText('para port · BMR', 10, 128); }) }), -0.045, 0.0215, -0.009, g);
+      q.fillStyle = '#fff'; q.font = `800 26px ${FT}`; q.fillText('MiniLoc®', 10, 26); q.fillStyle = '#0d2a4a'; q.font = `800 30px ${FT}`; q.fillText('20G × 19 mm', 10, 74); q.font = `600 20px ${FT}`; q.fillStyle = '#345'; q.fillText('Agulha de segurança', 10, 104); q.fillText('para port · BMR', 10, 128); }, null, 2) }), -0.045, 0.0215, -0.009, g);
     fl.rotation.y = 0.06; }
   const cl = new THREE.Group(); cl.position.set(-0.068, 0.0195, 0.0155); cl.rotation.y = -0.32; g.add(cl);                 // clamp deslizante
   rbox(0.016, 0.006, 0.011, 0.0018, mat(0xffffff, { roughness: 0.35 }), 0, 0, 0, cl); rbox(0.009, 0.0062, 0.003, 0.001, mat(0xc9d3d9, { roughness: 0.5 }), 0.002, 0, 0, cl);
@@ -3470,7 +3604,7 @@ function duoGrab(i) {
     DUO.e[mine] = i; DUO.e[1 - mine] = o; duoLift();
   } else { DUO.e[c.worldToLocal(p.clone()).x < 0 ? 0 : 1] = i; c.userData.heldBy = 'duas'; setHeldPhysics(c, true); }
   gloveFlash[i] = 1; DUO.hintT = 0;
-  SFX.pegar(p); fx('grab', null, [i], c.userData.mass); wakeAll();
+  SFX.pegar(p, 'tecido'); fx('grab', null, [i], c.userData.mass); wakeAll();
   return true;
 }
 function duoLift() {
@@ -3491,12 +3625,12 @@ function duoLift() {
 function duoRelease(i) {
   if (!duoHas(i)) return;
   const k = DUO.e[0] === i ? 0 : 1, c = P.campo;
-  DUO.e[k] = -1; DUO.hintT = 0;
+  DUO.e[k] = -1; DUO.hintT = 0; c.userData.solta = { m: i, t: performance.now() };
   if (!DUO.up) { if (DUO.e[1 - k] < 0 && items.includes(c)) { c.userData.heldBy = null; setHeldPhysics(c, false); } return; }
   // as mãos nunca soltam no mesmo quadro: vale a posição de até 1/4 s atrás
   if (performance.now() - DUO.ready < 250 && !jumping) {
     if (curStep() === 'campo') { placeDrape(); return; }
-    foraDeHora('Ainda não: siga o passo atual do painel.', 2500);
+    foraDeHora('Ainda não: siga o passo atual do painel.', 2500, c);
   }
   if (DUO.e[1 - k] >= 0) DUO.w[k] = 1;
   else { DUO.back = 0; for (const j of [0, 1]) DUO.from[j].copy(DUO.p[j]); }
@@ -3663,15 +3797,15 @@ function connectSyringe() {                        // seringa na extensão da ag
   n.children[0].add(vis); vis.position.set(-0.231, 0.0028, 0); vis.quaternion.identity();
   P.syrOn = 'agulha'; P.syr.userData.label.visible = false;
   if (items.includes(n)) rebuildBodyOf(n);
-  sinal('encaixe', luerWorld());
+  sinal('encaixe', luerWorld(), maosDe(s), n);
 }
-function detachSyringe() {                         // tira a seringa da extensão (passo OncoSafe)
+function detachSyringe(maos = []) {                // tira a seringa da extensão (passo OncoSafe)
   const s = P.syr, vis = P.syrVis, wp = new THREE.Vector3(), wq = new THREE.Quaternion();
   vis.getWorldPosition(wp); vis.getWorldQuaternion(wq);
   scene.add(s); s.position.copy(wp).add(new THREE.Vector3(-0.02, 0.012, 0.03)); s.quaternion.copy(wq);
   s.add(vis); vis.position.set(0, 0, 0); vis.quaternion.identity();
   P.syrOn = null; reAddItem(s); P.picked.add(s);
-  fx('pop', luerWorld(), [0, 1]);
+  fx('pop', luerWorld(), maos);
   return s;
 }
 function punctureNow() {                           // agulha fixa no reservatório, a 90°, com a extensão para os pés
@@ -3681,23 +3815,23 @@ function punctureNow() {                           // agulha fixa no reservatór
   P.punc = true; P.angleWarn = false;
   P.tubeMesh.material.color.setHex(0xeaf6ff); P.tubeMesh.material.opacity = 0.85;
   sfxAt(PORT, (o, t) => { noiseHit(o, t, 900, 2, 0.06, 0.25); tone(o, t, 140, 0.09, 0.12, 'triangle', 0.03); });
-  sinal('encaixe', false);
+  sinal('encaixe', false, maosDe(n), n);
   if (!jumping) try { vfxPuncture(); } catch (e) {}   // [VISUAL3] agulha desce até o fundo, pele afunda
 }
 function connectOncoSafe() {
   const o = P.onco; consume(o);
   const g = new THREE.Group(); g.position.set(-0.168, 0.014, 0); g.rotation.z = Math.PI / 2; P.needle.children[0].add(g); oncoSafeShape(g);
-  P.safeOn = true; sinal('encaixe', luerWorld());
+  P.safeOn = true; sinal('encaixe', luerWorld(), maosDe(o), g);
 }
 function placeDrape() {
   if (!jumping) try { DRAPE.from = DUO.up && DUO.pts ? DUO.pts : duoFolded(P.campo); } catch (e) { DRAPE.from = null; }   // o pano assenta a partir de como estava na mão
-  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false); SFX.pegar(PORT);
+  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false, maosDe(P.campo), drape); SFX.soltar(PORT, 'tecido');
 }
 function applyDressing() {
   try { layDressing(P.tiras.getWorldPosition(new THREE.Vector3())); } catch (e) { console.warn('curativo: ajuste falhou', e); }
-  consume(P.tiras); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT);
+  consume(P.tiras); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT, maosDe(P.tiras), dressing);
 }
-function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3())); }
+function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3()), maosDe(P.etq), etqPlaced); }
 function donGloves() {
   consume(P.luvas); P.gloves = true; setGloveColor(GLOVE_STERILE);
   sfxAt(null, (o, t) => { noiseHit(o, t, 1400, 1, 0.12, 0.12); noiseHit(o, t + 0.18, 1800, 1, 0.1, 0.1); });
@@ -3722,7 +3856,7 @@ function procGrab(i, p, mode) {                     // mode: 'grip' | 'pinch' (c
   const id = curStep();
   const k = actionAt(id, p);
   if (k) { P.act = { hand: i, kind: k }; fx('engage', null, [i]); return true; }
-  if (id === 'oncosafe' && P.syrOn === 'agulha' && P.punc && p.distanceTo(syrWorld()) < 0.08) { const s = detachSyringe(); holdItem(i, s); return true; }
+  if (id === 'oncosafe' && P.syrOn === 'agulha' && P.punc && p.distanceTo(syrWorld()) < 0.08) { const s = detachSyringe([i]); holdItem(i, s); return true; }
   return false;
 }
 function procRelease(i) { duoRelease(i); if (P.act && P.act.hand === i) P.act = null; }
@@ -3752,11 +3886,11 @@ let scrubT = 0;
 function onPick(it) {                              // item acabou de ser pego (mão ou mouse)
   if (typeof tut !== "undefined" && tut.step >= 0) return;   // durante o tutorial, só treino
   if (it === P.luvas) {
-    if (!reached('luvas')) { foraDeHora(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000); return; }
+    if (!reached('luvas')) { foraDeHora(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000, it); return; }
     donGloves(); return;
   }
   if (it.userData.sterile && !P.gloves) {
-    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, [it.userData.heldBy].filter(h => typeof h === 'number'));
+    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, maosDe(it), it);
     setHint('Material estéril: calce as luvas estéreis antes de tocar no kit.', 3500);
   }
 }
@@ -3773,11 +3907,13 @@ function updateProcedure(dt) {
   if (P.act) {
     const k = P.act.kind; P.prog[k] = (P.prog[k] || 0) + dt;
     P.actTick = (P.actTick || 0) - dt;
-    if (P.actTick <= 0) { P.actTick = 0.16; const h = P.act.hand; fx('press', null, typeof h === 'number' ? [h] : [], 0.5);
+    const embolo = k === 'prime' || k === 'ref' || k === 'flush', off0 = P.syrOff, maoAct = typeof P.act.hand === 'number' ? [P.act.hand] : [];
+    if (P.actTick <= 0) { P.actTick = 0.16; if (!embolo) fx('press', null, maoAct, 0.5);
       if (k === 'prime' || k === 'flush') sfxAt(syrWorld(), (o, t) => noiseHit(o, t, 1600, 3, 0.05, 0.03)); }
     if (k === 'prime') setSyrFill(Math.min(0.012, P.prog.prime / PRIME_S * 0.012));
     if (k === 'ref') { const f = Math.min(1, P.prog.ref / REF_S); setSyrFill(0.012 - 0.006 * f); P.tubeMesh.material.color.setRGB(0.92 - 0.3 * f, 0.96 - 0.85 * f, 1 - 0.85 * f); }
     if (k === 'flush') { const f = Math.min(1, P.prog.flush / FLUSH_S); setSyrFill(0.006 + 0.068 * f); P.tubeMesh.material.color.lerp(new THREE.Color(0xeaf6ff), Math.min(1, dt * 3)); }
+    if (embolo) arrasto('embolo', Math.abs(P.syrOff - off0), maoAct, 0.0015, 0.08);   // [FEEDBACK] vibra conforme a velocidade do êmbolo
   }
   // higiene das mãos: tocar a válvula e friccionar as mãos (Quest) · clique segurado (PC)
   if (id === 'maos') {
@@ -3818,14 +3954,14 @@ function updateProcedure(dt) {
   updateDuo(dt); updateFloorItems(dt);
   if (!vr && P.campo && items.includes(P.campo) && !heldOrMouse(P.campo)) {   // PC: o mouse é uma mão só; o campo desdobra ao ser solto no lugar
     const c = P.campo.getWorldPosition(new THREE.Vector3());
-    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.campo); }
   }
   // seringa → extensão da agulha
   if (P.syrOn === null && P.syr && items.includes(P.syr) && items.includes(P.needle) && !P.punc) {
     const tip = P.syr.localToWorld(SYR_TIP.clone()), lu = luerWorld();
     const d = tip.distanceTo(lu), dc = P.syr.getWorldPosition(new THREE.Vector3()).distanceTo(lu);
     const ok = vr ? d < 0.035 : (!heldOrMouse(P.syr) && (d < 0.07 || dc < 0.12));
-    if (ok) { if (reached('preencher')) connectSyringe(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (ok) { if (reached('preencher')) connectSyringe(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.syr); }
   }
   // punção: ponta da agulha no reservatório, a 90°
   if (!P.punc && P.needle && items.includes(P.needle)) {
@@ -3833,8 +3969,8 @@ function updateProcedure(dt) {
     const up = frameOf(P.needle).up, ang = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(up.y, -1, 1)));
     const heldN = heldOrMouse(P.needle), closeVR = vr && heldN && dxz < 0.03 && tip.y < SKIN_Y + 0.015, closePC = !vr && !heldN && dxz < 0.07 && tip.y < SKIN_Y + 0.05;
     if (closeVR || closePC) {
-      if (id !== 'puncao') (reached('puncao') ? setHint : foraDeHora)(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400);
-      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, false, [P.needle.userData.heldBy]); } }
+      if (id !== 'puncao') (reached('puncao') ? setHint : foraDeHora)(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400, P.needle);
+      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, false, maosDe(P.needle), P.needle); } }
       else punctureNow();
     } else if (dxz > 0.06) P.angleWarn = false;
   }
@@ -3846,12 +3982,12 @@ function updateProcedure(dt) {
   // tiras adesivas sobre a agulha · etiqueta no prontuário
   if (P.tiras && items.includes(P.tiras) && P.punc) {
     const c = P.tiras.getWorldPosition(new THREE.Vector3()), near = Math.hypot(c.x - PORT.x, c.z - PORT.z) < (vr ? 0.06 : 0.09) && c.y < SKIN_Y + 0.1;
-    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.tiras); }
   }
   if (P.etq && items.includes(P.etq)) {
     const pc = pront.getWorldPosition(new THREE.Vector3()), c = P.etq.getWorldPosition(new THREE.Vector3());
     const near = Math.hypot(c.x - pc.x, c.z - pc.z) < 0.13 && c.y < pc.y + 0.12 && c.y > pc.y - 0.05;
-    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.etq); }
   }
   // lixeira: seringa, aplicadores e embalagens soltos sobre a boca caem dentro
   updateWasteLid(dt);
@@ -3862,7 +3998,7 @@ function updateProcedure(dt) {
     if (!it.userData.toWaste) {
       const Wn = overWaste(c, 0.045);
       if (Wn && c.y < Wn.y + Wn.h + 0.35 && c.y > Wn.y) {
-        if (!reached('descartar')) { foraDeHora('Ainda não: descarte só no final do procedimento.', 1500); continue; }
+        if (!reached('descartar')) { foraDeHora('Ainda não: descarte só no final do procedimento.', 1500, it); continue; }
         it.userData.toWaste = performance.now(); it.userData.toBin = Wn;
         if (b) { b.velocity.x = (Wn.x - c.x) * 2.6; b.velocity.z = (Wn.z - c.z) * 2.6; if (c.y < Wn.y + Wn.h + 0.02) b.velocity.y = Math.max(b.velocity.y, 0.6); b.wakeUp(); }
       }
@@ -3971,8 +4107,21 @@ function captureRoomEnv() {
   scene.traverse(o => {                                  // a sala é quase toda branca: luz rebatida forte demais deixa tudo chapado
     for (const m of [].concat(o.material || [])) { if (m.envMapIntensity === undefined) continue;
       if (m.userData.envB === undefined) m.userData.envB = m.envMapIntensity;
-      m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? 1.0 : 0.42); }
+      m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? LUZ.reflexoMetal : LUZ.reflexo); }
   });
+}
+// [NITIDEZ] antisserrilhado especular, a mesma conta do OncoSafe (Tokuyoshi/Kaplanyan): onde a normal muda rápido na tela a
+// rugosidade sobe, e o inox, os cromados e as bordas finas param de "faiscar". Vale para todos os materiais Standard/Physical.
+THREE.ShaderLib.physical.fragmentShader = THREE.ShaderLib.physical.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec3 du = dFdx( normal ), dv = dFdy( normal ); float k2 = min( 0.3 * ( dot( du, du ) + dot( dv, dv ) ), 0.2 );
+    float a = roughnessFactor * roughnessFactor; roughnessFactor = sqrt( sqrt( clamp( a * a + k2, 0.0, 1.0 ) ) ); }`);
+// [FPS] compila na carga os shaders do que está escondido (igual ao OncoSafe): no Quest cada compilação no meio do procedimento é uma travada
+function prewarmShaders() {
+  if (renderer.xr.isPresenting) return;
+  const shown = [];
+  scene.traverse(o => { if (!o.visible && !o.isLight) { o.visible = true; shown.push(o); } });   // luz apagada fica apagada: a quantidade de luzes faz parte do shader
+  try { renderer.compile(scene, camera); } catch (e) { console.warn('prewarm', e); }
+  for (const o of shown) o.visible = false;
 }
 function scheduleRoomEnv(ms = 600) { clearTimeout(roomEnvTimer); roomEnvTimer = setTimeout(captureRoomEnv, ms); }
 // ---------- painel ----------
@@ -4047,8 +4196,11 @@ function drawStepFocus(g, W, k, vr, idxs, tag, info) {
 function drawProcPanel() {
   const vr = renderer.xr.isPresenting, k = P.step, id = curStep();
   const status = statusLine(), contam = P.gloves ? 'g' : '';
-  const key = [vr, k, P.hint, status, P.allDone, contam, MODE, LANG, R?.done, uvOn].join('|');
+  const base = [vr, k, P.hint, P.allDone, contam, MODE, LANG, R?.done, uvOn].join('|'), key = base + '|' + status;
   if (key === procPanelKey) return;
+  // [FPS] igual ao OncoSafe: com o êmbolo andando os números mudam a cada quadro; o painel atualiza ~6x/s e mudança de passo ou dica continua imediata
+  if (procPanelKey.startsWith(base + '|') && performance.now() - (drawProcPanel.t || 0) < 160) return;
+  drawProcPanel.t = performance.now();
   procPanelKey = key;
   const g = panelCanvas.getContext('2d'), W = panelCanvas.width, H = panelCanvas.height;
   g.clearRect(0, 0, W, H);
@@ -4088,8 +4240,8 @@ function makeBenchButton({ pos, w = 0.05, d = 0.13, btns }) {
   const g = new THREE.Group(); g.position.copy(pos); scene.add(g);
   const housing = new THREE.Mesh(new RoundedBoxGeometry(w, 0.05, d, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.45 }));
   housing.position.y = 0.025; housing.castShadow = true; g.add(housing);
-  const lbl = document.createElement('canvas'); lbl.width = 480; lbl.height = 160;
-  const tex = new THREE.CanvasTexture(lbl); tex.colorSpace = THREE.SRGBColorSpace;
+  const lbl = document.createElement('canvas'); lbl.width = 960; lbl.height = 320; lbl.getContext('2d').scale(2, 2);   // [NITIDEZ] desenha em 480 x 160 com o dobro da resolução
+  const tex = hiTex(lbl);
   const label = new THREE.Mesh(new THREE.PlaneGeometry(d - 0.01, 0.04), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   label.rotation.y = -Math.PI / 2; label.position.set(-w / 2 - 0.0005, 0.025, 0); g.add(label);
   const ring = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, metalness: 0.9, roughness: 0.25 });
@@ -4529,7 +4681,7 @@ function reportTick() {
   for (const it of P.objs) {                            // item (que não é lenço) caído no chão
     if (!items.includes(it) || P.discarded.has(it) || heldOrMouse(it) || it.userData.toWaste) continue;
     it.getWorldPosition(wp);
-    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp); } }
+    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp.clone(), false, maosDe(it), it); } }
     else if (wp.y > 0.5) R.floorFlag.delete(it);
   }
 }
@@ -4570,6 +4722,15 @@ function reportErrors(r) {
 // [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
 // o que cai no chão ou é tocado sem luva estéril está contaminado: sinal de contaminação, não de erro
 const ERR_SINAL = { chao: 'contamina', assep: 'contamina', angulo: 'erro' };
+// [FEEDBACK] frase curta do cartão que aparece na hora (o texto completo fica no relatório)
+const CORRECAO = {
+  chao: 'Caiu no chão: apoie o item na bandeja antes de soltar.', assep: 'Calce as luvas estéreis antes de tocar no material.', angulo: 'Deixe a agulha a 90° com a pele.',
+};
+Object.assign(I18N, {
+  'Caiu no chão: apoie o item na bandeja antes de soltar.': ['It fell on the floor: rest the item on the tray before letting go.', 'Cayó al suelo: apoye el objeto en la bandeja antes de soltarlo.'],
+  'Calce as luvas estéreis antes de tocar no material.': ['Put on the sterile gloves before touching the supplies.', 'Póngase los guantes estériles antes de tocar el material.'],
+  'Deixe a agulha a 90° com a pele.': ['Keep the needle at 90° to the skin.', 'Mantenga la aguja a 90° con la piel.'],
+});
 const ERR_INFO = {
   chao:   ['Item caiu no chão', 'Mantenha os itens sobre a bandeja ou o paciente e apoie antes de soltar. Item que caiu no chão é descartado.'],
   assep:  ['Quebra de técnica asséptica', 'Calce as luvas estéreis antes de tocar no material do OncoKit; só o pacote de luvas e a etiqueta podem ser tocados antes.'],
@@ -4595,11 +4756,12 @@ Object.assign(I18N, {
   'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
   'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
 });
-function logError(kind, pos = null, quiet = false, hands = null) {
+function logError(kind, pos = null, quiet = false, hands = [], alvo = null) {
   if (!R || jumping || P.allDone) return;
   (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
+  avisoSinal(CORRECAO[kind], ERR_SINAL[kind] || 'erro', pos, hands);   // [FEEDBACK] como corrigir
   if (quiet) return;
-  sinal(ERR_SINAL[kind] || 'erro', pos && hands ? pos : null, hands || [0, 1]);   // [SINAIS]
+  sinal(ERR_SINAL[kind] || 'erro', pos, hands, alvo);   // [SINAIS]
 }
 function stepScores(r) {
   const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
@@ -5276,7 +5438,7 @@ function updateStepPulse(time) {
   if (tgt !== VFX.pulseObj) { if (VFX.pulseObj) setStepGlow(VFX.pulseObj, 0); VFX.pulseObj = tgt; }
   if (tgt) setStepGlow(tgt, 0.45 + 0.6 * (0.5 + 0.5 * Math.sin(time * 5)));
 }
-for (const o of [alcool, band, port, pront]) prewarmRim(o);
+for (const o of [alcool, band, port, pront, drape, dressing, etqPlaced]) prewarmRim(o);
 
 // --- 3. paciente vivo: respiração (tórax e abdome), piscar e cabeça que acompanha o jogador ---
 // O modelo do Meshy não tem esqueleto: tudo é feito no shader, em coordenadas do mundo (corpo ao longo de x, cabeça em +x).
@@ -5456,7 +5618,7 @@ function updateRoom(dt, time) {
   put(new THREE.PlaneGeometry(0.08, 0.06), mat(0xffffff, { map: gelTex, roughness: 0.6 }), 0, 0.04, 0.0905, disp);
   // arandela de luz quente acima da cabeceira e tapete de borracha junto à porta
   const sc = put(new THREE.CylinderGeometry(0.07, 0.09, 0.11, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0.55, side: THREE.DoubleSide, roughness: 0.8 }), 1.75, 1.95, LAB.minZ + 0.1);
-  const warm = new THREE.PointLight(0xffd6a0, 0.9, 2.2, 2); warm.position.set(1.75, 1.9, LAB.minZ + 0.25); scene.add(warm);
+  // [LUZ] a luz pontual da arandela saiu: longe da área de trabalho, pesava em todo pixel; a cúpula continua acesa (emissiva)
   rbox(0.02, 0.04, 0.1, 0.006, metal(), 1.75, 1.95, LAB.minZ + 0.03); sc.castShadow = false;
   rbox(0.9, 0.008, 0.6, 0.004, mat(0x546e7a, { roughness: 0.95 }), 1.4, 0.004, LAB.maxZ - 0.4);
   // rodízio de sombras: os objetos novos da sala só recebem sombra
@@ -5879,7 +6041,7 @@ function updateContactShadows() {
   const surf = V5.surf || (V5.surf = shadowSurf()), seen = new Set();
   for (const it of P.objs) {
     let s = V5.shadows.get(it);
-    if (!s) { _bb.setFromObject(it); _bb.getSize(_bs); const m = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    if (!s) { _bb.setFromObject(it); _bb.getSize(_bs); const m = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0, color: 0x000000 }));   // [LUZ] sem polygonOffset: vista de lado, a sombra passava na frente dos cartões finos
       m.raycast = () => {}; m.renderOrder = 2; m.userData.noEnv = true; scene.add(m); s = { m, sx: Math.max(0.02, _bs.x * 1.15), sz: Math.max(0.02, _bs.z * 1.15) }; V5.shadows.set(it, s); }
     seen.add(it);
     const ok = it.parent && it.visible && items.includes(it);
@@ -5889,7 +6051,7 @@ function updateContactShadows() {
     if (!best) { s.m.visible = false; continue; }
     const hgt = Math.max(0, p.y - best.top), k = 1 - THREE.MathUtils.clamp(hgt / 0.3, 0, 1);
     s.m.visible = k > 0.02; s.m.material.opacity = 0.42 * k * k;
-    s.m.position.set(p.x, best.top + 0.0015, p.z); s.m.rotation.y = 0; s.m.quaternion.copy(it.quaternion); s.m.rotation.x = 0; s.m.rotation.z = 0;
+    s.m.position.set(p.x, best.top + 0.0004, p.z); s.m.rotation.y = 0; s.m.quaternion.copy(it.quaternion); s.m.rotation.x = 0; s.m.rotation.z = 0;
     const g = 1 + hgt * 2.5; s.m.scale.set(s.sx * g, 1, s.sz * g);
   }
   for (const [it, s] of V5.shadows) if (!seen.has(it)) { s.m.parent?.remove(s.m); V5.shadows.delete(it); }
@@ -5914,7 +6076,7 @@ function updateSyringeFlow(dt) {
     const x = x0 + (x1 - x0) * b.x, rr = 0.006 * b.r;
     b.m.visible = x1 - x0 > 0.006; b.m.position.set(x, Math.sin(b.a) * rr, Math.cos(b.a) * rr); b.m.scale.setScalar(0.0006 + 0.0007 * b.r * (1 - b.x * 0.5));
   }
-  if (P.liq) { const m = P.liq.material; m.opacity = run ? 0.42 + 0.08 * Math.sin(performance.now() * 0.02) : 0.42; }
+  if (P.liq) { const m = P.liq.material; m.opacity = run ? SORO_OP + 0.08 * Math.sin(performance.now() * 0.02) : SORO_OP; }
 }
 
 // --- transição entre fases (escurece de leve e mostra o nome da fase) e câmera de abertura ---
@@ -6034,17 +6196,15 @@ function batchStatic(root, snap) {
   const snap = new Map(); environment.traverse(o => { if (o.isMesh) snap.set(o, o.matrixWorld.clone()); });
   setTimeout(() => { let n0 = 0; environment.traverse(o => { if (o.isMesh) n0++; }); PERF2.before = n0;
     try { batchStatic(environment, snap); } catch (e) { console.warn('batch', e); }
-    let n1 = 0; environment.traverse(o => { if (o.isMesh) n1++; }); PERF2.after = n1; }, 1200); };
+    let n1 = 0; environment.traverse(o => { if (o.isMesh) n1++; }); PERF2.after = n1; prewarmShaders(); }, 1200); };
   setTimeout(wait, 600);
 }
 { // luzes e efeitos no óculos
-  const pts = []; scene.traverse(o => { if (o.isPointLight && o !== window.uvLight) pts.push(o); });
-  const hemi = scene.children.find(o => o.isHemisphereLight);
-  const vrLook = on => { for (const p of pts) p.visible = !on; if (hemi) hemi.intensity = on ? 0.62 : 0.3; vfxRoot.children.forEach(c => { if (c.isMesh && c.material === shaftMat || c.isPoints && c.material === VFX.dustMat) c.visible = !on; }); };
+  const vrLook = on => { vfxRoot.children.forEach(c => { if (c.isMesh && c.material === shaftMat || c.isPoints && c.material === VFX.dustMat) c.visible = !on; }); };
   PERF2.vrLook = vrLook;
-  if (/OculusBrowser|Quest/i.test(navigator.userAgent)) vrLook(true);   // no Quest já nasce assim: nenhum shader recompila ao entrar no VR
+  if (NO_QUEST) vrLook(true);   // as luzes ficam em vrLuz()
   renderer.xr.addEventListener('sessionstart', () => vrLook(true));
-  renderer.xr.addEventListener('sessionend', () => { if (!/OculusBrowser|Quest/i.test(navigator.userAgent)) vrLook(false); });
+  renderer.xr.addEventListener('sessionend', () => { if (!NO_QUEST) vrLook(false); });
 }
 
 // --- laço do [VISUAL3] ---
@@ -6079,7 +6239,7 @@ renderer.setAnimationLoop(() => {
       anchorFor(i).getWorldPosition(_p);
       const it = pickFor(i);
       if (it) next.add(it);
-      if (it && it !== hoverPrev[i]) pulse(i, 0.12 * GRAB.hapticIntensity, 12);   // [POLIMENTO] "tique" ao chegar numa peça
+      if (it && it !== hoverPrev[i]) tiqueItem(i, it);   // [POLIMENTO] "tique" ao chegar numa peça
       hoverPrev[i] = it;
       // algo ao alcance: item, alça do vidro ou botões
       const near = !!it || (resetBtn && _p.distanceTo(resetBtn.getWorldPosition(_btn)) < 0.07) ||
@@ -6096,11 +6256,11 @@ renderer.setAnimationLoop(() => {
   if (renderer.xr.isPresenting) qlUpdate();          // [PAINEL] camada nativa
   stepPhysics(dt);
   updateProcedure(Math.min(raw, 0.25));                  // timers do procedimento em tempo real
-  if ((PERF.frames & 1) === 0) drawMonitor(time);     // [ONCOKIT] monitor com ECG
+  if (time - (drawMonitor.t ?? -1) > 0.08) { drawMonitor.t = time; drawMonitor(time); }   // [ONCOKIT] monitor com ECG · [FPS] ~12x/s (antes: um quadro sim, outro não)
   updateResetButton(dt); updateExtraButtons(dt);
   updateSala();                                         // [SALA-VR]
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
-  updateRim(dt);                                      // [POLIMENTO]
+  updateRim(dt); updateSinais();                      // [POLIMENTO] [FEEDBACK]
   updateVisual3(dt, time);                            // [VISUAL3]
   perfTick(raw);                                      // [DESEMPENHO]
   renderer.render(scene, camera);
