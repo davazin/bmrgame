@@ -3334,11 +3334,8 @@ function buildEtiqueta() {
   return g;
 }
 
-// curativo transparente e tiras (aparecem no passo "fixar")
-const dressing = new THREE.Group(); dressing.visible = false;
-for (const s of [-1, 1]) rbox(0.022, 0.0012, 0.1, 0.0006, mat(0xe9e1cf, { roughness: 0.8, transparent: true, opacity: 0.9 }), s * 0.018, 0.0365, 0, dressing);
-rbox(0.15, 0.0015, 0.13, 0.0007, clear(0xe3f2fd, 0.32), 0, 0.039, 0, dressing);
-rbox(0.15, 0.0016, 0.012, 0.0007, mat(0xffffff, { roughness: 0.8, transparent: true, opacity: 0.7 }), 0, 0.0392, 0.059, dressing);                // borda reforçada com etiqueta de data
+// curativo transparente e tiras (aparecem no passo "fixar"); as malhas são moldadas ao peito em [CURATIVO]
+const dressing = new THREE.Group(); dressing.visible = false; scene.add(dressing);
 
 // ---------- lixeira com pedal e tampa (mesmo modelo do OncoSafe) ----------
 const WASTES = [{ x: -0.62, z: 0.22, w: 0.30, d: 0.26, h: 0.62, y: 0, liner: 0xc62828 }];
@@ -3632,7 +3629,7 @@ function spawnProcedure() {
   P.tubeMesh = roleOf(P.needle, 'tube'); P.rod = roleOf(P.syr, 'rod'); P.liq = roleOf(P.syr, 'liq'); P.syrVis = P.syr.children[0];
   P.tubeMesh.material.color.setHex(0xf5f5f5); P.tubeMesh.material.opacity = 0.75;
   setSyrFill(0);
-  peleMat.opacity = 0; cavMat.opacity = 0; drape.visible = false; dressing.visible = false; etqPlaced.visible = false; dressing.parent?.remove(dressing);
+  peleMat.opacity = 0; cavMat.opacity = 0; drape.visible = false; dressing.visible = false; bumpMat.depthWrite = true; etqPlaced.visible = false;
 }
 // êmbolo: off = quanto o êmbolo já entrou (0 = cheia, 0,075 = vazia)
 function setSyrFill(off) {
@@ -3696,7 +3693,10 @@ function placeDrape() {
   if (!jumping) try { DRAPE.from = DUO.up && DUO.pts ? DUO.pts : duoFolded(P.campo); } catch (e) { DRAPE.from = null; }   // o pano assenta a partir de como estava na mão
   consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false); SFX.pegar(PORT);
 }
-function applyDressing() { consume(P.tiras); P.needle.children[0].add(dressing); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT); }
+function applyDressing() {
+  try { layDressing(P.tiras.getWorldPosition(new THREE.Vector3())); } catch (e) { console.warn('curativo: ajuste falhou', e); }
+  consume(P.tiras); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT);
+}
 function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3())); }
 function donGloves() {
   consume(P.luvas); P.gloves = true; setGloveColor(GLOVE_STERILE);
@@ -5481,29 +5481,31 @@ VFX.drapeBreath = { value: 0 };
   m.roughness = 1; drape.castShadow = true;
   drape.geometry.dispose(); drape.geometry = new THREE.PlaneGeometry(DRAPE.W, DRAPE.D, DRAPE.cols, DRAPE.rows);
 }
+function rasterTop(mesh, H, x0, z0, cell, nx, nz) {          // marca em H a altura máxima da malha em cada ponto da grade
+  mesh.updateMatrixWorld(true);
+  const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, n = pos.count, W = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+  const tri = idx ? idx.count / 3 : n / 3;
+  for (let t = 0; t < tri; t++) {
+    const a = (idx ? idx.getX(t * 3) : t * 3) * 3, b = (idx ? idx.getX(t * 3 + 1) : t * 3 + 1) * 3, c = (idx ? idx.getX(t * 3 + 2) : t * 3 + 2) * 3;
+    const ax = W[a], az = W[a + 2], bx = W[b], bz = W[b + 2], cx = W[c], cz = W[c + 2];
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / cell)), j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz, cz) - z0) / cell));
+    if (i0 > i1 || j0 > j1) continue;
+    const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-12) continue;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = x0 + i * cell, pz = z0 + j * cell;
+      const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den, l3 = 1 - l1 - l2;
+      if (l1 < -0.02 || l2 < -0.02 || l3 < -0.02) continue;
+      const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = j * nx + i; if (y > H[k]) H[k] = y;
+    }
+  }
+}
 function bodyHeightField() {                                // altura máxima do paciente numa grade de 4 mm ao redor do port
   const cell = 0.004, x0 = PORT.x - 0.32, z0 = PORT.z - 0.30, nx = 160, nz = 150, H = new Float32Array(nx * nz).fill(0.70);   // colchão
   let mesh = null; patient.traverse(o => { if (o.isMesh && o.geometry.attributes.position.count > 8000) mesh = o; });
-  if (mesh) {
-    mesh.updateMatrixWorld(true);
-    const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, n = pos.count, W = new Float32Array(n * 3), v = new THREE.Vector3();
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
-    const tri = idx ? idx.count / 3 : n / 3;
-    for (let t = 0; t < tri; t++) {
-      const a = (idx ? idx.getX(t * 3) : t * 3) * 3, b = (idx ? idx.getX(t * 3 + 1) : t * 3 + 1) * 3, c = (idx ? idx.getX(t * 3 + 2) : t * 3 + 2) * 3;
-      const ax = W[a], az = W[a + 2], bx = W[b], bz = W[b + 2], cx = W[c], cz = W[c + 2];
-      const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / cell));
-      const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / cell)), j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz, cz) - z0) / cell));
-      if (i0 > i1 || j0 > j1) continue;
-      const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-12) continue;
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const px = x0 + i * cell, pz = z0 + j * cell;
-        const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den, l3 = 1 - l1 - l2;
-        if (l1 < -0.02 || l2 < -0.02 || l3 < -0.02) continue;
-        const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = j * nx + i; if (y > H[k]) H[k] = y;
-      }
-    }
-  } else { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * cell, pz = z0 + j * cell; if (Math.abs(pz + 0.85) < 0.2 && px < 0.62) H[j * nx + i] = SKIN_Y; } }
+  if (mesh) rasterTop(mesh, H, x0, z0, cell, nx, nz);
+  else { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * cell, pz = z0 + j * cell; if (Math.abs(pz + 0.85) < 0.2 && px < 0.62) H[j * nx + i] = SKIN_Y; } }
   return (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell, i = Math.max(0, Math.min(nx - 2, Math.floor(fi))), j = Math.max(0, Math.min(nz - 2, Math.floor(fj))), u = Math.min(1, Math.max(0, fi - i)), w = Math.min(1, Math.max(0, fj - j));
     return (H[j * nx + i] * (1 - u) + H[j * nx + i + 1] * u) * (1 - w) + (H[(j + 1) * nx + i] * (1 - u) + H[(j + 1) * nx + i + 1] * u) * w; };
 }
@@ -5570,6 +5572,86 @@ function updateDrape(dt) {
     p.setXYZ(v, wx - PORT.x, -(wz - PORT.z), wy - drape.position.y);     // local: x→x, y→−z, z→altura
   }
   p.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+}
+
+// --- [CURATIVO] tiras e película transparente que se moldam ao peito e à agulha ---
+// O apoio é o mais alto entre a pele, o relevo do reservatório e a própria agulha. A película cola na pele e só faz
+// "tenda" bem junto da agulha; as tiras são mais justas. O contorno acompanha a curva do peito sem encolher.
+const CURA = { W: 0.115, D: 0.116, nx: 58, nz: 58, strip: [0.018, 0.086], at: 0.0185, parts: null, t: -1, from: new THREE.Vector3() };
+const curaTex = tex(690, 696, (g, w, h) => {                    // moldura de tecido, janela transparente e recorte para a extensão (lado dos pés = esquerda)
+  g.clearRect(0, 0, w, h); g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 62); g.clip();
+  g.fillStyle = 'rgba(250,251,250,0.94)'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 6) { g.fillStyle = 'rgba(150,160,160,0.10)'; g.fillRect(i, 0, 2, h); } for (let i = 0; i < h; i += 6) { g.fillStyle = 'rgba(150,160,160,0.10)'; g.fillRect(0, i, w, 2); }
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.beginPath(); g.roundRect(58, 46, w - 104, h - 138, 74); g.fill();
+  g.beginPath(); g.roundRect(-20, h / 2 - 44, 110, 80, 30); g.fill();
+  g.globalCompositeOperation = 'destination-over'; g.fillStyle = 'rgba(236,245,250,0.13)'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'source-over'; g.strokeStyle = 'rgba(15,107,116,.75)'; g.lineWidth = 3;   // campo de data e rubrica na borda reforçada
+  g.beginPath(); g.moveTo(170, h - 28); g.lineTo(330, h - 28); g.moveTo(370, h - 28); g.lineTo(530, h - 28); g.stroke();
+  g.fillStyle = 'rgba(15,107,116,.85)'; g.font = `700 26px ${FT}`; g.fillText('/', 218, h - 34); g.fillText('/', 272, h - 34);
+});
+function curaMats() {
+  const film = new THREE.MeshStandardMaterial({ map: curaTex, transparent: true, depthWrite: false, roughness: 0.16 });
+  film.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.92, smoothstep(0.4, 0.8, diffuseColor.a));')   // moldura fosca, janela brilhante
+    .replace('#include <opaque_fragment>', 'diffuseColor.a = min(1.0, diffuseColor.a + 0.55 * dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.3333)));\n#include <opaque_fragment>'); };   // o reflexo aparece mesmo onde é transparente
+  film.customProgramCacheKey = () => 'curativo';
+  const strip = new THREE.MeshStandardMaterial({ roughness: 0.9, map: tex(64, 256, (g, w, h) => { g.fillStyle = '#f3eee2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(140,125,95,0.16)'; for (let i = 0; i < w; i += 8) g.fillRect(i, 0, 3, h); for (let i = 0; i < h; i += 5) g.fillRect(0, i, w, 1); }) });
+  return { film, strip };
+}
+function fitDressing() {
+  const S = drapeBody(), cell = 0.0015, nx = 101, nz = 87, x0 = PORT.x - 0.075, z0 = PORT.z - 0.0645, N = nx * nz;
+  const dev = new Float32Array(N), body = new Float32Array(N);
+  P.needle.updateMatrixWorld(true);
+  P.needle.traverse(o => { if (o.isMesh && o.visible) rasterTop(o, dev, x0, z0, cell, nx, nz); });
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + j * cell, d = Math.hypot(x - PORT.x, z - PORT.z) / 0.034;
+    const sk = S(x, z), dome = PORT.y - 0.002 + 0.0075 * Math.sqrt(Math.max(0, 1 - d * d));      // o relevo some na pele aos poucos, como no desenho dele
+    body[j * nx + i] = sk + Math.max(0, dome - sk) * (1 - THREE.MathUtils.smoothstep(d, 0.45, 1)); }
+  // relaxa como uma membrana: `sink` maior = adere mais perto da agulha
+  const relax = (sink, its) => { let h = new Float32Array(N), n = new Float32Array(N); for (let k = 0; k < N; k++) h[k] = Math.max(body[k], dev[k]); const s = h.slice();
+    for (let it = 0; it < its; it++) { n.set(h); for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i; n[k] = Math.max(s[k], (h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx]) / 4 - sink); } [h, n] = [n, h]; }
+    return h; };
+  const at = H => (x, z) => { const fi = THREE.MathUtils.clamp((x - x0) / cell, 0, nx - 1.001), fj = THREE.MathUtils.clamp((z - z0) / cell, 0, nz - 1.001), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j, k = j * nx + i;
+    return (H[k] * (1 - u) + H[k + 1] * u) * (1 - w) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * w; };
+  // pele alisada (raio de 9 mm): mede o comprimento sem os degraus da malha nem o relevo do reservatório
+  const soft = new Float32Array(N); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0, c = 0;
+    for (let q = -3; q <= 3; q++) for (let p = -3; p <= 3; p++) { const w = 1 - Math.hypot(p, q) / 4.5; a += S(x0 + (i + p * 2) * cell, z0 + (j + q * 2) * cell) * w; c += w; } soft[j * nx + i] = a / c; }
+  const B = at(body), L = at(soft), film = at(relax(0.00016, 160)), strip = at(relax(0.0005, 80));
+  // anda pela pele a partir do reservatório: as bordas mantêm a medida real também na lateral do peito
+  const walk = (x, z, dx, dz, len) => { const n = Math.ceil(Math.abs(len) / 0.002), st = len / Math.max(1, n); let y = L(x, z);
+    for (let k = 0; k < n; k++) { const dy = L(x + dx * st, z + dz * st) - y, f = Math.max(0.45, Math.sqrt(Math.max(0, 1 - (dy / st) ** 2))); x += dx * st * f; z += dz * st * f; y = L(x, z); } return dx ? x : z; };
+  const sheet = (H, cu, w, d, sx, sz, off, wr) => { const out = new Float32Array((sx + 1) * (sz + 1) * 3);
+    for (let i = 0; i <= sx; i++) { const x = walk(PORT.x, PORT.z, 1, 0, cu + (i / sx - 0.5) * w);
+      for (let j = 0; j <= sz; j++) { const z = walk(x, PORT.z, 0, 1, (j / sz - 0.5) * d), k = (j * (sx + 1) + i) * 3, y = H(x, z);
+        const lift = Math.min(1, Math.max(0, (y - B(x, z)) / 0.006)), a = Math.atan2(z - PORT.z, x - PORT.x);   // preguinhas onde a película descola da pele
+        out[k] = x; out[k + 1] = y + off + wr * lift * (0.5 + 0.5 * Math.sin(a * 13 + 1.7 * Math.sin(a * 3))); out[k + 2] = z; } }
+    return out; };
+  return [...[-1, 1].map(s => sheet(strip, s * CURA.at, CURA.strip[0], CURA.strip[1], 10, 44, 0.002, 0)), sheet(film, 0, CURA.W, CURA.D, CURA.nx, CURA.nz, 0.0029, 0.0007)];
+}
+function layDressing(from) {
+  if (!CURA.parts) {
+    const F = fitDressing(), M = curaMats();
+    CURA.parts = F.map((fit, k) => { const film = k === 2, g = film ? new THREE.PlaneGeometry(CURA.W, CURA.D, CURA.nx, CURA.nz) : new THREE.PlaneGeometry(CURA.strip[0], CURA.strip[1], 10, 44);
+      const flat = g.attributes.position.array.slice(), m = new THREE.Mesh(g, film ? M.film : M.strip);
+      if (!film) for (let i = 0; i < flat.length; i += 3) flat[i] += (k ? 1 : -1) * CURA.at;
+      m.receiveShadow = true; m.castShadow = false; m.renderOrder = film ? 3 : 2; m.raycast = () => {}; dressing.add(m); return { m, fit, flat, delay: film ? 0.3 : 0 }; });
+    CURA.top = 0; for (const q of CURA.parts) for (let k = 1; k < q.fit.length; k += 3) CURA.top = Math.max(CURA.top, q.fit[k]);
+  }
+  bumpMat.depthWrite = false;                                   // a borda já transparente do relevo não pode tapar o curativo
+  CURA.from.copy(from); CURA.from.y = Math.max(from.y, CURA.top + 0.012);
+  CURA.t = jumping ? 10 : 0; poseDressing();
+}
+function poseDressing() {                                       // o centro encosta primeiro e a adesão corre até as bordas; a película vem depois das tiras
+  for (const q of CURA.parts) { const p = q.m.geometry.attributes.position, F = q.fit, L = q.flat;
+    for (let k = 0; k < F.length; k += 3) { const d = Math.hypot(L[k], L[k + 1]), u = THREE.MathUtils.clamp((CURA.t - q.delay - d * 5) / 0.35, 0, 1), e = u * u * (3 - 2 * u);
+      const x = CURA.from.x + L[k], y = CURA.from.y + d * d * 2, z = CURA.from.z - L[k + 1];
+      p.array[k] = x + (F[k] - x) * e; p.array[k + 1] = y + (F[k + 1] - y) * e; p.array[k + 2] = z + (F[k + 2] - z) * e; }
+    p.needsUpdate = true; q.m.geometry.computeVertexNormals(); q.m.geometry.computeBoundingSphere(); }
+}
+function updateDressing(dt) {
+  if (!dressing.visible || CURA.t < 0 || !CURA.parts) return;
+  if (CURA.t < 9) CURA.t += dt;
+  poseDressing(); if (CURA.t > 1.1) CURA.t = -1;
 }
 
 // --- [PUNÇÃO-VR] relevo do port com cara de pele, mira de alinhamento da agulha e vibração ao se aproximar dos encaixes ---
@@ -5969,7 +6051,7 @@ function batchStatic(root, snap) {
 function updateVisual3(dt, time) {
   const h = halfH(); pfxMat.uniforms.uH.value = h; VFX.dustMat.uniforms.uH.value = h; VFX.dustMat.uniforms.uT.value = time;
   updateParticles(dt); updateRings(dt); updatePuncture(dt);
-  updateStepPulse(time); updatePatient(dt, time); updateRoom(dt, time); updateDrape(dt); updateAim(dt); updateSnapHaptics(dt);
+  updateStepPulse(time); updatePatient(dt, time); updateRoom(dt, time); updateDrape(dt); updateDressing(dt); updateAim(dt); updateSnapHaptics(dt);
   updateVisual5(dt, time);   // [VISUAL5]
 }
 shineUp(scene);
