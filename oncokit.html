@@ -5444,11 +5444,15 @@ for (const o of [alcool, band, port, pront, drape, dressing, etqPlaced]) prewarm
 // O modelo do Meshy não tem esqueleto: tudo é feito no shader, em coordenadas do mundo (corpo ao longo de x, cabeça em +x).
 const HEAD = { pivot: new THREE.Vector3(0.625, 0.9, -0.836), eyes: [new THREE.Vector3(0.6195, 0.999, -0.8635), new THREE.Vector3(0.6245, 0.998, -0.8075)] };
 const _hm = new THREE.Matrix4(), _hr = new THREE.Matrix4(), _ht = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _he = new THREE.Euler();
+// [CLOREXIDINA] a mancha é pintada na própria pele (shader do paciente): acompanha a respiração, não corta e não tinge a camisola.
+// peleMat.opacity continua sendo a intensidade; o disco `pele` só aparece se o modelo do paciente não carregar.
+const STAIN = { col: new THREE.Color('rgb(206,112,40)'), skin: null };
 function patchPatient(mesh) {
   const m = mesh.material; if (!m || m.userData.alive) return;
   m.userData.alive = true; mesh.updateMatrixWorld(true);
   const U = VFX.pat = { uBreath: { value: 0 }, uHead: { value: new THREE.Matrix4() }, uHeadN: { value: new THREE.Matrix3() }, uInvM: { value: mesh.matrixWorld.clone().invert() },
-    uBlink: { value: 0 }, uLid: { value: new THREE.Color(0xbf8a6e) }, uEye1: { value: HEAD.eyes[0] }, uEye2: { value: HEAD.eyes[1] }, uRed: { value: 0.4 }, uPort: { value: PORT } };   // [VISUAL5] uRed/uPort
+    uBlink: { value: 0 }, uLid: { value: new THREE.Color(0xbf8a6e) }, uEye1: { value: HEAD.eyes[0] }, uEye2: { value: HEAD.eyes[1] }, uRed: { value: 0.4 }, uPort: { value: PORT },
+    uStain: { value: 0 }, uStainCol: { value: STAIN.col } };   // [VISUAL5] uRed/uPort · [CLOREXIDINA] uStain
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
@@ -5464,7 +5468,7 @@ function patchPatient(mesh) {
           _w.y += _bw * uBreath;
           float _hw = patHeadW(_w.xyz); if (_hw > 0.0) _w.xyz = mix(_w.xyz, (uHead * vec4(_w.xyz, 1.0)).xyz, _hw);
           transformed = (uInvM * _w).xyz; }`);
-    sh.fragmentShader = `uniform float uBlink; uniform vec3 uLid; uniform vec3 uEye1; uniform vec3 uEye2; uniform float uRed; uniform vec3 uPort; varying vec3 vPre;
+    sh.fragmentShader = `uniform float uBlink; uniform vec3 uLid; uniform vec3 uEye1; uniform vec3 uEye2; uniform float uRed; uniform vec3 uPort; uniform float uStain; uniform vec3 uStainCol; varying vec3 vPre; float vStain = 0.0;
       float lidMask(vec3 E, float b, out float line) { vec2 e = vec2((vPre.x - E.x) / 0.0085, (vPre.z - E.z) / 0.0135); float r = length(e);
         float inside = 1.0 - smoothstep(0.8, 1.05, r); float edge = 1.0 - 2.15 * b;
         line = inside * (1.0 - smoothstep(0.0, 0.16, abs(e.x - edge))) * step(0.04, b);
@@ -5478,13 +5482,18 @@ function patchPatient(mesh) {
         float _rd = (1.0 - smoothstep(0.01, 0.05, length(vPre.xz - uPort.xz))) * _sk * uRed * step(0.86, vPre.y);
         _c = mix(_c, _c * vec3(1.12, 0.74, 0.72), _rd);
         float _gw = smoothstep(0.03, 0.10, _c.b - _c.r) * step(0.3, _c.b);
+        if (uStain > 0.001) { vec3 _sd = vPre - uPort; _sd.x /= _sd.x > 0.0 ? 0.62 : 1.0;   // para o lado da cabeça a mancha é menor: não tinge o pescoço
+          float _sa = atan(_sd.z, _sd.x), _sr = length(_sd) / (0.124 + 0.004 * sin(_sa * 3.0 + 0.8) + 0.0025 * sin(_sa * 7.0));   // contorno levemente irregular, como o da esponja
+          vStain = uStain * (1.0 - smoothstep(0.84, 1.0, _sr)) * (1.0 - smoothstep(-0.04, 0.02, diffuseColor.b - diffuseColor.r));
+          _c = mix(_c, uStainCol, vStain * mix(0.66, 0.54, min(1.0, _sr))); }
         if (_gw > 0.0) { vec2 _q = vec2(vPre.x * 95.0, (vPre.z + vPre.y * 0.6) * 95.0); vec2 _f = abs(fract(_q + vec2(0.5 * floor(_q.y), 0.0)) - 0.5);
           float _dm = 1.0 - smoothstep(0.13, 0.17, _f.x + _f.y);
           float _fold = 0.5 + 0.5 * sin(vPre.z * 64.0 + sin(vPre.x * 11.0) * 3.2 + sin(vPre.x * 37.0) * 0.8);
           _c = mix(_c, _c * vec3(0.52, 0.66, 0.86), _dm * _gw * 0.55); _c *= mix(1.0, 0.88 + 0.12 * _fold, _gw); }
         diffuseColor.rgb = _c;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.5), _sk);`);
+        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.5), _sk);
+        roughnessFactor = mix(roughnessFactor, 0.4, vStain);`);   // pele molhada brilha um pouco mais
   };
   const key = 'pat-vivo|' + m.customProgramCacheKey();
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
@@ -5499,6 +5508,10 @@ function updatePatient(dt, time) {
   VFX.breathPh = (time / BREATH_T) % 1;
   const ph = VFX.breathPh, b = ph < 0.4 ? 0.5 - 0.5 * Math.cos(ph / 0.4 * Math.PI) : 0.5 + 0.5 * Math.cos((ph - 0.4) / 0.6 * Math.PI);
   VFX.breath = b; U.uBreath.value = 0.0055 * b; VFX.drapeBreath.value = U.uBreath.value;
+  // mancha da clorexidina: na pele pelo shader; o relevo do reservatório recebe um tom mais claro, para continuar visível
+  pele.visible = false; U.uStain.value = peleMat.opacity;
+  if (!STAIN.skin) STAIN.skin = bumpMat.color.clone();
+  bumpMat.color.copy(STAIN.skin).lerp(STAIN.col, 0.12 * peleMat.opacity);
   // piscar (às vezes duas vezes seguidas)
   VFX.nextBlink -= dt;
   if (VFX.nextBlink <= 0 && VFX.blinkT < 0) { VFX.blinkT = 0; VFX.dbl = Math.random() < 0.2; VFX.nextBlink = 2.5 + Math.random() * 3.5; }
@@ -5701,9 +5714,9 @@ function fitDrape() {
     out[k + 1] += away * (0.0018 * Math.sin(x * 70 + Math.sin(z * 22) * 2.2) + 0.0012 * Math.sin(z * 95 + x * 30)) + hang * 0.004 * Math.sin(x * 48 + z * 6); }
   return out;
 }
-function conformDiscs() {                                   // mancha da clorexidina e película do Cavilon seguem a pele (antes eram discos planos que "flutuavam")
+function conformDiscs() {                                   // a película do Cavilon segue a pele (antes era um disco plano que "flutuava")
   const S = drapeBody();
-  for (const [m, rad, off] of [[pele, 0.13, 0.0012], [cavFilm, 0.09, 0.0018]]) {
+  for (const [m, rad, off] of [[cavFilm, 0.09, 0.0018]]) {
     const g = new THREE.RingGeometry(0, rad, 48, 18), q = g.attributes.position;
     for (let i = 0; i < q.count; i++) { if (q.getX(i) > 0) q.setX(i, q.getX(i) * 0.62);   // para o lado da cabeça a mancha é menor: não tinge o pescoço
       const wx = m.position.x + q.getX(i), wz = m.position.z - q.getY(i); q.setZ(i, S(wx, wz) + off - m.position.y); }
