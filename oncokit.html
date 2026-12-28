@@ -2591,12 +2591,12 @@ function sinal(nome, pos = null, hands = [], alvo = null) {
   // a contaminação costuma nascer junto do encaixe (agulha no septo): espera o "clac" terminar para os dois serem sentidos
   setTimeout(() => { const t = performance.now(), falta = Math.max(0, ...hands.map(i => sinalMao[i].pri < 3 ? sinalMao[i].ate - t : 0)); falta > 0 ? setTimeout(toca, falta + 40) : toca(); }, 30);
 }
-// tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca uma vez por tentativa (não conta na nota)
+// tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca, e a nota desconta, uma vez por tentativa
 let foraDeHoraT = -1e9;
 function foraDeHora(t, ms, it = null) {
   setHint(t, ms);
   const agora = performance.now();
-  if (agora - foraDeHoraT > 700) { const p = it ? it.getWorldPosition(new THREE.Vector3()) : null, m = maosDe(it); sinal('erro', p, m, it); avisoSinal(t, 'erro', p, m); }
+  if (agora - foraDeHoraT > 700) { const p = it ? it.getWorldPosition(new THREE.Vector3()) : null, m = maosDe(it); sinal('erro', p, m, it); avisoSinal(t, 'erro', p, m); logOrdem(); }
   foraDeHoraT = agora;
 }
 
@@ -3890,7 +3890,8 @@ function onPick(it) {                              // item acabou de ser pego (m
     donGloves(); return;
   }
   if (it.userData.sterile && !P.gloves) {
-    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, maosDe(it), it);
+    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, maosDe(it), it, R.assepItens.has(it));   // [NOTA] pegar de novo o mesmo item avisa, mas não desconta outra vez
+    R.assepItens.add(it);
     setHint('Material estéril: calce as luvas estéreis antes de tocar no kit.', 3500);
   }
 }
@@ -4664,9 +4665,11 @@ function heldContactHaptics(dt) {
 
 // ===================== [RELATÓRIO] Registro do treinamento: tempos, dicas e ocorrências =====================
 function resetReport() {
-  R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { chao: 0, assep: 0, angulo: 0 }, errLog: [], stepHints: {},
+  R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { chao: 0, assep: 0, angulo: 0, ordem: 0 }, assepItens: new Set(), ordemT: -1e9, errLog: [], stepHints: {},
     skipped: new Set(), floorFlag: new Set(), sashHigh: false, done: false, total: 0, vr: false, pendingShow: false, mode: MODE, end: null };
 }
+// [NOTA] confirmações do próprio jogo: não são dica nem entram no relatório
+const AVISOS = new Set(['Luvas estéreis calçadas.', 'Campo fenestrado retirado: a agulha fica exposta para o curativo.', 'Itens reiniciados (B/Y segurado).', 'Posição recentralizada (sentado).', 'aperte de novo para sair']);
 function reportTick() {
   if (!R) return;
   const now = performance.now();
@@ -4675,13 +4678,13 @@ function reportTick() {
   }
   if (renderer.xr.isPresenting) R.vr = true;
   if (P.allDone) return;
-  const h = P.hint;
+  const h = AVISOS.has(P.hint) ? '' : P.hint.replace(/^(Agulha inclinada) \(\d+°\)/, '$1');   // [NOTA] dicas ficam só como informação
   if (h && !jumping) { if (!R.hintLast[h] || now - R.hintLast[h] > 3000) { R.hints[h] = (R.hints[h] || 0) + 1; const sid = curStep(); R.stepHints[sid] = (R.stepHints[sid] || 0) + 1; } R.hintLast[h] = now; }
   const wp = new THREE.Vector3();
   for (const it of P.objs) {                            // item (que não é lenço) caído no chão
     if (!items.includes(it) || P.discarded.has(it) || heldOrMouse(it) || it.userData.toWaste) continue;
     it.getWorldPosition(wp);
-    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp.clone(), false, maosDe(it), it); } }
+    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); logError('chao', wp.clone(), false, maosDe(it), it); } }
     else if (wp.y > 0.5) R.floorFlag.delete(it);
   }
 }
@@ -4700,7 +4703,7 @@ function reportFinish() {
 // fotografia do relatório (dados simples: vai para o histórico no navegador)
 function snapReport() {
   const done = R.done, total = done ? R.total : (performance.now() - R.t0) / 1000;
-  return { id: Date.now(), date: (R.end || new Date()).toISOString(), mode: R.mode, vr: R.vr, done, total, skipped: [...R.skipped],
+  return { id: Date.now(), regra: 2, date: (R.end || new Date()).toISOString(), mode: R.mode, vr: R.vr, done, total, skipped: [...R.skipped],
     stepDur: { ...R.stepDur }, hints: { ...R.hints }, err: { ...R.err },
     errLog: (R.errLog || []).slice(0, 200), stepHints: { ...(R.stepHints || {}) },
     perf: PERF.cnt ? { avg: Math.round(PERF.sum / PERF.cnt), min: Math.round(PERF.min) } : null, steps: STEPS.filter(st => st.id !== 'fim').map(st => ({ id: st.id, fase: st.fase, vr: st.vr })), name: '' };
@@ -4716,7 +4719,8 @@ function reportPhases(r) {
   return out;
 }
 function reportErrors(r) {
-  return [['Itens que caíram no chão', r.err.chao || 0], ['Material estéril tocado sem luvas', r.err.assep || 0], ['Punção fora de 90° (tentativas)', r.err.angulo || 0]];
+  return [['Itens que caíram no chão', r.err.chao || 0], ['Material estéril tocado sem luvas', r.err.assep || 0], ['Punção fora de 90° (tentativas)', r.err.angulo || 0],
+    ...(r.regra ? [['Tentativas fora de ordem', r.err.ordem || 0]] : [])];
 }
 // [RELATÓRIO2] erros com o momento, o passo e a forma correta; nota de 0 a 100 por passo
 // [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
@@ -4735,6 +4739,7 @@ const ERR_INFO = {
   chao:   ['Item caiu no chão', 'Mantenha os itens sobre a bandeja ou o paciente e apoie antes de soltar. Item que caiu no chão é descartado.'],
   assep:  ['Quebra de técnica asséptica', 'Calce as luvas estéreis antes de tocar no material do OncoKit; só o pacote de luvas e a etiqueta podem ser tocados antes.'],
   angulo: ['Punção fora do ângulo', 'A agulha de Huber entra a 90° no centro do reservatório, firme até tocar o fundo: em ângulo ela pode lesar o septo ou sair do reservatório.', true],
+  ordem:  ['Tentativa fora de ordem', 'Siga o passo que aparece no painel antes de usar o próximo item.', true],
 };
 Object.assign(I18N, {
   'Item caiu no chão': ['Item fell on the floor', 'Un objeto cayó al suelo'],
@@ -4754,25 +4759,52 @@ Object.assign(I18N, {
   'Correto': ['Correct', 'Correcto'], 'no passo': ['at step', 'en el paso'], 'Exportar CSV': ['Export CSV', 'Exportar CSV'], 'Exportar JSON': ['Export JSON', 'Exportar JSON'],
   'Desempenho no óculos': ['Headset performance', 'Rendimiento en el visor'], 'média': ['average', 'media'], 'mínimo': ['minimum', 'mínimo'],
   'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
+  'Como a nota é calculada: cada passo começa com 100 e perde 20 por erro, 8 por tentativa fora de ordem e 5 por agulha inclinada. A nota geral é a média dos passos. Tocar em material estéril sem luvas tira 20 pontos direto da nota geral, e mais 10 a cada outro item tocado. Dicas não descontam e passos pulados não contam.': ['How the score works: each step starts at 100 and loses 20 per error, 8 per out-of-order attempt and 5 per tilted needle. The overall score is the average of the steps. Touching sterile material without gloves takes 20 points straight off the overall score, plus 10 for each other item touched. Hints do not count against you and skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100 y pierde 20 por error, 8 por intento fuera de orden y 5 por aguja inclinada. La nota general es el promedio de los pasos. Tocar material estéril sin guantes quita 20 puntos directamente de la nota general, y 10 más por cada otro objeto tocado. Las pistas no descuentan y los pasos omitidos no cuentan.'],
+  'Tentativa fora de ordem': ['Out-of-order attempt', 'Intento fuera de orden'], 'Tentativas fora de ordem': ['Out-of-order attempts', 'Intentos fuera de orden'],
+  'Siga o passo que aparece no painel antes de usar o próximo item.': ['Follow the step shown on the panel before using the next item.', 'Siga el paso que aparece en el panel antes de usar el siguiente objeto.'],
   'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
 });
-function logError(kind, pos = null, quiet = false, hands = [], alvo = null) {
-  if (!R || jumping || P.allDone) return;
+function registraErro(kind) {
+  R.err[kind] = (R.err[kind] || 0) + 1;
   (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
+}
+function logOrdem() {                                    // [NOTA] tentativa de usar um item antes da hora: no máximo uma a cada 3 s
+  const t = performance.now();
+  if (!R || jumping || P.allDone || tut.step >= 0 || t - R.ordemT < 3000) return;
+  R.ordemT = t; registraErro('ordem');
+}
+function logError(kind, pos = null, quiet = false, hands = [], alvo = null, repetido = false) {
+  if (!R || jumping || P.allDone) return;
+  if (!repetido) registraErro(kind);
   avisoSinal(CORRECAO[kind], ERR_SINAL[kind] || 'erro', pos, hands);   // [FEEDBACK] como corrigir
   if (quiet) return;
   sinal(ERR_SINAL[kind] || 'erro', pos, hands, alvo);   // [SINAIS]
 }
-function stepScores(r) {
+// [NOTA] pontos que cada erro tira do passo. Dicas e avisos não descontam.
+// Material estéril tocado sem luvas é grave: sai direto da nota geral (na média dos 15 passos quase não apareceria).
+const PESO = { assep: 20, chao: 20, ordem: 8, angulo: 5 }, GRAVE = { primeira: 20, demais: 10 };
+const REGRA = {
+  1: 'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.',
+  2: 'Como a nota é calculada: cada passo começa com 100 e perde 20 por erro, 8 por tentativa fora de ordem e 5 por agulha inclinada. A nota geral é a média dos passos. Tocar em material estéril sem luvas tira 20 pontos direto da nota geral, e mais 10 a cada outro item tocado. Dicas não descontam e passos pulados não contam.',
+};
+function stepScores(r, semGrave = false) {
   const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
   for (const st of r.steps) {
     if (sk.has(st.id) || r.stepDur[st.id] === undefined) { out[st.id] = null; continue; }
-    const errs = log.filter(e => e.step === st.id), soft = errs.filter(e => ERR_INFO[e.k]?.[2]).length;
-    out[st.id] = Math.max(0, 100 - 8 * Math.min(5, (r.stepHints || {})[st.id] || 0) - 20 * (errs.length - soft) - 5 * Math.min(6, soft));
+    const errs = log.filter(e => e.step === st.id), n = k => errs.filter(e => e.k === k).length;
+    if (!r.regra) {                                      // relatórios antigos guardam a nota da regra da época
+      const soft = n('angulo');
+      out[st.id] = Math.max(0, 100 - 8 * Math.min(5, (r.stepHints || {})[st.id] || 0) - 20 * (errs.length - soft) - 5 * Math.min(6, soft)); continue;
+    }
+    out[st.id] = Math.max(0, 100 - (semGrave ? 0 : PESO.assep * n('assep')) - PESO.chao * n('chao') - PESO.ordem * Math.min(5, n('ordem')) - PESO.angulo * Math.min(6, n('angulo')));
   }
   return out;
 }
-function overallScore(r) { const v = Object.values(stepScores(r)).filter(x => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; }
+function overallScore(r) {
+  const v = Object.values(stepScores(r, true)).filter(x => x !== null); if (!v.length) return null;
+  const sk = new Set(r.skipped), g = r.regra ? (r.errLog || []).filter(e => e.k === 'assep' && !sk.has(e.step)).length : 0;
+  return Math.max(0, Math.round(v.reduce((a, b) => a + b, 0) / v.length - (g ? GRAVE.primeira + GRAVE.demais * (g - 1) : 0)));
+}
 const scoreCls = s => s === null ? '' : s >= 85 ? 's-ok' : s >= 60 ? 's-mid' : 's-bad';
 const scoreCol = s => s === null ? '#9aa3ab' : s >= 85 ? '#7fe0a6' : s >= 60 ? '#ffcc80' : '#ff8a65';
 function stepTitle(r, id) { const k = r.steps.findIndex(s => s.id === id); return k < 0 ? id : `${k + 1}. ${T(r.steps[k].vr)}`; }
@@ -4821,7 +4853,7 @@ function drawReportOnPanel(g, W) {                      // [RELATÓRIO] relatór
   g.textAlign = 'left';
   // indicadores principais
   const ok = '#7fe0a6', warn = '#ffcc80', bad = '#ff8a65';
-  const kpis = [['watch', T('Tempo total'), mmss2(r.total), '#4fd1ff'], ['cap', T('Dicas mostradas'), String(hintsN), hintsN ? warn : ok],
+  const kpis = [['watch', T('Tempo total'), mmss2(r.total), '#4fd1ff'], ['cap', T('Dicas mostradas'), String(hintsN), '#4fd1ff'],
     ['clip', T('Nota geral'), nota === null ? '—' : String(nota), scoreCol(nota)], ['shield', T('Ocorrências'), String(occ), occ ? bad : ok]];   // [RELATÓRIO2]
   const kw = (W - 48 - 36) / 4;
   kpis.forEach(([ic, lab, val, col], i) => { const x = 24 + i * (kw + 12), y = 118;
@@ -4889,7 +4921,7 @@ function showReport(id = null) {
       <tr><td><b>${T('Tempo total')}</b></td><td><b>${mmss2(r.total)}</b></td></tr>
       ${r.perf ? `<tr><td>${T('Desempenho no óculos')}</td><td>${r.perf.avg} fps (${T('média')}) · ${r.perf.min} fps (${T('mínimo')})</td></tr>` : ''}
     </table>
-    <div class="big"><span style="white-space:nowrap">${T('Nota geral')}:</span><b class="score ${scoreCls(nota)}" style="font-size:30px;padding:4px 14px">${nota ?? '—'}</b><span style="font-size:12.5px;color:#5b6b7a">${T('Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.')}</span></div>
+    <div class="big"><span style="white-space:nowrap">${T('Nota geral')}:</span><b class="score ${scoreCls(nota)}" style="font-size:30px;padding:4px 14px">${nota ?? '—'}</b><span style="font-size:12.5px;color:#5b6b7a">${T(REGRA[r.regra || 1])}</span></div>
     <h3>${T('Tempo por fase')}</h3>
     <table class="grid"><tr><th>${T('Fase')}</th><th>${T('Tempo')}</th><th>${T('Passos')}</th></tr>
       ${reportPhases(r).map(f => `<tr><td>${T(f.fase)}</td><td>${mmss2(f.t)}</td><td>${f.n}${f.skipped ? ` (${f.skipped} ${T('pulados')})` : ''}</td></tr>`).join('')}</table>
