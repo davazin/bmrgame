@@ -3,19 +3,22 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+const renderer = { capabilities: { getMaxAnisotropy: () => 16 } };   // o three limita ao máximo da placa
+
 export function modelosOncoSafe(labelVialTexture) {
 const SEAT_Y = 0.0545;          // topo do frasco (onde o adaptador assenta)
 const PM = () => {
   const S = o => new THREE.MeshStandardMaterial(o);
   return {
-    vidro: S({ color: 0xe8f2f6, roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false }),
-    liquido: S({ color: 0xff8c8c, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }),
+    // [LUZ] cada material com o seu brilho: vidro frio e bem reflexivo · plástico leitoso com brilho aberto · borracha fosca e escura
+    vidro: S({ color: 0xdcebf0, roughness: 0.04, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.8 }),
+    liquido: S({ color: 0xe8435a, roughness: 0.12, transparent: true, opacity: 0.74, depthWrite: false }),   // corante vermelho: nível fácil de ler na seringa e no frasco
     amarelo: S({ color: 0xf2cc00, roughness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
     aluminio: S({ color: 0xb9bdc2, metalness: 0.9, roughness: 0.3 }),
-    borracha: S({ color: 0x5b5f63, roughness: 0.85 }),
-    preto: S({ color: 0x1d1d1d, roughness: 0.7 }),
+    borracha: S({ color: 0x3a3e42, roughness: 0.95, envMapIntensity: 0.6 }),
+    preto: S({ color: 0x17181a, roughness: 0.9, envMapIntensity: 0.6 }),   // borracha do êmbolo
     branco: S({ color: 0xf4f4f1, roughness: 0.55, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
-    claro: S({ color: 0xf3f7f9, roughness: 0.08, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    claro: S({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
     flange: S({ color: 0xf3ecec, roughness: 0.4 }),
     balao: S({ color: 0xf1efee, roughness: 0.55, transparent: true, opacity: 0.92 }),
   };
@@ -114,31 +117,38 @@ const rbox = (w, h, d, r, c, x, y, z, p) => put(new RoundedBoxGeometry(w, h, d, 
 function cyl(r, h, c, x = 0, y = 0, z = 0, p, rz = 0, rx = 0, seg = 20) { const m = put(new THREE.CylinderGeometry(r, r, h, seg), c, x, y, z, p); m.rotation.set(rx, 0, rz); return m; }
 const lathe = (pts, c, x, y, z, p, seg = 24) => put(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), c, x, y, z, p);
 const tube = (pts, r, c, p, seg = 40) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg, r, 8, false), c, 0, 0, 0, p);
-function tex(w, h, draw, rep) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
+function hiTex(c) {
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  return t;
+}
+function tex(w, h, draw, rep, ss = 1) { const cv = document.createElement('canvas'); cv.width = w * ss; cv.height = h * ss; const g = cv.getContext('2d'); if (ss !== 1) g.scale(ss, ss); draw(g, w, h); const t = hiTex(cv); if (ss === 1) t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
 function noise(g, w, h, n, a, c) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${c},${Math.random() * a})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } }
-function printed(w, h, bg, lines) { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); for (const [t, x, y, s, c, wt] of lines) { g.fillStyle = c || '#123'; g.font = `${wt || 700} ${s}px ${FT}`; g.fillText(t, x, y); } }); }
+function printed(w, h, bg, lines) { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); for (const [t, x, y, s, c, wt] of lines) { g.fillStyle = c || '#123'; g.font = `${wt || 700} ${s}px ${FT}`; g.fillText(t, x, y); } }, null, 3); }
 const FT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 const tntTex = tex(256, 256, (g, w, h) => { g.fillStyle = '#2b7fd0'; g.fillRect(0, 0, w, h); noise(g, w, h, 7000, 0.25, '255,255,255'); noise(g, w, h, 4000, 0.2, '0,20,60'); }, [2, 2]);
-const checkTex = tex(256, 170, (g, w, h) => { g.fillStyle = '#ffd54f'; g.fillRect(0, 0, w, h); g.fillStyle = '#4e3b00'; g.font = `800 24px ${FT}`; g.fillText('Checklist OncoKit', 12, 30); g.font = `600 16px ${FT}`; ['Higiene', 'Antissepsia', 'Punção', 'Flush', 'Curativo'].forEach((t, i) => { g.strokeStyle = '#4e3b00'; g.lineWidth = 2; g.strokeRect(14, 44 + i * 24, 14, 14); g.fillText(t, 36, 57 + i * 24); }); });
+const checkTex = tex(256, 170, (g, w, h) => { g.fillStyle = '#ffd54f'; g.fillRect(0, 0, w, h); g.fillStyle = '#4e3b00'; g.font = `800 24px ${FT}`; g.fillText('Checklist OncoKit', 12, 30); g.font = `600 16px ${FT}`; ['Higiene', 'Antissepsia', 'Punção', 'Flush', 'Curativo'].forEach((t, i) => { g.strokeStyle = '#4e3b00'; g.lineWidth = 2; g.strokeRect(14, 44 + i * 24, 14, 14); g.fillText(t, 36, 57 + i * 24); }); }, null, 4);
 const kitTex = tex(512, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#005b9a'; g.font = `800 64px ${FT}`; g.fillText('OncoKit', 20, 82); g.fillStyle = '#4d6a6e'; g.font = `600 22px ${FT}`; g.fillText('kit para acesso ao cateter implantado', 20, 116); g.fillStyle = '#f57c00'; g.fillRect(330, 30, 160, 10); });
 const foamTex = tex(128, 128, (g, w, h) => { g.fillStyle = '#fbf7ee'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150,130,100,${Math.random() * 0.22})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 0.6 + Math.random() * 1.6, 0, 7); g.fill(); } }, [2, 2]);
 const kitM = {
   pp: () => mat(0xf4f6f7, { roughness: 0.32 }),                                 // polipropileno branco
-  ppClear: (op = 0.42) => new THREE.MeshPhysicalMaterial({ color: 0xf6fbff, roughness: 0.06, transmission: 0, transparent: true, opacity: op, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false }),
-  rubber: () => mat(0x3b4248, { roughness: 0.75 }),
+  // [LUZ] iguais aos do OncoSafe: plástico leitoso com brilho aberto (sem a camada extra de verniz, que pesava) · borracha fosca e escura
+  ppClear: (op = 0.42) => new THREE.MeshStandardMaterial({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: op, depthWrite: false }),
+  rubber: () => mat(0x17181a, { roughness: 0.9, envMapIntensity: 0.6 }),
   foam: () => mat(0xfbf7ee, { map: foamTex, roughness: 1 }),
 };
 const gradTex = tex(512, 110, (g, w, h) => {                                    // escala impressa do corpo da seringa (fundo transparente)
-  g.fillStyle = '#1b2733'; g.font = `700 13px ${FT}`; g.textAlign = 'center';
-  for (let i = 0; i <= 50; i++) { const x = 20 + i * 9.4, L = i % 5 ? 10 : 20; g.fillRect(x, 4, 1.6, L); if (i % 10 === 0) g.fillText(String(i / 5), x, 42); }
-});
+  g.fillStyle = '#1b2733'; g.font = `800 28px ${FT}`; g.textAlign = 'center';   // [NITIDEZ] números de ~3 mm e traços mais grossos: legíveis a 60 cm. As marcas continuam nos mesmos pontos
+  for (let i = 0; i <= 50; i++) { const x = 20 + i * 9.4, big = i % 5 === 0, L = big ? 26 : 14, W = big ? 3 : 2; g.fillRect(x - (W - 1.6) / 2, 4, W, L); if (i % 10 === 0) g.fillText(String(i / 5), x, 58); }
+}, null, 3);
 const praxTex = tex(512, 320, (g, w, h) => {                                    // rótulo Praxiject
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#0b4ea2'; g.fillRect(0, 0, w, 64); g.fillStyle = '#29a3dd'; g.fillRect(0, 64, w, 10);
   g.fillStyle = '#fff'; g.font = `800 46px ${FT}`; g.fillText('Praxiject®', 18, 48);
   g.fillStyle = '#0d2a4a'; g.font = `800 86px ${FT}`; g.fillText('NaCl 0,9%', 16, 164);
   g.font = `600 30px ${FT}`; g.fillStyle = '#34506b'; g.fillText('Seringa pré-enchida · 10 mL', 18, 214); g.fillText('Estéril · uso único', 18, 252); g.fillText('Lote 26K118 · Val 11/2028', 18, 290);
-});
+}, null, 2);
 const clorexTex = tex(512, 480, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#e65100'; g.fillRect(0, 0, w, 56);
   g.fillStyle = '#fff'; g.font = `800 30px ${FT}`; g.fillText('CLOREXIDINA', 10, 30); g.font = `800 22px ${FT}`; g.fillText('alcoólica 2%', 10, 52);
@@ -155,19 +165,20 @@ const pouchTex = tex(512, 400, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;    
   g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 30); g.fillStyle = '#fff'; g.font = `800 18px ${FT}`; g.fillText('LUVAS CIRÚRGICAS', 12, 21);
   g.fillStyle = '#0f6b74'; g.font = `800 34px ${FT}`; g.fillText('7,5', 14, 82); g.fillStyle = '#345'; g.font = `600 15px ${FT}`; g.fillText('Látex · sem pó · estéreis', 14, 110); g.fillText('Esterilizado por óxido de etileno', 14, 132); g.fillStyle = '#005b9a'; g.font = `700 13px ${FT}`; g.fillText('OncoKit · BMR', 14, 172);
   g.strokeStyle = '#e65100'; g.lineWidth = 3; g.beginPath(); g.arc(w - 40, h - 40, 18, 0, 7); g.stroke(); g.fillStyle = '#e65100'; g.font = `800 12px ${FT}`; g.textAlign = 'center'; g.fillText('STERILE', w - 40, h - 36);
-});
+}, null, 2);
 const stripCardTex = tex(512, 384, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;                               // cartela das tiras adesivas
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 28);
   g.fillStyle = '#fff'; g.font = `800 16px ${FT}`; g.fillText('TIRAS ADESIVAS ESTÉREIS', 10, 19);
   g.fillStyle = '#c9d4d8'; for (let i = 0; i < 4; i++) g.fillRect(14 + i * 60, 40, 46, 140);
   g.strokeStyle = '#9aa'; g.setLineDash([4, 4]); for (let i = 0; i < 4; i++) { g.strokeRect(14 + i * 60, 40, 46, 140); } g.setLineDash([]);
-});
+}, null, 2);
 const filmTex = tex(256, 256, (g, w, h) => {                                    // curativo transparente com moldura de papel
   g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, 0, w, 22); g.fillRect(0, h - 22, w, 22); g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
   g.fillStyle = '#0f6b74'; g.font = `700 13px ${FT}`; g.fillText('curativo transparente IV · 7 × 8,5 cm', 22, 15);
   g.strokeStyle = 'rgba(15,107,116,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2 - 30, h - 22); g.quadraticCurveTo(w / 2, h - 80, w / 2 + 30, h - 22); g.stroke();
-});
+}, null, 3);
 const ONCO_RING = tex(512, 32, (g, w, h) => { g.fillStyle = '#1565c0'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `800 22px ${FT}`; g.textBaseline = 'middle'; for (let i = 0; i < 3; i++) g.fillText('OncoSafe', 14 + i * 170, h / 2 + 1); });
+const SORO_OP = 0.6;                                          // [LUZ] soro levemente azulado: dá para ler o volume contra a bandeja branca
 function ellipseShape(rx, ry, n = 32) { const s = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; i ? s.lineTo(x, y) : s.moveTo(x, y); } return s; }
 function slab(shape, depth, c, x, y, z, p, bevel = 0.0008) {                    // forma 2D extrudada e deitada (espessura em y)
   const m = put(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 24 }), c, x, y, z, p);
@@ -202,7 +213,7 @@ function buildDrapeFolded() {
 function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: corpo ao longo de x, bico luer lock em +x
   const g = new THREE.Group(), s = new THREE.Group(); s.position.y = 0.0092; g.add(s);
   const brl = lathe([[0.0082, -0.045], [0.0088, -0.045], [0.0088, 0.043], [0.0072, 0.047], [0.0025, 0.049], [0.0018, 0.049]], kitM.ppClear(0.32), 0, 0, 0, s, 32); brl.rotation.z = -Math.PI / 2;
-  const liq = cyl(0.0079, 0.08, new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.42, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.33, depthWrite: false }), 0.004, 0, 0, s, Math.PI / 2, 0, 28); liq.userData.role = 'liq';   // [VISUAL5] soro com volume
+  const liq = cyl(0.0079, 0.08, new THREE.MeshStandardMaterial({ color: 0x7cc4f5, transparent: true, opacity: SORO_OP, roughness: 0.12, depthWrite: false }), 0.004, 0, 0, s, Math.PI / 2, 0, 28); liq.userData.role = 'liq';   // [VISUAL5] soro com volume
   const gr = put(new THREE.CylinderGeometry(0.00895, 0.00895, 0.08, 40, 1, true, -Math.PI * 0.3, Math.PI * 0.6), mat(0xffffff, { map: gradTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.3 }), 0.002, 0, 0, s); gr.rotation.set(0, 0, Math.PI / 2);
   const lb = put(new THREE.CylinderGeometry(0.0091, 0.0091, 0.06, 40, 1, true, Math.PI * 0.35, Math.PI * 1.3), mat(0xffffff, { map: praxTex, transparent: true, opacity: 0.97, side: THREE.DoubleSide, roughness: 0.45 }), 0.004, 0, 0, s); lb.rotation.set(Math.PI * 0.85, 0, Math.PI / 2);
   const fl = slab(ellipseShape(0.0085, 0.019), 0.0022, kitM.ppClear(0.6), -0.0462, 0, 0, s, 0.0006); fl.rotation.set(0, Math.PI / 2, 0);   // aba de apoio dos dedos
@@ -232,7 +243,7 @@ function buildNeedle() {                           // agulha MiniLoc (Huber com 
   const t = tube([[-0.006, 0.0245, 0], [-0.03, 0.021, 0.002], [-0.07, 0.019, 0.016], [-0.11, 0.016, 0.012], [-0.14, 0.0145, 0]], 0.0018, tm, g);
   t.userData.role = 'tube';
   { const fl = box(0.026, 0.0006, 0.014, mat(0xffffff, { roughness: 0.6, map: tex(256, 136, (q, w, h) => { q.fillStyle = '#fff'; q.fillRect(0, 0, w, h); q.fillStyle = '#005b9a'; q.fillRect(0, 0, w, 34);   // [VISUAL3] etiqueta MiniLoc
-      q.fillStyle = '#fff'; q.font = `800 26px ${FT}`; q.fillText('MiniLoc®', 10, 26); q.fillStyle = '#0d2a4a'; q.font = `800 30px ${FT}`; q.fillText('20G × 19 mm', 10, 74); q.font = `600 20px ${FT}`; q.fillStyle = '#345'; q.fillText('Agulha de segurança', 10, 104); q.fillText('para port · BMR', 10, 128); }) }), -0.045, 0.0215, -0.009, g);
+      q.fillStyle = '#fff'; q.font = `800 26px ${FT}`; q.fillText('MiniLoc®', 10, 26); q.fillStyle = '#0d2a4a'; q.font = `800 30px ${FT}`; q.fillText('20G × 19 mm', 10, 74); q.font = `600 20px ${FT}`; q.fillStyle = '#345'; q.fillText('Agulha de segurança', 10, 104); q.fillText('para port · BMR', 10, 128); }, null, 2) }), -0.045, 0.0215, -0.009, g);
     fl.rotation.y = 0.06; }
   const cl = new THREE.Group(); cl.position.set(-0.068, 0.0195, 0.0155); cl.rotation.y = -0.32; g.add(cl);                 // clamp deslizante
   rbox(0.016, 0.006, 0.011, 0.0018, mat(0xffffff, { roughness: 0.35 }), 0, 0, 0, cl); rbox(0.009, 0.0062, 0.003, 0.001, mat(0xc9d3d9, { roughness: 0.5 }), 0.002, 0, 0, cl);
