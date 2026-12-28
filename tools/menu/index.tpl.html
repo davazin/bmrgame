@@ -75,6 +75,7 @@
   .gcard:hover, .gcard:focus-visible { transform: translateY(-6px) scale(1.025); border-color: #1478c2; outline: none;
     box-shadow: 0 0 0 6px rgba(20,120,194,.35), 0 22px 44px rgba(16,44,70,.28); }
   .gcard[data-g="kit"]:hover, .gcard[data-g="kit"]:focus-visible { border-color: #13ad94; box-shadow: 0 0 0 6px rgba(19,173,148,.35), 0 22px 44px rgba(16,44,70,.28); }
+  .gcard[data-g="sling"]:hover, .gcard[data-g="sling"]:focus-visible { border-color: #d81b7e; box-shadow: 0 0 0 6px rgba(216,27,126,.3), 0 22px 44px rgba(16,44,70,.28); }
   .gcard:hover .gGo, .gcard:focus-visible .gGo { filter: brightness(1.15); transform: scale(1.02); }
   .gGo { transition: transform .15s, filter .15s; }
   .gMeta { display: flex; gap: 16px; margin-top: 12px; font-size: 14px; font-weight: 700; color: #4a6175; }
@@ -94,6 +95,10 @@
   .gGo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 18px 18px; padding: 18px; min-height: 60px; border-radius: 14px; font-weight: 800; font-size: 20px; color: #fff;
     background: linear-gradient(180deg, #1478c2, #005b9a); box-shadow: 0 8px 18px rgba(0,91,154,.3); }
   [data-g="kit"] .gGo { background: linear-gradient(180deg, #17a58e, #0a7f74); box-shadow: 0 8px 18px rgba(10,127,116,.3); }
+  [data-g="sling"] { grid-column: 1 / -1; }
+  [data-g="sling"] .gArt { background: linear-gradient(120deg, #a3155f 0%, #d81b7e 100%); }
+  [data-g="sling"] .gChips i { background: #fbe3ef; color: #8c1553; }
+  [data-g="sling"] .gGo { background: linear-gradient(180deg, #d81b7e, #a3155f); box-shadow: 0 8px 18px rgba(163,21,95,.3); }
 
   .soon { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; border-radius: 12px; border: 1px dashed #b4c5d0; color: #56707f; font-size: 14px; }
   .soon { cursor: default; transition: transform .15s, box-shadow .15s, border-color .15s, background .15s; }
@@ -122,6 +127,7 @@
   #go.on { opacity: 1; visibility: visible; }
   #go.safe { background: radial-gradient(ellipse at 50% 40%, #0b86b8, #0a4f8a 70%, #083a66); }
   #go.kit { background: radial-gradient(ellipse at 50% 40%, #13ad94, #0a7f74 70%, #075c54); }
+  #go.sling { background: radial-gradient(ellipse at 50% 40%, #d81b7e, #a3155f 70%, #6d0d40); }
   #go svg { width: 96px; height: 96px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
   #go .k { font-size: 14px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; opacity: .85; }
   #go .n { font-size: 64px; font-weight: 900; letter-spacing: .02em; line-height: 1; }
@@ -163,6 +169,13 @@
         <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
       <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
     </button>
+    <button class="gcard" data-g="sling" data-href="sling.html?menu">
+      <span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="39" width="25" height="10" rx="5" transform="rotate(-38 18 44)"/><path d="M28 34l7-6c9-8 21-5 22 5 1 8-6 13-13 11"/><path d="M12 13c9 12 22 14 34 4" stroke-dasharray="3 4"/><path d="M9 18c11 13 27 15 40 4" stroke-dasharray="3 4"/></svg><span><b>EZmesh Sling</b><em data-t="slingSub">Cirurgia · Centro cirúrgico</em></span></span>
+      <span class="gTx"><span data-t="slingTx">Cirurgia de sling feminino com o instrumento de inserção EZmesh</span>
+        <span class="gChips"><i data-t="slingC1">Via transobturatória</i><i data-t="slingC2">Via retropúbica</i></span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
+      <span class="gGo" data-t="slingGo">Jogar EZmesh Sling →</span>
+    </button>
     <div class="soon"><b data-t="soon">Em breve</b><span data-t="soonT">Novos treinamentos</span></div>
   </div>
   <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span>
@@ -184,6 +197,10 @@ const TX = {
   kitTx: ['Punção do cateter totalmente implantado com o kit estéril OncoKit', 'Accessing a totally implanted catheter with the sterile OncoKit kit', 'Punción del catéter totalmente implantado con el kit estéril OncoKit'],
   kitC1: ['Cateter totalmente implantado', 'Totally implanted catheter', 'Catéter totalmente implantado'], kitC2: ['Kit estéril', 'Sterile kit', 'Kit estéril'],
   kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
+  slingSub: ['Cirurgia · Centro cirúrgico', 'Surgery · Operating room', 'Cirugía · Quirófano'],
+  slingTx: ['Cirurgia de sling feminino com o instrumento de inserção EZmesh', 'Female sling surgery with the EZmesh insertion instrument', 'Cirugía de sling femenino con el instrumento de inserción EZmesh'],
+  slingC1: ['Via transobturatória', 'Transobturator route', 'Vía transobturatriz'], slingC2: ['Via retropúbica', 'Retropubic route', 'Vía retropúbica'],
+  slingGo: ['Jogar EZmesh Sling →', 'Play EZmesh Sling →', 'Jugar EZmesh Sling →'],
   lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
   music: ['Música', 'Music', 'Música'],
   enterRoom: ['Entrar na sala em VR', 'Enter the VR room', 'Entrar a la sala en VR'], exploreRoom: ['Explorar a sala em 3D', 'Explore the 3D room', 'Explorar la sala en 3D'],
@@ -301,7 +318,7 @@ const MENU_MUSIC = (() => {
 
 // Tamanho de cada jogo (atualizado pelo build do menu) e download com progresso real.
 // O arquivo baixado fica no cache do navegador, então a página do jogo abre na hora em seguida.
-const GAME_BYTES = { 'oncosafe.html': __BYTES_SAFE__, 'oncokit.html': __BYTES_KIT__ };
+const GAME_BYTES = { 'oncosafe.html': __BYTES_SAFE__, 'oncokit.html': __BYTES_KIT__, 'sling.html': __BYTES_SLING__ };
 async function preloadGame(href, onP) {
   const file = href.split('?')[0], total = GAME_BYTES[file] || 0;
   try {
@@ -354,7 +371,7 @@ async function checkVersion() {
 const BACK = new URLSearchParams(location.search).has('sala');   // voltou de um jogo: não recarrega, para não perder a sessão de VR
 if (BACK) history.replaceState(null, '', location.pathname); else checkVersion();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
-const HREF = { safe: 'oncosafe.html', kit: 'oncokit.html' }, MINUTES = { safe: 15, kit: 10 };
+const HREF = { safe: 'oncosafe.html', kit: 'oncokit.html', sling: 'sling.html' }, MINUTES = { safe: 15, kit: 10, sling: 10 };
 const roomMsg = document.getElementById('roomMsg');
 function explore(on) { document.body.classList.toggle('explore', on); SALA.explore(on); if (on) welcome(); else hush(); }
 // Boas-vindas: uma vez por visita, com a música mais baixa; respeita a chave "Narração" dos jogos

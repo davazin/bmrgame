@@ -270,7 +270,8 @@ for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5
 }
 
 // ---------- telas do menu ----------
-const COL = { safe: ['#0a5fa8', '#0b86b8', 0x1478c2], kit: ['#0a7f74', '#13ad94', 0x13ad94] };
+const COL = { safe: ['#0a5fa8', '#0b86b8', 0x1478c2], kit: ['#0a7f74', '#13ad94', 0x13ad94], sling: ['#a3155f', '#d81b7e', 0xd81b7e] };
+const NOME = { safe: 'OncoSafe', kit: 'OncoKit', sling: 'EZmesh Sling' }, CLARO = { safe: '#e0ecf6', kit: '#dbf2ec', sling: '#fbe3ef' };
 const targets = [];                                        // tudo que o raio/mouse pode clicar
 const SS = 2;                                              // telas desenhadas com o dobro de pixels em cada direção
 function canvasPanel(w, h, pw, ph, parent, o = {}) {
@@ -281,39 +282,40 @@ function canvasPanel(w, h, pw, ph, parent, o = {}) {
 const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
 function wrap(g, text, x, y, w, lh) { let line = ''; for (const word of text.split(' ')) { const n = line ? line + ' ' + word : word; if (g.measureText(n).width > w && line) { g.fillText(line, x, y); y += lh; line = word; } else line = n; } g.fillText(line, x, y); return y; }
 const icons = {};
-for (const id of ['safe', 'kit']) { const s = document.querySelector(`.gcard[data-g="${id}"] .gArt svg`).cloneNode(true); s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('width', 512); s.setAttribute('height', 512); s.setAttribute('color', '#fff');
+for (const id of ['safe', 'kit', 'sling']) { const s = document.querySelector(`.gcard[data-g="${id}"] .gArt svg`).cloneNode(true); s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('width', 512); s.setAttribute('height', 512); s.setAttribute('color', '#fff');
   const im = new Image(); im.onload = () => { icons[id] = im; if (cards[id]) drawCard(id); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.outerHTML); }
 
 const CW = 1.3, CH = 0.9, cards = {};
 const signs = new THREE.Group(); signs.position.set(0, 0, ROOM.minZ + 0.42); scene.add(signs);
 function drawCard(id) {
-  const { mesh, hover } = cards[id], g = mesh.userData.g, W = 1040, H = 720, [c0, c1] = COL[id], N = id === 'safe' ? 'OncoSafe' : 'OncoKit';
+  const { mesh, hover } = cards[id], g = mesh.userData.g, W = 1040, H = 720, [c0, c1] = COL[id], N = NOME[id];
   g.clearRect(0, 0, W, H); g.save(); rr(g, 0, 0, W, H, 34); g.clip(); g.fillStyle = '#fbfdfe'; g.fillRect(0, 0, W, H);
   const lg = g.createLinearGradient(0, 0, W, 90); lg.addColorStop(0, c0); lg.addColorStop(1, c1); g.fillStyle = lg; g.fillRect(0, 0, W, 226);
   if (icons[id]) g.drawImage(icons[id], 44, 33, 160, 160);
   g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `800 92px ${FT}`; g.fillText(N, 236, 122); g.font = `700 34px ${FT}`; g.fillText(MENU.t(id + 'Sub'), 240, 178);
   g.fillStyle = '#29455e'; g.font = `500 43px ${FT}`; wrap(g, MENU.t(id + 'Tx'), 48, 294, W - 96, 54);
-  g.font = `700 34px ${FT}`; let x = 48; for (const k of ['C1', 'C2']) { const t = MENU.t(id + k), w = g.measureText(t).width + 44; g.fillStyle = id === 'safe' ? '#e0ecf6' : '#dbf2ec'; rr(g, x, 390, w, 62, 31); g.fill(); g.fillStyle = c0; g.fillText(t, x + 22, 433); x += w + 16; }
+  g.font = `700 34px ${FT}`; let x = 48; for (const k of ['C1', 'C2']) { const t = MENU.t(id + k), w = g.measureText(t).width + 44; g.fillStyle = CLARO[id]; rr(g, x, 390, w, 62, 31); g.fill(); g.fillStyle = c0; g.fillText(t, x + 22, 433); x += w + 16; }
   g.fillStyle = '#3a5166'; g.font = `700 36px ${FT}`; g.fillText(MENU.meta(id), 48, 517);
   const bg = g.createLinearGradient(0, 556, 0, 680); bg.addColorStop(0, hover ? '#ffffff' : c1); bg.addColorStop(1, hover ? '#eaf4fb' : c0); g.fillStyle = bg; rr(g, 40, 556, W - 80, 124, 26); g.fill(); if (hover) { g.strokeStyle = c0; g.lineWidth = 8; g.stroke(); }
   g.fillStyle = hover ? c0 : '#fff'; g.font = `800 52px ${FT}`; g.textAlign = 'center'; g.fillText(MENU.t(id + 'Go'), W / 2, 637);
   g.restore(); mesh.userData.t.needsUpdate = true;
 }
-const CS = 0.95;
-for (const [id, x, ry] of [['safe', -0.67, 0.1], ['kit', 0.67, -0.1]]) {
+const CS = 0.84;
+for (const [id, x, ry] of [['safe', -1.2, 0.17], ['kit', 0, 0], ['sling', 1.2, -0.17]]) {
   const p = new THREE.Group(); p.position.set(x, 1.64, 0); p.rotation.y = ry; p.scale.setScalar(CS); signs.add(p);
   const frame = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.05, CH + 0.05, 0.035, 3, 0.017), mat(0x20262b, { roughness: 0.35 })); frame.position.z = -0.02; p.add(frame);
   const glow = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.09, CH + 0.09, 0.02, 3, 0.0099), new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false })); glow.position.z = -0.028; glow.visible = false; p.add(glow);
   const mesh = canvasPanel(CW, CH, 1040, 720, p, { transparent: true });
-  // anel de luz no piso, em volta da estação correspondente
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COL[id][2], transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+  // anel de luz no piso, em volta da estação correspondente (o sling ainda não tem estação na sala)
+  let ring = null, hit = null; if (stations[id]) {
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COL[id][2], transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
   ring.position.set(id === 'safe' ? -2.12 : 2.5, 0.006, id === 'safe' ? -0.86 : -0.6); ring.scale.set(1.1, 1, id === 'safe' ? 1.1 : 1.35); scene.add(ring);
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(id === 'safe' ? 1.6 : 1.05, id === 'safe' ? 2.2 : 1.2, id === 'safe' ? 0.9 : 2.2), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, id === 'safe' ? 1.1 : 0.6, id === 'safe' ? -0.4 : 0); stations[id].add(hit);
+  hit = new THREE.Mesh(new THREE.BoxGeometry(id === 'safe' ? 1.6 : 1.05, id === 'safe' ? 2.2 : 1.2, id === 'safe' ? 0.9 : 2.2), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, id === 'safe' ? 1.1 : 0.6, id === 'safe' ? -0.4 : 0); stations[id].add(hit); }
   cards[id] = { p, mesh, glow, ring, hover: false, k: 0 };
   const act = { hover: on => { const c = cards[id]; if (c.hover !== on) { c.hover = on; glow.visible = on; drawCard(id); } }, click: () => choose(id) };
-  for (const m of [mesh, hit]) { m.userData.act = act; targets.push(m); }
+  for (const m of [mesh, hit]) if (m) { m.userData.act = act; targets.push(m); }
 }
-for (const x of [-0.67, 0.67]) { box(0.07, 0.07, 0.36, metal(), x, 1.64, ROOM.minZ + 0.18); rbox(0.24, 0.24, 0.025, 0.008, mat(0x20262b), x, 1.64, ROOM.minZ + 0.0125); }   // braços das telas
+for (const x of [-1.2, 0, 1.2]) { box(0.07, 0.07, 0.36, metal(), x, 1.64, ROOM.minZ + 0.18); rbox(0.24, 0.24, 0.025, 0.008, mat(0x20262b), x, 1.64, ROOM.minZ + 0.0125); }   // braços das telas
 // cartão "Em breve": acende e avança como os outros, mas não abre nada
 const soon = new THREE.Group(); soon.position.set(0, 1.115, 0.02); signs.add(soon);
 const soonMesh = canvasPanel(1.02, 0.088, 1020, 88, soon, { transparent: true });
@@ -347,14 +349,14 @@ function drawBtn(b) {
 ['pt', 'en', 'es'].forEach((l, i) => addBtn(-0.71 + i * 0.185, 0.17, () => l.toUpperCase(), () => MENU.lang === l, () => MENU.setLang(l)));
 addBtn(0.05, 0.42, () => '♪ ' + MENU.t('music') + (MENU.music.on ? ' ✓' : ''), () => MENU.music.on, () => { MENU.music.toggle(); btns.forEach(drawBtn); });
 addBtn(0.545, 0.5, () => MENU.t('exitVr'), () => false, () => renderer.xr.getSession()?.end(), () => renderer.xr.isPresenting);   // no computador, quem volta é o botão da página
-function redraw() { expo.redraw(); drawCard('safe'); drawCard('kit'); drawSoon(); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
+function redraw() { expo.redraw(); drawCard('safe'); drawCard('kit'); drawCard('sling'); drawSoon(); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
 
 // tela de carregamento: aparece no lugar dos cartões depois da escolha
 const load = canvasPanel(1.7, 0.95, 1360, 760, signs, { transparent: true }); load.position.set(0, 1.62, 0.12); load.visible = false;
 function drawLoad(id, p, txt) {
   const g = load.userData.g, W = 1360, H = 760, lg = g.createLinearGradient(0, 0, W, H); lg.addColorStop(0, COL[id][0]); lg.addColorStop(1, COL[id][1]);
   g.clearRect(0, 0, W, H); rr(g, 0, 0, W, H, 40); g.fillStyle = lg; g.fill(); if (icons[id]) g.drawImage(icons[id], W / 2 - 100, 60, 200, 200);
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `900 130px ${FT}`; g.fillText(id === 'safe' ? 'OncoSafe' : 'OncoKit', W / 2, 410); g.font = `600 44px ${FT}`; g.fillText(MENU.t('loadL'), W / 2, 490);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `900 130px ${FT}`; g.fillText(NOME[id], W / 2, 410); g.font = `600 44px ${FT}`; g.fillText(MENU.t('loadL'), W / 2, 490);
   g.fillStyle = 'rgba(255,255,255,.28)'; rr(g, 230, 550, 900, 28, 14); g.fill(); g.fillStyle = '#fff'; if (p > 0.02) { rr(g, 230, 550, 900 * p, 28, 14); g.fill(); } g.font = `700 40px ${FT}`; g.fillText(txt, W / 2, 650); load.userData.t.needsUpdate = true;
 }
 let busy = false;
