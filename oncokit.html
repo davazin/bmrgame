@@ -1222,10 +1222,10 @@ const RIM_COL = new THREE.Color(0x48c8ff), rimU = new WeakMap(), rimOn = new Map
 const STEP_COL = new THREE.Color(0x46f0a0), stepU = new WeakMap();   // [VISUAL3] contorno verde pulsante: item certo da etapa
 function rimPatch(m) {
   if (rimU.has(m) || !m.isMeshStandardMaterial) return rimU.get(m);
-  const u = { value: 0 }, us = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey(); rimU.set(m, u); stepU.set(m, us);   // [VISUAL] chave do patch anterior (não só o texto da função)
+  const u = { value: 0, cor: { value: RIM_COL.clone() } }, us = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey(); rimU.set(m, u); stepU.set(m, us);   // [VISUAL] chave do patch anterior (não só o texto da função)
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.uniforms.uRim = u; sh.uniforms.uRimCol = { value: RIM_COL }; sh.uniforms.uStep = us; sh.uniforms.uStepCol = { value: STEP_COL };
+    sh.uniforms.uRim = u; sh.uniforms.uRimCol = u.cor; sh.uniforms.uStep = us; sh.uniforms.uStepCol = { value: STEP_COL };
     sh.fragmentShader = 'uniform float uRim; uniform vec3 uRimCol; uniform float uStep; uniform vec3 uStepCol;\n' + sh.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\n if (uRim > 0.001) totalEmissiveRadiance += uRimCol * uRim * (0.12 + 1.4 * pow(1.0 - saturate(abs(dot(normal, geometryViewDir))), 2.2));' +
       '\n if (uStep > 0.001) totalEmissiveRadiance += uStepCol * uStep * (0.1 + 1.6 * pow(1.0 - saturate(abs(dot(normal, geometryViewDir))), 2.0));');
@@ -1587,7 +1587,7 @@ function holdItem(i, item) {
   const a = anchorFor(i), u = item.userData;
   // [REVISÃO] TRAVA: um item na mão nunca passa direto para a outra mão; é preciso soltá-lo na bancada antes
   if (typeof u.heldBy === 'number' && u.heldBy !== i) { fx('deny', null, [i]); return false; }
-  SFX.pegar(item.getWorldPosition(new THREE.Vector3())); tutEvent('grab');
+  SFX.pegar(item.getWorldPosition(new THREE.Vector3()), u.phys); tutEvent('grab');
   if (dragging === item) { dragging = null; controls.enabled = true; }
   a.attach(item);
   const left = sources[i]?.handedness === 'left';
@@ -1791,9 +1791,9 @@ function release(i) {
     if (ang > 1e-3) { u.body.angularVelocity.set(w.x, w.y, w.z);
       const c = u.com.clone().applyQuaternion(b.q), t = w.clone().cross(c); u.body.velocity.x += t.x; u.body.velocity.y += t.y; u.body.velocity.z += t.z; }   // o centro de massa sai com a velocidade dele, não a da origem do modelo
   }
-  held[i] = null;
+  held[i] = null; u.solta = { m: i, t: performance.now() };
   wakeAll();
-  fx('release', null, [i]);
+  SFX.soltar(item.getWorldPosition(new THREE.Vector3()), u.phys); fx('release', null, [i]);
 }
 function vibra(i, strength, ms) {
   try { sources[i]?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch (e) {}
@@ -2071,7 +2071,7 @@ function startMouseDragAt(item, e) {
   controls.enabled = false;
   dragging = item; item.userData.heldBy = 'mouse'; setHeldPhysics(item, true);
   item.quaternion.set(0, item.quaternion.y, 0, item.quaternion.w).normalize();   // levanta em pé ao arrastar
-  tutEvent('grab'); SFX.pegar(item.getWorldPosition(new THREE.Vector3()));
+  tutEvent('grab'); SFX.pegar(item.getWorldPosition(new THREE.Vector3()), item.userData.phys);
   _box.setFromObject(item); dragBottom = item.position.y - _box.min.y;
   dragOffset.set(0, 0, 0);
   if (e) {
@@ -2229,9 +2229,11 @@ const SFX = {
   }),
   trava: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3500, 4, 0.025, 0.35); tone(o, t, 180, 0.07, 0.25, 'triangle'); noiseHit(o, t + 0.06, 5000, 5, 0.02, 0.2); }),
   clique: pos => sfxAt(pos, (o, t) => noiseHit(o, t, 4200, 6, 0.012, 0.12)),
-  pegar: pos => sfxAt(pos, (o, t) => noiseHit(o, t, 2500, 2, 0.03, 0.1)),
-  confirma: () => sfxAt(null, (o, t) => { tone(o, t, 880, 0.18, 0.1); tone(o, t, 1320, 0.3, 0.1, 'sine', 0.11); }),
-  completo: () => sfxAt(null, (o, t) => [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12))),
+  // [FEEDBACK] mat = userData.phys: cada material tem o seu toque ao pegar e, mais baixo, ao soltar
+  pegar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 1)),
+  soltar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 0.55)),
+  confirma: () => sfxAt(null, (o, t) => { t += esperaSinal(); tone(o, t, 880, 0.18, 0.1); tone(o, t, 1320, 0.3, 0.1, 'sine', 0.11); }),   // espera o som do encaixe terminar
+  completo: () => sfxAt(null, (o, t) => { t += esperaSinal(); [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12)); }),
   liga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1000, 0.1, 0.05, 'square', 0.02); tone(o, t, 1500, 0.15, 0.05, 'square', 0.13); }),
   desliga: pos => sfxAt(pos, (o, t) => { noiseHit(o, t, 3000, 3, 0.02, 0.2); tone(o, t, 1500, 0.1, 0.05, 'square', 0.02); tone(o, t, 1000, 0.15, 0.05, 'square', 0.13); }),
   alarme: pos => sfxAt(pos, (o, t) => { tone(o, t, 2700, 0.17, 0.07, 'square'); tone(o, t, 2150, 0.17, 0.07, 'square', 0.2); }),   // [SOM] bipe duplo (alto-baixo)
@@ -2241,6 +2243,12 @@ const SFX = {
     oo.connect(g).connect(o); oo.start(t); oo.stop(t + 0.07); }),
   sopro: (pos, k) => sfxAt(pos, (o, t) => noiseHit(o, t, 2400, 1.5, 0.06, 0.02 + 0.05 * k)),
 };
+function toqueMat(o, t, mat, k) {
+  if (mat === 'vidro') { tone(o, t, 2650, 0.09, 0.045 * k); noiseHit(o, t, 4600, 3, 0.02, 0.07 * k); }          // tinido curto
+  else if (mat === 'tecido') noiseHit(o, t, 650, 0.7, 0.09, 0.1 * k);                                          // roçar abafado
+  else if (mat === 'pvc') { noiseHit(o, t, 1100, 1, 0.07, 0.09 * k); noiseHit(o, t + 0.04, 1700, 1.2, 0.05, 0.05 * k); }   // bolsa amassando
+  else { noiseHit(o, t, 2200, 2, 0.03, 0.1 * k); tone(o, t, 420, 0.03, 0.03 * k, 'triangle'); }                // plástico rígido
+}
 function impactSound(item, speed) {
   (SFX[item.userData.kind] || SFX.vidro)(item.getWorldPosition(new THREE.Vector3()), speed);
 }
@@ -2314,7 +2322,7 @@ function tutPractice(s, dt) {
     if (!hi) { tut.q0 = null; return; }
     hi.getWorldQuaternion(_tq);
     if (!tut.q0 || tut.qItem !== hi) { tut.q0 = _tq.clone(); tut.qItem = hi; return; }
-    if (tut.t > 0.6 && _tq.angleTo(tut.q0) > 1.9) { SFX.confirma(); fx('click', null, [0, 1]); tutNext(); }
+    if (tut.t > 0.6 && _tq.angleTo(tut.q0) > 1.9) { SFX.confirma(); fx('click', null, maosDe(hi)); tutNext(); }
   }
   if (!tutRing) {
     tutRing = new THREE.Group();
@@ -2331,7 +2339,7 @@ function tutPractice(s, dt) {
   const it = tut.item;
   if (it && !hi && tut.t > 0.5) {
     const p = it.getWorldPosition(_tt);
-    if (Math.hypot(p.x - TUT_TARGET.x, p.z - TUT_TARGET.z) < 0.14 && p.y < TUT_TARGET.y + 0.2 && p.y > TUT_TARGET.y - 0.05) { SFX.confirma(); fx('place', null, [0, 1]); tutNext(); }
+    if (Math.hypot(p.x - TUT_TARGET.x, p.z - TUT_TARGET.z) < 0.14 && p.y < TUT_TARGET.y + 0.2 && p.y > TUT_TARGET.y - 0.05) { SFX.confirma(); fx('place', null, maosDe(it)); tutNext(); }
   }
 }
 const tutEl = document.getElementById('tutorial'), tutText = document.getElementById('tutText');
@@ -2404,11 +2412,12 @@ function updateTutorial(dt) {
   while (text === null && tut.step >= 0) { tutNext(); if (tut.step < 0) return; text = tutText_(); }
   // [CONTROLES] passos interativos: avança quando o botão pedido é apertado
   if (renderer.xr.isPresenting && TUT[tut.step].ev?.startsWith('c_') && tut.t > 0.8) {
-    let gr = false, tr = false, th = false;
+    let gr = false, tr = false, th = false; const quem = [];
     for (const src of renderer.xr.getSession()?.inputSources || []) { const b = src.gamepad?.buttons; if (!b || src.hand) continue;
-      if (b[1]?.pressed) gr = true; if ((b[0]?.value || 0) > 0.6) tr = true; if (b[4]?.pressed) th = true; }
+      if (b[1]?.pressed) gr = true; if ((b[0]?.value || 0) > 0.6) tr = true; if (b[4]?.pressed) th = true;
+      if (b[1]?.pressed || b[4]?.pressed || (b[0]?.value || 0) > 0.6) quem.push(sources.findIndex(q => q?.handedness === src.handedness)); }
     const ev = TUT[tut.step].ev;
-    if ((ev === 'c_grip' && gr) || (ev === 'c_ax' && th) || (ev === 'c_trig' && tr) || (ev === 'c_pinch' && ctrlFirm.some(Boolean))) { fx('click', null, [0, 1]); tutNext(); return; }
+    if ((ev === 'c_grip' && gr) || (ev === 'c_ax' && th) || (ev === 'c_trig' && tr) || (ev === 'c_pinch' && ctrlFirm.some(Boolean))) { fx('click', null, quem.filter(i => i >= 0)); tutNext(); return; }
   }
   if (tut.mode === 'pc') {
     if (renderer.xr.isPresenting) { endTutorial(); return; }
@@ -2558,17 +2567,19 @@ const SINAIS = {
 };
 const sinalMao = [0, 1].map(() => ({ pri: 0, ate: 0, ult: {}, timers: [] })), sinalSom = {};
 // pos: Vector3 = som naquele ponto · null = som sem posição · false = só vibra (a cena já toca um som próprio)
-function sinal(nome, pos = null, hands = [0, 1]) {
+// hands: só a(s) mão(s) que fez a ação · alvo: objeto que pisca junto (verde = certo, vermelho = erro, âmbar = contaminado)
+function sinal(nome, pos = null, hands = [], alvo = null) {
   if (jumping) return;
   const s = SINAIS[nome], agora = performance.now(), livre = ult => agora - (ult[nome] ?? -1e9) >= s.pausa;
   hands = hands.filter(i => typeof i === 'number' && livre(sinalMao[i].ult));
   const som = pos !== false && livre(sinalSom);
   for (const i of hands) sinalMao[i].ult[nome] = agora;
   if (som) sinalSom[nome] = agora;
-  if (!hands.length && !som) return;
+  if (!hands.length && !som && !(pos === false && alvo)) return;   // no PC não há mão, mas o objeto ainda pisca
   const p = pos ? pos.clone() : null;
   const toca = () => {
     const t = performance.now();
+    sinalAte = Math.max(sinalAte, t + s.dur); sinalVisual(nome, p, hands, alvo);
     if (som) sfxAt(p, s.snd);
     for (const i of hands) {
       const m = sinalMao[i]; if (m.pri > s.pri && t < m.ate) continue;      // não corta um sinal mais importante
@@ -2580,13 +2591,100 @@ function sinal(nome, pos = null, hands = [0, 1]) {
   // a contaminação costuma nascer junto do encaixe (agulha no septo): espera o "clac" terminar para os dois serem sentidos
   setTimeout(() => { const t = performance.now(), falta = Math.max(0, ...hands.map(i => sinalMao[i].pri < 3 ? sinalMao[i].ate - t : 0)); falta > 0 ? setTimeout(toca, falta + 40) : toca(); }, 30);
 }
-const maosOcupadas = () => { const h = [0, 1].filter(i => held[i]); return h.length ? h : [0, 1]; };
 // tentativa fora de hora: a dica é renovada a cada quadro, mas o sinal de erro toca uma vez por tentativa (não conta na nota)
 let foraDeHoraT = -1e9;
-function foraDeHora(t, ms) {
+function foraDeHora(t, ms, it = null) {
   setHint(t, ms);
-  const agora = performance.now(); if (agora - foraDeHoraT > 700) sinal('erro', null, maosOcupadas());
+  const agora = performance.now();
+  if (agora - foraDeHoraT > 700) { const p = it ? it.getWorldPosition(new THREE.Vector3()) : null, m = maosDe(it); sinal('erro', p, m, it); avisoSinal(t, 'erro', p, m); }
   foraDeHoraT = agora;
+}
+
+// ===================== [FEEDBACK] parte visual e tátil dos SINAIS (bloco igual no OncoSafe e no OncoKit) =====================
+// Cansou? "aviso" é o tempo do cartão, "repete" o intervalo mínimo entre avisos iguais. A força da vibração é GRAB.hapticIntensity.
+const FEEDBACK = { aviso: 3500, repete: 12000, brilho: 1.5 };
+const SINAL_VIS = {                                      // cor, piscadas e duração (ms), no mesmo ritmo da vibração
+  encaixe:   { cor: new THREE.Color(0x35e08a), n: 1, dur: 380 },
+  erro:      { cor: new THREE.Color(0xff4b3e), n: 2, dur: 480 },
+  contamina: { cor: new THREE.Color(0xffae1f), n: 3, dur: 900 },
+};
+let sinalAte = 0;                                        // até quando dura o sinal atual (o som de etapa concluída espera)
+const esperaSinal = () => Math.max(0, Math.min(0.4, (sinalAte - performance.now()) / 1000));
+// mão que está com o objeto ou que o soltou/encaixou há pouco
+const maosDe = it => { const u = it?.userData; if (!u) return []; if (typeof u.heldBy === 'number') return [u.heldBy]; return u.solta && performance.now() - u.solta.t < 4000 ? [u.solta.m] : []; };
+const pisca = new Map(), piscaMao = [null, null];
+const anelSinal = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+anelSinal.visible = false; anelSinal.renderOrder = 40; scene.add(anelSinal);
+function sinalVisual(nome, pos, hands, alvo) {
+  const v = SINAL_VIS[nome], t0 = performance.now(); if (!v) return;
+  if (alvo?.isObject3D) pisca.set(alvo, { v, t0 });
+  if (nome !== 'encaixe') for (const i of hands) piscaMao[i] = { v, t0 };          // no encaixe a luva já está verde
+  if (nome === 'encaixe' || (!alvo && !hands.length && pos)) {
+    if (pos) anelSinal.position.copy(pos); else if (alvo) alvo.getWorldPosition(anelSinal.position); else return;
+    anelSinal.material.color.copy(v.cor); anelSinal.userData.t0 = t0; anelSinal.visible = true;
+  }
+}
+// cartão curto que diz como corrigir: só visual (não é "dica", não conta na nota e não é narrado). Redesenhado só quando o texto muda.
+const AVISO = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 288; const tx = hiTex(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.27 * 288 / 1024), new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  m.visible = false; m.renderOrder = 60; scene.add(m);
+  return { c, tx, m, key: '', t0: -1e9, ult: {} };
+})();
+function avisoSinal(texto, nome, pos = null, hands = []) {
+  const t = performance.now(); if (jumping || !texto || t - (AVISO.ult[texto] ?? -1e9) < FEEDBACK.repete) return;
+  AVISO.ult[texto] = t; AVISO.t0 = t;
+  const txt = T(texto), key = nome + '|' + txt;
+  if (key !== AVISO.key) {
+    AVISO.key = key; const g = AVISO.c.getContext('2d'), W = 1024, H = 288, cor = '#' + SINAL_VIS[nome].cor.getHexString();
+    g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(14,22,30,0.94)'; g.strokeStyle = cor; g.lineWidth = 10;
+    g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 40); g.fill(); g.stroke();
+    g.fillStyle = cor; g.beginPath(); g.arc(112, H / 2, 58, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#10181f'; g.font = 'bold 84px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nome === 'erro' ? '✕' : '!', 112, H / 2 + 4);
+    g.fillStyle = '#ffffff'; g.textAlign = 'left'; let px = 62, L;
+    do { g.font = `bold ${px}px system-ui, sans-serif`; L = wrapLines(g, txt, W - 240); px -= 4; } while (L.length * px * 1.18 > H - 48 && px > 36);
+    L.forEach((l, k) => g.fillText(l, 200, H / 2 + (k - (L.length - 1) / 2) * (px + 4) * 1.16));
+    AVISO.tx.needsUpdate = true;
+  }
+  // perto do objeto ou da mão, se estiver à vista; senão, à frente do jogador, um pouco abaixo do olhar
+  const cam = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3());
+  let p = pos ? pos.clone() : hands.length ? handWorld(hands[0]).p : null;
+  if (p) { p.y += 0.12; const v = p.clone().sub(cam), d = v.length(); if (d < 0.28 || d > 1.4 || v.normalize().dot(dir) < 0.8) p = null; }
+  if (!p) { p = cam.addScaledVector(dir, 0.65); p.y -= 0.08; }
+  AVISO.m.position.copy(p); AVISO.m.visible = true;
+}
+function updateSinais() {
+  const t = performance.now(), forca = (q, v) => { const k = (t - q.t0) / v.dur; return k >= 1 ? 0 : Math.abs(Math.sin(Math.PI * k * v.n)) * (1 - 0.4 * k); };
+  for (const [o, q] of pisca) {
+    const f = forca(q, q.v), fim = t - q.t0 >= q.v.dur;
+    o.traverse(x => { if (x.isMesh) for (const m of [].concat(x.material)) { const u = rimPatch(m); if (!u) continue;
+      if (fim) { u.cor.value.copy(RIM_COL); u.value = rimOn.get(o) || 0; } else { u.cor.value.copy(q.v.cor); u.value = f * FEEDBACK.brilho; } } });
+    if (fim) pisca.delete(o);
+  }
+  for (let i = 0; i < 2; i++) { const q = piscaMao[i]; if (!q) continue;
+    if (t - q.t0 >= q.v.dur) { piscaMao[i] = null; continue; }
+    for (const g of [glovesCtrl[i], glovesHand[i]]) if (g) { g.mat.emissive.copy(q.v.cor); g.mat.emissiveIntensity = g.glow = forca(q, q.v) * 0.9; } }
+  if (anelSinal.visible) { const k = (t - anelSinal.userData.t0) / 380, e = 1 - (1 - k) * (1 - k);
+    if (k >= 1) anelSinal.visible = false; else { anelSinal.quaternion.copy(camera.getWorldQuaternion(_qSinal)); anelSinal.scale.setScalar(0.012 + 0.035 * e); anelSinal.material.opacity = 0.9 * (1 - k); } }
+  if (AVISO.m.visible) { const k = t - AVISO.t0;
+    if (k > FEEDBACK.aviso) AVISO.m.visible = false; else { camera.getWorldPosition(_pSinal); AVISO.m.lookAt(_pSinal);
+      AVISO.m.scale.setScalar(THREE.MathUtils.clamp(AVISO.m.position.distanceTo(_pSinal) / 0.6, 0.7, 2.4)); AVISO.m.material.opacity = Math.min(1, k / 120, (FEEDBACK.aviso - k) / 300); } }
+}
+const _qSinal = new THREE.Quaternion(), _pSinal = new THREE.Vector3();
+// "tique" ao chegar numa peça: um só por aproximação, mesmo se a mão ficar oscilando entre duas
+const tiqueUlt = [{ it: null, t: 0 }, { it: null, t: 0 }];
+function tiqueItem(i, it) {
+  const q = tiqueUlt[i], t = performance.now(); if (t - q.t < (it === q.it ? 700 : 120)) return;
+  q.it = it; q.t = t; pulse(i, 0.12 * GRAB.hapticIntensity, 12);
+}
+// êmbolo, vidro e peças que correm: um toque a cada "passo" metros, mais forte quanto mais rápido (vmax em m/s = força total)
+const arrastos = {};
+function arrasto(chave, d, hands, passo, vmax) {
+  if (d < 1e-6) return;
+  const a = arrastos[chave] ||= { d: 0, t0: 0, ult: 0 }, t = performance.now();
+  if (t - a.ult > 250) { a.d = 0; a.t0 = t; }
+  a.ult = t; a.d += d; if (a.d < passo || t - a.t0 < 60) return;
+  fx('press', null, hands, Math.min(1, a.d / ((t - a.t0) / 1000) / vmax)); a.d = 0; a.t0 = t;
 }
 
 // ===================== [IDIOMA] Português / English / Español + narração em voz =====================
@@ -3171,7 +3269,7 @@ function mergeMeshes(list, parent) {
 // saco laranja por dentro, aba de fechamento aberta para trás e alça de transporte na lateral
 function detachFromPlay(item) {
   const u = item.userData;
-  if (typeof u.heldBy === 'number') held[u.heldBy] = null;
+  if (typeof u.heldBy === 'number') { held[u.heldBy] = null; u.solta = { m: u.heldBy, t: performance.now() }; }   // [FEEDBACK] quem encaixou
   if (dragging === item) { dragging = null; controls.enabled = true; }
   u.heldBy = null;
   if (u.body) { world.removeBody(u.body); u.body = null; }
@@ -3509,7 +3607,7 @@ function duoGrab(i) {
     DUO.e[mine] = i; DUO.e[1 - mine] = o; duoLift();
   } else { DUO.e[c.worldToLocal(p.clone()).x < 0 ? 0 : 1] = i; c.userData.heldBy = 'duas'; setHeldPhysics(c, true); }
   gloveFlash[i] = 1; DUO.hintT = 0;
-  SFX.pegar(p); fx('grab', null, [i], c.userData.mass); wakeAll();
+  SFX.pegar(p, 'tecido'); fx('grab', null, [i], c.userData.mass); wakeAll();
   return true;
 }
 function duoLift() {
@@ -3530,12 +3628,12 @@ function duoLift() {
 function duoRelease(i) {
   if (!duoHas(i)) return;
   const k = DUO.e[0] === i ? 0 : 1, c = P.campo;
-  DUO.e[k] = -1; DUO.hintT = 0;
+  DUO.e[k] = -1; DUO.hintT = 0; c.userData.solta = { m: i, t: performance.now() };
   if (!DUO.up) { if (DUO.e[1 - k] < 0 && items.includes(c)) { c.userData.heldBy = null; setHeldPhysics(c, false); } return; }
   // as mãos nunca soltam no mesmo quadro: vale a posição de até 1/4 s atrás
   if (performance.now() - DUO.ready < 250 && !jumping) {
     if (curStep() === 'campo') { placeDrape(); return; }
-    foraDeHora('Ainda não: siga o passo atual do painel.', 2500);
+    foraDeHora('Ainda não: siga o passo atual do painel.', 2500, c);
   }
   if (DUO.e[1 - k] >= 0) DUO.w[k] = 1;
   else { DUO.back = 0; for (const j of [0, 1]) DUO.from[j].copy(DUO.p[j]); }
@@ -3702,15 +3800,15 @@ function connectSyringe() {                        // seringa na extensão da ag
   n.children[0].add(vis); vis.position.set(-0.231, 0.0028, 0); vis.quaternion.identity();
   P.syrOn = 'agulha'; P.syr.userData.label.visible = false;
   if (items.includes(n)) rebuildBodyOf(n);
-  sinal('encaixe', luerWorld());
+  sinal('encaixe', luerWorld(), maosDe(s), n);
 }
-function detachSyringe() {                         // tira a seringa da extensão (passo OncoSafe)
+function detachSyringe(maos = []) {                // tira a seringa da extensão (passo OncoSafe)
   const s = P.syr, vis = P.syrVis, wp = new THREE.Vector3(), wq = new THREE.Quaternion();
   vis.getWorldPosition(wp); vis.getWorldQuaternion(wq);
   scene.add(s); s.position.copy(wp).add(new THREE.Vector3(-0.02, 0.012, 0.03)); s.quaternion.copy(wq);
   s.add(vis); vis.position.set(0, 0, 0); vis.quaternion.identity();
   P.syrOn = null; reAddItem(s); P.picked.add(s);
-  fx('pop', luerWorld(), [0, 1]);
+  fx('pop', luerWorld(), maos);
   return s;
 }
 function punctureNow() {                           // agulha fixa no reservatório, a 90°, com a extensão para os pés
@@ -3720,20 +3818,20 @@ function punctureNow() {                           // agulha fixa no reservatór
   P.punc = true; P.angleWarn = false;
   P.tubeMesh.material.color.setHex(0xeaf6ff); P.tubeMesh.material.opacity = 0.85;
   sfxAt(PORT, (o, t) => { noiseHit(o, t, 900, 2, 0.06, 0.25); tone(o, t, 140, 0.09, 0.12, 'triangle', 0.03); });
-  sinal('encaixe', false);
+  sinal('encaixe', false, maosDe(n), n);
   if (!jumping) try { vfxPuncture(); } catch (e) {}   // [VISUAL3] agulha desce até o fundo, pele afunda
 }
 function connectOncoSafe() {
   const o = P.onco; consume(o);
   const g = new THREE.Group(); g.position.set(-0.168, 0.014, 0); g.rotation.z = Math.PI / 2; P.needle.children[0].add(g); oncoSafeShape(g);
-  P.safeOn = true; sinal('encaixe', luerWorld());
+  P.safeOn = true; sinal('encaixe', luerWorld(), maosDe(o), g);
 }
 function placeDrape() {
   if (!jumping) try { DRAPE.from = DUO.up && DUO.pts ? DUO.pts : duoFolded(P.campo); } catch (e) { DRAPE.from = null; }   // o pano assenta a partir de como estava na mão
-  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false); SFX.pegar(PORT);
+  consume(P.campo); duoReset(); drape.visible = true; P.drapeOn = true; sinal('encaixe', false, maosDe(P.campo), drape); SFX.soltar(PORT, 'tecido');
 }
-function applyDressing() { consume(P.tiras); P.needle.children[0].add(dressing); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT); }
-function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3())); }
+function applyDressing() { consume(P.tiras); P.needle.children[0].add(dressing); dressing.visible = true; P.fixed = true; sinal('encaixe', PORT, maosDe(P.tiras), dressing); }
+function placeLabel() { consume(P.etq); etqPlaced.visible = true; P.etqOn = true; sinal('encaixe', pront.getWorldPosition(new THREE.Vector3()), maosDe(P.etq), etqPlaced); }
 function donGloves() {
   consume(P.luvas); P.gloves = true; setGloveColor(GLOVE_STERILE);
   sfxAt(null, (o, t) => { noiseHit(o, t, 1400, 1, 0.12, 0.12); noiseHit(o, t + 0.18, 1800, 1, 0.1, 0.1); });
@@ -3758,7 +3856,7 @@ function procGrab(i, p, mode) {                     // mode: 'grip' | 'pinch' (c
   const id = curStep();
   const k = actionAt(id, p);
   if (k) { P.act = { hand: i, kind: k }; fx('engage', null, [i]); return true; }
-  if (id === 'oncosafe' && P.syrOn === 'agulha' && P.punc && p.distanceTo(syrWorld()) < 0.08) { const s = detachSyringe(); holdItem(i, s); return true; }
+  if (id === 'oncosafe' && P.syrOn === 'agulha' && P.punc && p.distanceTo(syrWorld()) < 0.08) { const s = detachSyringe([i]); holdItem(i, s); return true; }
   return false;
 }
 function procRelease(i) { duoRelease(i); if (P.act && P.act.hand === i) P.act = null; }
@@ -3788,11 +3886,11 @@ let scrubT = 0;
 function onPick(it) {                              // item acabou de ser pego (mão ou mouse)
   if (typeof tut !== "undefined" && tut.step >= 0) return;   // durante o tutorial, só treino
   if (it === P.luvas) {
-    if (!reached('luvas')) { foraDeHora(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000); return; }
+    if (!reached('luvas')) { foraDeHora(reached('maos') ? 'Antes, confira a identificação do paciente.' : 'Primeiro higienize as mãos com o álcool gel.', 3000, it); return; }
     donGloves(); return;
   }
   if (it.userData.sterile && !P.gloves) {
-    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, [it.userData.heldBy].filter(h => typeof h === 'number'));
+    logError('assep', it.getWorldPosition(new THREE.Vector3()), false, maosDe(it), it);
     setHint('Material estéril: calce as luvas estéreis antes de tocar no kit.', 3500);
   }
 }
@@ -3809,11 +3907,13 @@ function updateProcedure(dt) {
   if (P.act) {
     const k = P.act.kind; P.prog[k] = (P.prog[k] || 0) + dt;
     P.actTick = (P.actTick || 0) - dt;
-    if (P.actTick <= 0) { P.actTick = 0.16; const h = P.act.hand; fx('press', null, typeof h === 'number' ? [h] : [], 0.5);
+    const embolo = k === 'prime' || k === 'ref' || k === 'flush', off0 = P.syrOff, maoAct = typeof P.act.hand === 'number' ? [P.act.hand] : [];
+    if (P.actTick <= 0) { P.actTick = 0.16; if (!embolo) fx('press', null, maoAct, 0.5);
       if (k === 'prime' || k === 'flush') sfxAt(syrWorld(), (o, t) => noiseHit(o, t, 1600, 3, 0.05, 0.03)); }
     if (k === 'prime') setSyrFill(Math.min(0.012, P.prog.prime / PRIME_S * 0.012));
     if (k === 'ref') { const f = Math.min(1, P.prog.ref / REF_S); setSyrFill(0.012 - 0.006 * f); P.tubeMesh.material.color.setRGB(0.92 - 0.3 * f, 0.96 - 0.85 * f, 1 - 0.85 * f); }
     if (k === 'flush') { const f = Math.min(1, P.prog.flush / FLUSH_S); setSyrFill(0.006 + 0.068 * f); P.tubeMesh.material.color.lerp(new THREE.Color(0xeaf6ff), Math.min(1, dt * 3)); }
+    if (embolo) arrasto('embolo', Math.abs(P.syrOff - off0), maoAct, 0.0015, 0.08);   // [FEEDBACK] vibra conforme a velocidade do êmbolo
   }
   // higiene das mãos: tocar a válvula e friccionar as mãos (Quest) · clique segurado (PC)
   if (id === 'maos') {
@@ -3854,14 +3954,14 @@ function updateProcedure(dt) {
   updateDuo(dt); updateFloorItems(dt);
   if (!vr && P.campo && items.includes(P.campo) && !heldOrMouse(P.campo)) {   // PC: o mouse é uma mão só; o campo desdobra ao ser solto no lugar
     const c = P.campo.getWorldPosition(new THREE.Vector3());
-    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (Math.hypot(c.x - PORT.x, c.z - PORT.z) < 0.13 && c.y < SKIN_Y + 0.12) { if (id === 'campo') placeDrape(); else if (!reached('campo')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.campo); }
   }
   // seringa → extensão da agulha
   if (P.syrOn === null && P.syr && items.includes(P.syr) && items.includes(P.needle) && !P.punc) {
     const tip = P.syr.localToWorld(SYR_TIP.clone()), lu = luerWorld();
     const d = tip.distanceTo(lu), dc = P.syr.getWorldPosition(new THREE.Vector3()).distanceTo(lu);
     const ok = vr ? d < 0.035 : (!heldOrMouse(P.syr) && (d < 0.07 || dc < 0.12));
-    if (ok) { if (reached('preencher')) connectSyringe(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (ok) { if (reached('preencher')) connectSyringe(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.syr); }
   }
   // punção: ponta da agulha no reservatório, a 90°
   if (!P.punc && P.needle && items.includes(P.needle)) {
@@ -3869,8 +3969,8 @@ function updateProcedure(dt) {
     const up = frameOf(P.needle).up, ang = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(up.y, -1, 1)));
     const heldN = heldOrMouse(P.needle), closeVR = vr && heldN && dxz < 0.03 && tip.y < SKIN_Y + 0.015, closePC = !vr && !heldN && dxz < 0.07 && tip.y < SKIN_Y + 0.05;
     if (closeVR || closePC) {
-      if (id !== 'puncao') (reached('puncao') ? setHint : foraDeHora)(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400);
-      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, false, [P.needle.userData.heldBy]); } }
+      if (id !== 'puncao') (reached('puncao') ? setHint : foraDeHora)(reached('puncao') ? '' : (P.syrOn ? 'Ainda não: siga o passo atual do painel.' : 'Antes de puncionar, conecte a seringa e preencha a extensão.'), 400, P.needle);
+      else if (vr && ang > 25) { P.hint = `Agulha inclinada (${Math.round(ang)}°): deixe-a a 90° com a pele.`; if (!P.angleWarn) { P.angleWarn = true; logError('angulo', tip, false, maosDe(P.needle), P.needle); } }
       else punctureNow();
     } else if (dxz > 0.06) P.angleWarn = false;
   }
@@ -3882,12 +3982,12 @@ function updateProcedure(dt) {
   // tiras adesivas sobre a agulha · etiqueta no prontuário
   if (P.tiras && items.includes(P.tiras) && P.punc) {
     const c = P.tiras.getWorldPosition(new THREE.Vector3()), near = Math.hypot(c.x - PORT.x, c.z - PORT.z) < (vr ? 0.06 : 0.09) && c.y < SKIN_Y + 0.1;
-    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.tiras))) { if (id === 'fixar') applyDressing(); else if (!reached('fixar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.tiras); }
   }
   if (P.etq && items.includes(P.etq)) {
     const pc = pront.getWorldPosition(new THREE.Vector3()), c = P.etq.getWorldPosition(new THREE.Vector3());
     const near = Math.hypot(c.x - pc.x, c.z - pc.z) < 0.13 && c.y < pc.y + 0.12 && c.y > pc.y - 0.05;
-    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300); }
+    if (near && (vr || !heldOrMouse(P.etq))) { if (id === 'registro') placeLabel(); else foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.etq); }
   }
   // lixeira: seringa, aplicadores e embalagens soltos sobre a boca caem dentro
   updateWasteLid(dt);
@@ -3898,7 +3998,7 @@ function updateProcedure(dt) {
     if (!it.userData.toWaste) {
       const Wn = overWaste(c, 0.045);
       if (Wn && c.y < Wn.y + Wn.h + 0.35 && c.y > Wn.y) {
-        if (!reached('descartar')) { foraDeHora('Ainda não: descarte só no final do procedimento.', 1500); continue; }
+        if (!reached('descartar')) { foraDeHora('Ainda não: descarte só no final do procedimento.', 1500, it); continue; }
         it.userData.toWaste = performance.now(); it.userData.toBin = Wn;
         if (b) { b.velocity.x = (Wn.x - c.x) * 2.6; b.velocity.z = (Wn.z - c.z) * 2.6; if (c.y < Wn.y + Wn.h + 0.02) b.velocity.y = Math.max(b.velocity.y, 0.6); b.wakeUp(); }
       }
@@ -4581,7 +4681,7 @@ function reportTick() {
   for (const it of P.objs) {                            // item (que não é lenço) caído no chão
     if (!items.includes(it) || P.discarded.has(it) || heldOrMouse(it) || it.userData.toWaste) continue;
     it.getWorldPosition(wp);
-    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp); } }
+    if (wp.y < 0.3 && !overWaste(wp, 0.02)) { if (!R.floorFlag.has(it)) { R.floorFlag.add(it); R.err.chao++; logError('chao', wp.clone(), false, maosDe(it), it); } }
     else if (wp.y > 0.5) R.floorFlag.delete(it);
   }
 }
@@ -4622,6 +4722,15 @@ function reportErrors(r) {
 // [nome do erro, como fazer certo, leve?] — "leve" (aerossol/contato no sistema aberto, vidro com alarme) pesa menos na nota
 // o que cai no chão ou é tocado sem luva estéril está contaminado: sinal de contaminação, não de erro
 const ERR_SINAL = { chao: 'contamina', assep: 'contamina', angulo: 'erro' };
+// [FEEDBACK] frase curta do cartão que aparece na hora (o texto completo fica no relatório)
+const CORRECAO = {
+  chao: 'Caiu no chão: apoie o item na bandeja antes de soltar.', assep: 'Calce as luvas estéreis antes de tocar no material.', angulo: 'Deixe a agulha a 90° com a pele.',
+};
+Object.assign(I18N, {
+  'Caiu no chão: apoie o item na bandeja antes de soltar.': ['It fell on the floor: rest the item on the tray before letting go.', 'Cayó al suelo: apoye el objeto en la bandeja antes de soltarlo.'],
+  'Calce as luvas estéreis antes de tocar no material.': ['Put on the sterile gloves before touching the supplies.', 'Póngase los guantes estériles antes de tocar el material.'],
+  'Deixe a agulha a 90° com a pele.': ['Keep the needle at 90° to the skin.', 'Mantenga la aguja a 90° con la piel.'],
+});
 const ERR_INFO = {
   chao:   ['Item caiu no chão', 'Mantenha os itens sobre a bandeja ou o paciente e apoie antes de soltar. Item que caiu no chão é descartado.'],
   assep:  ['Quebra de técnica asséptica', 'Calce as luvas estéreis antes de tocar no material do OncoKit; só o pacote de luvas e a etiqueta podem ser tocados antes.'],
@@ -4647,11 +4756,12 @@ Object.assign(I18N, {
   'Principal erro': ['Main error', 'Error principal'], 'Passo': ['Step', 'Paso'], 'Tempo': ['Time', 'Tiempo'],
   'Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.': ['How the score works: each step starts at 100; −8 per hint, −20 per error and −5 per minor event (aerosol, contact, sash). Skipped steps do not count.', 'Cómo se calcula la nota: cada paso empieza en 100; −8 por pista, −20 por error y −5 por evento leve (aerosol, contacto, vidrio). Los pasos omitidos no cuentan.'],
 });
-function logError(kind, pos = null, quiet = false, hands = null) {
+function logError(kind, pos = null, quiet = false, hands = [], alvo = null) {
   if (!R || jumping || P.allDone) return;
   (R.errLog ||= []).push({ k: kind, step: curStep(), t: R.started ? Math.round((performance.now() - R.t0) / 100) / 10 : 0 });
+  avisoSinal(CORRECAO[kind], ERR_SINAL[kind] || 'erro', pos, hands);   // [FEEDBACK] como corrigir
   if (quiet) return;
-  sinal(ERR_SINAL[kind] || 'erro', pos && hands ? pos : null, hands || [0, 1]);   // [SINAIS]
+  sinal(ERR_SINAL[kind] || 'erro', pos, hands, alvo);   // [SINAIS]
 }
 function stepScores(r) {
   const sk = new Set(r.skipped), out = {}, log = r.errLog || [];
@@ -5328,7 +5438,7 @@ function updateStepPulse(time) {
   if (tgt !== VFX.pulseObj) { if (VFX.pulseObj) setStepGlow(VFX.pulseObj, 0); VFX.pulseObj = tgt; }
   if (tgt) setStepGlow(tgt, 0.45 + 0.6 * (0.5 + 0.5 * Math.sin(time * 5)));
 }
-for (const o of [alcool, band, port, pront]) prewarmRim(o);
+for (const o of [alcool, band, port, pront, drape, dressing, etqPlaced]) prewarmRim(o);
 
 // --- 3. paciente vivo: respiração (tórax e abdome), piscar e cabeça que acompanha o jogador ---
 // O modelo do Meshy não tem esqueleto: tudo é feito no shader, em coordenadas do mundo (corpo ao longo de x, cabeça em +x).
@@ -6047,7 +6157,7 @@ renderer.setAnimationLoop(() => {
       anchorFor(i).getWorldPosition(_p);
       const it = pickFor(i);
       if (it) next.add(it);
-      if (it && it !== hoverPrev[i]) pulse(i, 0.12 * GRAB.hapticIntensity, 12);   // [POLIMENTO] "tique" ao chegar numa peça
+      if (it && it !== hoverPrev[i]) tiqueItem(i, it);   // [POLIMENTO] "tique" ao chegar numa peça
       hoverPrev[i] = it;
       // algo ao alcance: item, alça do vidro ou botões
       const near = !!it || (resetBtn && _p.distanceTo(resetBtn.getWorldPosition(_btn)) < 0.07) ||
@@ -6068,7 +6178,7 @@ renderer.setAnimationLoop(() => {
   updateResetButton(dt); updateExtraButtons(dt);
   updateSala();                                         // [SALA-VR]
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
-  updateRim(dt);                                      // [POLIMENTO]
+  updateRim(dt); updateSinais();                      // [POLIMENTO] [FEEDBACK]
   updateVisual3(dt, time);                            // [VISUAL3]
   perfTick(raw);                                      // [DESEMPENHO]
   renderer.render(scene, camera);
