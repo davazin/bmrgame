@@ -10,13 +10,14 @@ const SAFE_K = 2;                                          // o OncoSafe tem 5 c
 const TOP = 0.8;                                           // altura do tampo dos pedestais
 const CARD_GAP = 0.1;                                      // folga, no ângulo de visão, entre o produto na mão e o cartão de texto (rad)
 const FLY = 0.32;                                          // segundos para ir até a mão ou voltar
+const ENCAIXE = 0x35e08a, OK_T = 0.38, BRANCO = new THREE.Color(0xffffff), VERDE = new THREE.Color(ENCAIXE);   // verde e duração do sinal de "encaixe certo", iguais aos dos jogos
 
-// junta as peças de um modelo: uma malha por textura e, no resto, uma opaca, uma metálica e uma transparente (cor por vértice)
+// junta as peças de um modelo: uma malha por textura e, no resto, uma opaca lisa, uma fosca (tecido, borracha, espuma), uma metálica e uma transparente (cor por vértice)
 function compact(src) {
   const groups = new Map(), out = new THREE.Group(); src.updateMatrixWorld(true);
   src.traverse(o => {
     if (!o.isMesh) return; const m = o.material, clear = m.transparent && m.opacity < 1;
-    const key = m.map ? m.uuid : clear ? 'clear' : m.metalness > 0.5 ? 'metal' : 'solid';
+    const key = m.map ? m.uuid : clear ? 'clear' : m.metalness > 0.5 ? 'metal' : m.roughness >= 0.7 ? 'fosco' : 'solid';
     if (!groups.has(key)) groups.set(key, { m, key, geos: [] });
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count;
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', ...(m.map ? ['uv'] : [])].includes(a)) g.deleteAttribute(a);
@@ -24,14 +25,14 @@ function compact(src) {
     groups.get(key).geos.push(g.applyMatrix4(o.matrixWorld));
   });
   for (const { m, key, geos } of groups.values()) {
-    const material = m.map ? m : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key === 'clear' ? 0.12 : key === 'metal' ? 0.25 : 0.42, metalness: key === 'metal' ? 1 : 0, transparent: key === 'clear', depthWrite: key !== 'clear', side: key === 'metal' ? THREE.FrontSide : THREE.DoubleSide });
+    const material = m.map ? m : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key === 'clear' ? 0.12 : key === 'metal' ? 0.25 : key === 'fosco' ? 0.92 : 0.42, metalness: key === 'metal' ? 1 : 0, transparent: key === 'clear', depthWrite: key !== 'clear', side: key === 'metal' ? THREE.FrontSide : THREE.DoubleSide });
     const mesh = new THREE.Mesh(mergeGeometries(geos), material); mesh.renderOrder = mesh.userData.order = key === 'clear' ? 3 : material.transparent ? 2 : 0; out.add(mesh);
   }
   return out;
 }
 
 function buildSafe() {                                     // OncoSafe encaixado no frasco; origem no fundo do frasco
-  const label = () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+  const label = () => { const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const g = c.getContext('2d'); g.scale(2, 2);
     g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#0a5fa8'; g.fillRect(0, 0, 1024, 120); g.fillStyle = '#c62828'; g.fillRect(0, 432, 1024, 80); g.textAlign = 'center'; g.font = '800 72px system-ui, sans-serif';
     for (const x of [256, 768]) { g.fillStyle = '#fff'; g.fillText('BMR', x, 86); g.fillStyle = '#12304a'; g.fillText('Frasco', x, 230); g.fillText('10 mL', x, 330); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -99,7 +100,8 @@ export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox,
     const glow = piece(mergeGeometries([loft(0.352, 0.272, [[0.022, 0], [0.027, 0]]), loft(0.42, 0.31, [[TOP - 0.06, 0.03], [TOP - 0.046, 0]])]), light, false);   // linhas de luz no rodapé e sob o tampo
     piece(loft(0.5, 0.385, [[TOP - 0.046, 0.008], [TOP - 0.042, 0.002], [TOP - 0.036, 0.002]]), gold);
     piece(loft(0.5, 0.385, [[TOP - 0.036, 0.004], [TOP - 0.033, 0], [TOP - 0.006, 0], [TOP - 0.0018, 0.0018], [TOP, 0.006]]), stone);   // tampo de pedra clara
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: haloTex, color: COL[id][2], transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false })); halo.position.y = 0.006; stand.add(halo);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: haloTex, color: COL[id][2], transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false })); halo.position.y = 0.007; stand.add(halo);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ENCAIXE, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); ring.position.y = TOP + 0.003; ring.visible = false; ring.renderOrder = 4; stand.add(ring);
     if (d.dock) {                                          // apoio inclinado da bandeja
       const w = rbox(0.34, 0.008, 0.22, 0.0035, gold, 0, TOP + 0.047, -0.02, stand); w.rotation.x = d.dock;
       const f = rbox(0.24, 0.085, 0.012, 0.004, navy, 0, TOP + 0.04, -0.085, stand); f.rotation.x = 0.12; rbox(0.3, 0.012, 0.014, 0.004, navy, 0, TOP + 0.006, 0.07, stand);
@@ -111,7 +113,10 @@ export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox,
     const root = new THREE.Group(), { model, balloon } = d.build(); root.add(model); scene.add(root);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(...d.box[1].clone().sub(d.box[0]).addScalar(0.03).toArray()), new THREE.MeshBasicMaterial({ visible: false })); hit.position.copy(d.box[0]).add(d.box[1]).multiplyScalar(0.5); root.add(hit);
     stand.updateMatrixWorld(true);
-    const p = prods[id] = { id, d, root, balloon, sign, glow, hover: false, hold: null, k: 1, from: new THREE.Matrix4(), bounds: new THREE.Box3(...d.box),
+    const shine = new Set(); root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial && !o.material.emissiveMap) shine.add(o.material); });   // o que clareia de leve quando a mão chega perto
+    for (const m of shine) m.emissive.setHex(COL[id][2]);
+    for (const m of shine) m.emissiveIntensity = 0;
+    const p = prods[id] = { id, d, root, balloon, sign, glow, halo, ring, shine, cor: new THREE.Color(COL[id][2]), near: 0, ok: 0, fora: false, hover: false, hold: null, k: 1, from: new THREE.Matrix4(), bounds: new THREE.Box3(...d.box),
       home: new THREE.Matrix4().multiplyMatrices(stand.matrixWorld, new THREE.Matrix4().compose(V(0, TOP + (d.dock ? 0.055 : 0.012), d.dock ? -0.02 : 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(d.dock, 0, 0)), ONE)) };
     p.act = { prod: p, hover: on => { if (p.hover !== on) { p.hover = on; drawSign(p); } }, click: () => takeFlat(p) };
     for (const m of [hit, sign]) { m.userData.act = p.act; targets.push(m); }
@@ -174,6 +179,15 @@ export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox,
       _m.decompose(_tp, _tq, _s); p.k = Math.min(1, p.k + dt / FLY);
       if (p.k < 1) { const e = 1 - (1 - p.k) ** 3, q0 = new THREE.Quaternion(), p0 = V(0, 0, 0); p.from.decompose(p0, q0, _s); _tp.lerpVectors(p0, _tp, e); _tq.slerpQuaternions(q0, _tq, e); }
       p.root.position.copy(_tp); p.root.quaternion.copy(_tq); p.root.scale.setScalar(1 + (!h && p.hover ? 0.05 : 0));
+      if (h) p.fora = true; else if (p.fora && p.k >= 1) { p.fora = false; p.ok = OK_T; }   // voltou ao pedestal: anel e luzes verdes, como no encaixe dos jogos
+      const to = !h && p.hover ? 1 : 0;
+      if (p.near !== to || p.ok > 0) {                     // só mexe nos materiais enquanto algo muda
+        p.near += (to - p.near) * Math.min(1, dt * 10); if (Math.abs(p.near - to) < 0.01) p.near = to;
+        p.ok = Math.max(0, p.ok - dt); const g = Math.sin(Math.PI * p.ok / OK_T);
+        for (const m of p.shine) m.emissiveIntensity = 0.16 * p.near;
+        p.glow.material.color.copy(p.cor).lerp(BRANCO, 0.45 * p.near).lerp(VERDE, g); p.halo.material.color.copy(p.cor).lerp(VERDE, g); p.halo.material.opacity = 0.4 + 0.3 * Math.max(p.near, g);
+        p.ring.visible = p.ok > 0; p.ring.material.opacity = 0.9 * g; p.ring.scale.setScalar((p.d.dock ? 0.24 : 0.1) + 0.09 * (1 - p.ok / OK_T));   // a bandeja é larga: o anel sai por fora dela
+      }
       const back = !!flat && p !== flat; if (p.back !== back) { p.back = back; p.root.traverse(o => { o.userData.order ??= o.renderOrder; o.renderOrder = back ? 0 : o.userData.order; }); }   // fica atrás do escurecimento
       if (p.balloon) { const b = CALM ? 0.8 : 0.62 + 0.3 * Math.sin(t * 1.5) * (h ? 1 : 0.25); p.balloon.scale.set(0.22 + 0.9 * b, 0.82 + 0.18 * b, 0.82 + 0.18 * b); }
     }
