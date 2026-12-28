@@ -391,7 +391,7 @@ renderer.toneMappingExposure = 1.0;                      // [REALISMO] com o ref
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
-// [VISUAL] Quest 3/3S: framebuffer 40% maior (bordas e rótulos nítidos; a foveação adaptativa segura o FPS); outros 1,3. ?res=1.6 testa outro valor
+// [VISUAL] XR_RES: 1,3 no Quest 3/3S e 1,2 nos outros (1,4 já foi testado e pesou). Se ficar lento, baixe para 1.2. ?res=1.2 no endereço testa outro valor
 // [FPS] 1,4 pesava demais no Quest 3 (+16% de pixels com MSAA 4x): volta a 1,3 (a nitidez de antes do PR visual); ?res= continua valendo
 const XR_RES = +new URLSearchParams(location.search).get("res") || (/Quest 3/i.test(navigator.userAgent) ? 1.3 : 1.2);
 renderer.xr.setFramebufferScaleFactor(XR_RES);
@@ -577,6 +577,7 @@ function buildLab() {
   const vidroLab = S({ color: 0xeaf5f9, roughness: 0.05, transparent: true, opacity: 0.38, depthWrite: false });
   const vidroPorta = S({ color: 0x3a4650, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.42, depthWrite: false });
   const plast = S({ color: 0xf1f1ee, roughness: 0.5 });
+  for (const m of [aluminio, inox, plast]) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; }   // [NITIDEZ] perfis e ferragens no mesmo plano do móvel: o detalhe ganha, sem piscar
   const borracha = S({ color: 0x1c1f22, roughness: 0.85 });
   const latao = S({ color: 0xb8923a, metalness: 0.9, roughness: 0.3 });
   const amarelo = S({ color: 0xf2c200, roughness: 0.5 });
@@ -2920,16 +2921,15 @@ function buildAdapter() {
 function syringeScaleTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 1024;
   const g = c.getContext('2d'); g.clearRect(0, 0, 256, 1024);
-  g.fillStyle = '#111'; g.font = 'bold 44px system-ui, sans-serif'; g.textAlign = 'left';
+  g.fillStyle = '#111'; g.font = '800 72px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';   // [NITIDEZ] números de ~3 mm e traços mais grossos: legíveis a 60 cm. As marcas continuam nos mesmos pontos
   // 0 mL embaixo (perto do bico) até 5 mL em cima; graduação a cada 0,2 mL, número a cada 1 mL
   const n = SYR_ML * 5;
   for (let k = 0; k <= n; k++) {
     const y = 1000 - k * (976 / n), w = k % 5 === 0 ? 120 : 60;
-    g.fillRect(20, y - 3, w, 6);
-    if (k % 5 === 0) g.fillText(String(k / 5), 150, y + 14);
+    const lw = k % 5 === 0 ? 11 : 7; g.fillRect(20, y - lw / 2, w, lw);
+    if (k % 5 === 0) g.fillText(String(k / 5), 152, THREE.MathUtils.clamp(y + 3, 38, 990));
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  return hiTex(c);
 }
 function buildSyringe() {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
@@ -3168,6 +3168,9 @@ function dressSash(parts) {
     const glass = p.material.name === 'vidro';
     p.material = glass ? glassMat : frameMat; p.castShadow = false; p.receiveShadow = false; p.renderOrder = glass ? 2 : 3;
   }
+  // [NITIDEZ] faces no mesmo plano piscavam (vidro x painel frontal, barra x filetes, borda x filetes): o vidro perde o empate de profundidade
+  for (const [m, u] of [[glassMat, 2], [frameMat, 2]]) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = u; }
+  capelaRef.traverse(o => { if (o.isMesh && o.material.name === 'inox') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; o.material.polygonOffsetUnits = -1; } });   // quadro de inox x pintura
   glassMat.forceSinglePass = true;                   // [FPS] vidro dos dois lados num passe só (antes eram 2 passes de tela cheia com clearcoat)
   caixilhoMat = frameMat;
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe4e9ed, metalness: 0.35, roughness: 0.25 });   // filete claro
@@ -3175,6 +3178,8 @@ function dressSash(parts) {
   const add = (geo, mat, x, y, z, ro = 3) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = ro; m.castShadow = false; if (mat.transparent) m.receiveShadow = false; sash.add(m); return m; };   // [FPS] vidro/caixilho não leem o mapa de sombra
   // filetes cromados finos nas bordas da barra (mantêm a leitura da peça sem tampar a visão)
   const w = cBox.max.x - cBox.min.x, zc = (cBox.min.z + cBox.max.z) / 2, dz = cBox.max.z - cBox.min.z, yc = (cBox.min.y + cBox.max.y) / 2;
+  // [NITIDEZ] a barra do modelo tem emendas internas que viravam linhas tracejadas: caixa lisa com as mesmas medidas (a barra de cima já é assim)
+  for (const p of parts) if (p.material === frameMat) { p.geometry = new THREE.BoxGeometry(w, cBox.max.y - cBox.min.y, dz); p.position.set((cBox.min.x + cBox.max.x) / 2, yc, zc); p.quaternion.identity(); p.scale.set(1, 1, 1); }
   for (const y of [cBox.min.y + 0.0015, cBox.max.y - 0.0015]) add(new THREE.BoxGeometry(w, 0.003, dz), chrome, 0, y, zc);
   for (const x of [cBox.min.x + 0.003, cBox.max.x - 0.003]) add(new THREE.BoxGeometry(0.006, cBox.max.y - cBox.min.y, dz), chrome, x, yc, zc);
   // puxador central: barra fina com dois apoios
@@ -3183,7 +3188,7 @@ function dressSash(parts) {
   for (const x of [-hw / 2 + 0.015, hw / 2 - 0.015]) add(new THREE.CylinderGeometry(0.004, 0.004, 0.016, 12).rotateX(Math.PI / 2), sashHandleMat, x, yc, cBox.max.z + 0.006);
   // vidro: borda com a cor da espessura e reflexos diagonais suaves
   const gw = gBox.max.x - gBox.min.x, gh = gBox.max.y - gBox.min.y, gz = (gBox.min.z + gBox.max.z) / 2, gy = (gBox.min.y + gBox.max.y) / 2;
-  const edge = new THREE.MeshBasicMaterial({ color: 0x9fd4dc, transparent: true, opacity: 0.55, depthWrite: false });
+  const edge = new THREE.MeshBasicMaterial({ color: 0x9fd4dc, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
   // [VIDRO] extensão do vidro para cima, escondida atrás da faixa/painel frontal: ao fechar a capela por completo
   // (vidro descendo até 40 cm) a extensão desce junto e o topo não fica aberto. Cabe sob o teto mesmo com o vidro no alto.
   const EXT = Math.min(-SASH_MIN + 0.08, 2.085 - SASH_MAX - gBox.max.y);   // [VIDRO] folha única: com o vidro todo embaixo o topo entra no painel
@@ -3305,7 +3310,10 @@ function setupCapela(capela) {
     pos[i * 3 + 2] = -0.74 + Math.random() * 0.62;
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  airflow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfefff, size: 0.006, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  // [NITIDEZ] ponto redondo e macio (antes: quadrados duros que cintilavam na frente da bancada)
+  const dot = document.createElement('canvas'); dot.width = dot.height = 32; { const c = dot.getContext('2d'), r = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 32, 32); }
+  airflow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfefff, size: 0.007, map: hiTex(dot), transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
   airflow.frustumCulled = false; airflow.visible = false; capela.add(airflow);
 
   lamp.intensity = 0.25;
@@ -3723,12 +3731,12 @@ let resetBtn = null, resetMat = null, resetPress = 0;
   // caixa inclinada com a etiqueta virada para o jogador
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.045, 0.12, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.45 }));
   housing.position.y = 0.0225; housing.castShadow = true; g.add(housing);
-  const lbl = document.createElement('canvas'); lbl.width = 480; lbl.height = 120;
-  const c = lbl.getContext('2d');
+  const lbl = document.createElement('canvas'); lbl.width = 960; lbl.height = 240;   // [NITIDEZ] dobro da resolução
+  const c = lbl.getContext('2d'); c.scale(2, 2);
   c.fillStyle = '#2a2e33'; c.fillRect(0, 0, 480, 120);
   c.fillStyle = '#ffffff'; c.font = 'bold 62px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText('REINICIAR', 240, 62);
-  const lt = new THREE.CanvasTexture(lbl); lt.colorSpace = THREE.SRGBColorSpace;
+  const lt = hiTex(lbl);
   const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.0275), new THREE.MeshBasicMaterial({ map: lt, toneMapped: false }));
   label.rotation.y = -Math.PI / 2; label.position.set(-0.0255, 0.0225, 0); g.add(label);
   // botão azul BMR com ícone de reiniciar
@@ -4332,9 +4340,9 @@ const _qa2 = new THREE.Quaternion(), _qb2 = new THREE.Quaternion(), _m42 = new T
 const YAXIS = new THREE.Vector3(0, 1, 0);
 
 // ---------- novos materiais ----------
-function canvasMat(w, h, draw, extra = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+function canvasMat(w, h, draw, extra = {}) {               // [NITIDEZ] impressos com o dobro da resolução, mesmo desenho
+  const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const cx = c.getContext('2d'); cx.scale(2, 2); draw(cx, w, h);
+  const t = hiTex(c);
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, ...extra });
 }
 function weave(g, w, h, base, line) {
@@ -5299,7 +5307,7 @@ function vfxAfterEnv() { applyVisualFX(); VFX.hoodNew = false; captureHoodEnv();
 function prewarmShaders() {
   if (renderer.xr.isPresenting) return;
   const t0 = performance.now(), shown = [];
-  scene.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o); } });
+  scene.traverse(o => { if (!o.visible && !o.isLight) { o.visible = true; shown.push(o); } });   // luz apagada fica apagada: a quantidade de luzes faz parte do shader
   const cnt = [];
   scene.traverse(o => { if ((o.isInstancedMesh || o.isPoints) && o.count === 0) { cnt.push([o, o.count]); o.count = 1; } });
   try { renderer.compile(scene, camera); } catch (e) { console.warn('prewarm', e); }
@@ -7083,8 +7091,8 @@ function drawModeLabel() {
   const g = new THREE.Group(); g.position.copy(MODE_POS); scene.add(g);
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.05, 0.13, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.45 }));
   housing.position.y = 0.025; housing.castShadow = true; g.add(housing);
-  const lbl = document.createElement('canvas'); lbl.width = 480; lbl.height = 160; modeLabelCtx = lbl.getContext('2d');
-  modeLabelTex = new THREE.CanvasTexture(lbl); modeLabelTex.colorSpace = THREE.SRGBColorSpace;
+  const lbl = document.createElement('canvas'); lbl.width = 960; lbl.height = 320; modeLabelCtx = lbl.getContext('2d'); modeLabelCtx.scale(2, 2);   // [NITIDEZ]
+  modeLabelTex = hiTex(lbl);
   const label = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.04), new THREE.MeshBasicMaterial({ map: modeLabelTex, toneMapped: false }));
   label.rotation.y = -Math.PI / 2; label.position.set(-0.0255, 0.025, 0); g.add(label);
   modeMat = new THREE.MeshStandardMaterial({ color: 0x2e9d5a, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0 });
@@ -7119,8 +7127,8 @@ function makeBenchButton({ pos, w = 0.05, d = 0.13, btns }) {
   const g = new THREE.Group(); g.position.copy(pos); scene.add(g);
   const housing = new THREE.Mesh(new RoundedBoxGeometry(w, 0.05, d, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.45 }));
   housing.position.y = 0.025; housing.castShadow = true; g.add(housing);
-  const lbl = document.createElement('canvas'); lbl.width = 480; lbl.height = 160;
-  const tex = new THREE.CanvasTexture(lbl); tex.colorSpace = THREE.SRGBColorSpace;
+  const lbl = document.createElement('canvas'); lbl.width = 960; lbl.height = 320; lbl.getContext('2d').scale(2, 2);   // [NITIDEZ] desenha em 480 x 160 com o dobro da resolução
+  const tex = hiTex(lbl);
   const label = new THREE.Mesh(new THREE.PlaneGeometry(d - 0.01, 0.04), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   label.rotation.y = -Math.PI / 2; label.position.set(-w / 2 - 0.0005, 0.025, 0); g.add(label);
   const ring = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, metalness: 0.9, roughness: 0.25 });
