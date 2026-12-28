@@ -387,7 +387,17 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;            // [REALISMO] PCF com raio: penumbra suave e ajustável
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;                      // [REALISMO] com o reflexo da sala a cena fica mais clara: exposição um pouco menor
+// ===================== [LUZ] ajustes de luz num lugar só (mesmos nomes no OncoSafe e no OncoKit) =====================
+// Escuro demais: suba "exposicao" (1.0 -> 1.1). Branco estourado: baixe "exposicao" ou "trabalho". Sombra preta: suba "ceuVR".
+const LUZ = {
+  exposicao: 1.0,        // brilho geral da imagem
+  sol: 1.7,              // luz principal, a única com sombra em tempo real
+  ceu: 0.3, ceuVR: 0.75, // luz difusa da sala: no PC · no óculos (no óculos ela substitui as luminárias pontuais do teto)
+  trabalho: 0.9,         // luz da área de trabalho (interior da capela ligada)
+  clarao: 0.18,          // clarão da luz sobre a bancada da capela (mais forte no fundo, onde o sol da sala não chega)
+  reflexo: 0.42, reflexoMetal: 1.0,   // reflexo da sala nos plásticos e tecidos · nos metais
+};
+renderer.toneMappingExposure = LUZ.exposicao;            // [REALISMO] com o reflexo da sala a cena fica mais clara: exposição um pouco menor
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 // [REVISÃO] nitidez no Quest 3: framebuffer 30% maior e foveação leve (o padrão do three r160 é a máxima, 1.0)
@@ -411,12 +421,13 @@ camera.position.set(-0.35, 1.5, 0.95);
 rig.add(camera);
 
 // Iluminação do laboratório: luz geral + luz principal vinda do forro (com sombras) + 2 luzes dos painéis
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a939b, 0.3));   // [REALISMO] menos luz chapada: o reflexo da sala (IBL) faz a luz rebatida
-const sun = new THREE.DirectionalLight(0xfff6ec, 1.8);              // LED do forro ~5000 K
+const luzCeu = new THREE.HemisphereLight(0xffffff, 0x969899, LUZ.ceu); scene.add(luzCeu);   // [REALISMO] menos luz chapada: o reflexo da sala (IBL) faz a luz rebatida
+const luzTeto = [];                                      // luminárias pontuais: só no PC
+const sun = new THREE.DirectionalLight(0xfffdfa, LUZ.sol);          // LED do forro, branco neutro
 sun.position.set(0.6, 2.75, 0.8);
 sun.target.position.set(0.3, 0.6, -0.5); scene.add(sun.target);
 for (const [x, z] of [[-1.8, 0.4], [1.8, 0.4], [0, 2.3]]) {   // [REALISMO2] 3ª luz: painéis do fundo da sala
-  const p = new THREE.PointLight(0xfff8f0, 3, 6, 2); p.position.set(x, 2.6, z); scene.add(p);
+  const p = new THREE.PointLight(0xffffff, 3, 6, 2); p.position.set(x, 2.6, z); scene.add(p); luzTeto.push(p);
 }
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);                 // [REVISÃO] sombra concentrada na área de trabalho: ~1,7 mm por pixel (antes ~6 mm)
@@ -433,6 +444,20 @@ function setShadowFocus(vr) {
 setShadowFocus(false);
 renderer.xr.addEventListener('sessionstart', () => setShadowFocus(true));
 renderer.xr.addEventListener('sessionend', () => setShadowFocus(false));
+// [LUZ] no óculos cada luz pontual pesa em todo pixel e quase não aparece: ficam a principal (com sombra), a difusa e a da área de trabalho.
+const NO_QUEST = /OculusBrowser|Quest/i.test(navigator.userAgent);
+function vrLuz(on) {
+  for (const p of luzTeto) p.visible = !on;
+  luzCeu.intensity = (on ? LUZ.ceuVR : LUZ.ceu) * (uvOn ? 0.07 : 1);
+}
+if (NO_QUEST) vrLuz(true);                               // no Quest já nasce assim: nenhum shader recompila ao entrar no VR
+renderer.xr.addEventListener('sessionstart', () => vrLuz(true));
+renderer.xr.addEventListener('sessionend', () => { if (!NO_QUEST) vrLuz(false); });
+// [LUZ] luz da área de trabalho: foco largo e macio, sem sombra própria (a mão não apaga o que se está vendo)
+function luzTrabalho(cor, forca, pos, alvo, alcance, angulo) {
+  const l = new THREE.SpotLight(cor, forca, alcance, angulo, 0.85, 1);
+  l.position.set(...pos); l.target.position.set(...alvo); l.castShadow = false; scene.add(l, l.target); return l;
+}
 
 // ---------- Laboratório (ambiente da sala; substituível pelo .glb do SketchUp) ----------
 // Sala: x de -3 a 3, z de -1,4 (parede atrás da capela) a 3, pé-direito 2,8 m
@@ -1434,19 +1459,23 @@ colliders.push(new THREE.Box3(V3(1.64, 0, LAB.minZ + 0.7), V3(1.96, 0.47, LAB.mi
 for (const [x, z] of [[-2.05, -0.42], [2.35, -0.40]]) colliders.push(new THREE.Box3(V3(x - 0.19, 0, z - 0.19), V3(x + 0.19, 0.62, z + 0.19)));   // banquetas                             // geladeira
 
 // Luz interna da capela
-const lamp = new THREE.PointLight(0xffffff, 1.2, 1.6);
-lamp.position.set(0, 1.2, CZ - 0.45);
-scene.add(lamp);
+// [LUZ] desce do teto e abre sobre a bancada (antes: ponto de luz que estourava a parede do fundo e deixava a bancada apagada).
+// A mesma luz faz o papel da lâmpada UV (setUV): uma luz a menos em cada pixel.
+const lamp = luzTrabalho(0xffffff, LUZ.trabalho, [0, 1.27, CZ - 0.40], [0, 0.578, CZ - 0.43], 2.2, 1.12);
+let lampK = 0;                                           // 0 = capela desligada, 1 = ligada
 
 makeTable({ x: 0.80, z: -0.08, w: 0.6, d: 0.7, h: 0.75, color: 0xb4bbc2, isTarget: false });   // [ERGONOMIA] mesa de inox mais perto da frente da capela (alcance sentado)
 
 // Faixa luminosa marcando a área da mesa
 const zone = new THREE.Mesh(
   new THREE.PlaneGeometry(table.maxX - table.minX - 0.06, table.maxZ - table.minZ - 0.06),
-  new THREE.MeshBasicMaterial({ color: 0x4fd1ff, transparent: true, opacity: 0.18, depthWrite: false })
+  // [LUZ] a faixa azul que marcava a área virou o clarão da luz sobre a bancada (mesma malha, custo zero): a área de trabalho é o ponto mais claro da cena
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTex(256, 128, (g, w, h) => {
+    const d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.abs(x / (w - 1) * 2 - 1), v = Math.abs(y / (h - 1) * 2 - 1), a = (1 - u ** 4) * (1 - v ** 6) * (1 - 0.9 * THREE.MathUtils.smoothstep(y / (h - 1), 0.3, 0.85)), i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; d.data[i + 3] = 255 * a; } g.putImageData(d, 0, 0); }) })
 );
 zone.rotation.x = -Math.PI / 2;
-zone.position.set((table.minX + table.maxX) / 2, table.top + 0.002, (table.minZ + table.maxZ) / 2);
+zone.position.set((table.minX + table.maxX) / 2, table.top + 0.0008, (table.minZ + table.maxZ) / 2);   // entre o inox e o campo absorvente, que já é branco
+zone.material.polygonOffset = true; zone.material.polygonOffsetFactor = zone.material.polygonOffsetUnits = -1;
 scene.add(zone);
 
 // Placar dentro do VR
@@ -2823,14 +2852,15 @@ const BALAO_MURCHA_AO_ASPIRAR = true;
 const PM = () => {
   const S = o => new THREE.MeshStandardMaterial(o);
   return {
-    vidro: S({ color: 0xe8f2f6, roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false }),
-    liquido: S({ color: 0xff8c8c, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }),
+    // [LUZ] cada material com o seu brilho: vidro frio e bem reflexivo · plástico leitoso com brilho aberto · borracha fosca e escura
+    vidro: S({ color: 0xdcebf0, roughness: 0.04, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.8 }),
+    liquido: S({ color: 0xe8435a, roughness: 0.12, transparent: true, opacity: 0.74, depthWrite: false }),   // corante vermelho: nível fácil de ler na seringa e no frasco
     amarelo: S({ color: 0xf2cc00, roughness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
     aluminio: S({ color: 0xb9bdc2, metalness: 0.9, roughness: 0.3 }),
-    borracha: S({ color: 0x5b5f63, roughness: 0.85 }),
-    preto: S({ color: 0x1d1d1d, roughness: 0.7 }),
+    borracha: S({ color: 0x3a3e42, roughness: 0.95, envMapIntensity: 0.6 }),
+    preto: S({ color: 0x17181a, roughness: 0.9, envMapIntensity: 0.6 }),   // borracha do êmbolo
     branco: S({ color: 0xf4f4f1, roughness: 0.55, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
-    claro: S({ color: 0xf3f7f9, roughness: 0.08, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    claro: S({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
     flange: S({ color: 0xf3ecec, roughness: 0.4 }),
     balao: S({ color: 0xf1efee, roughness: 0.55, transparent: true, opacity: 0.92 }),
   };
@@ -3256,10 +3286,19 @@ function upgradeLabMaterials() {
     }
   });
 }
+let hepaMat = null;
+function luzCapela(k) {                                  // [LUZ] k: 0 desligada … 1 ligada
+  if (!uvOn) lamp.intensity = LUZ.trabalho * (0.15 + 0.85 * k);
+  zone.material.opacity = uvOn ? 0 : LUZ.clarao * k;
+  ledStrip.material.color.setScalar(0.12 + 0.88 * k);
+  if (hepaMat) hepaMat.emissiveIntensity = uvOn ? 0 : 0.05 + 0.5 * k;
+  for (const m of VFX.hoodMats) if (m.userData.envB !== undefined) m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? LUZ.reflexoMetal : LUZ.reflexo) * (0.75 + 0.45 * k) * (uvOn ? 0.1 : 1);
+}
 function decorateCapela(capela) {
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; capela.add(m); return m; };
   // filtro HEPA no teto da área de trabalho (chapa perfurada)
-  const hepa = new THREE.MeshStandardMaterial({ map: perfTex(64, 28, 0.28, '#b8bec4', '#3d4248'), metalness: 0.6, roughness: 0.45 });
+  const hepa = hepaMat = new THREE.MeshStandardMaterial({ map: perfTex(64, 28, 0.28, '#b8bec4', '#3d4248'), metalness: 0.6, roughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.05 });
+  hepa.emissiveMap = hepa.map;                         // [LUZ] teto difusor: acende com a capela e clareia o reflexo da bancada
   add(new THREE.PlaneGeometry(1.38, 0.6).rotateX(Math.PI / 2), hepa, 0, 1.276, -0.47);
   // grelhas de exaustão: borda da frente e fundo da bancada (as "grelhas" do passo de verificação)
   const slot = new THREE.MeshStandardMaterial({ map: perfTex(120, 6, 0.32, '#c9ced3', '#22262a'), metalness: 0.7, roughness: 0.35 });
@@ -3316,7 +3355,6 @@ function setupCapela(capela) {
   airflow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfefff, size: 0.007, map: hiTex(dot), transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
   airflow.frustumCulled = false; airflow.visible = false; capela.add(airflow);
 
-  lamp.intensity = 0.25;
   decorateCapela(capela); upgradeLabMaterials();       // [REVISÃO] visual
   drawDisplay(true);
   if (actx.state === 'running') startLoops();
@@ -3456,8 +3494,7 @@ function updateCapela(dt, time) {
 
   // ligada / desligada
   const k = capelaOn ? 1 : 0;
-  lamp.intensity += ((capelaOn ? 1.7 : 0.25) - lamp.intensity) * Math.min(1, dt * 6);
-  ledStrip.material.color.setHex(capelaOn ? 0xffffff : 0x5a6066);
+  lampK += (k - lampK) * Math.min(1, dt * 6); luzCapela(lampK);
   if (humGain) humGain.gain.setTargetAtTime(capelaOn ? 0.32 : 0, actx.currentTime, capelaOn ? 0.5 : 0.25);
   if (humOsc.length && humOsc.on !== capelaOn) {                 // [SOM] o motor sobe/desce de rotação ao ligar/desligar
     humOsc.on = capelaOn; for (const [o, f] of humOsc) o.frequency.setTargetAtTime(capelaOn ? f : f * 0.35, actx.currentTime, capelaOn ? 0.6 : 0.9); }
@@ -4876,6 +4913,7 @@ const tri01 = x => 1 - Math.abs((x % 2) - 1);
 function makeCloth() {
   const geo = new THREE.PlaneGeometry(PAD_W, PAD_D, 24, 16).rotateX(-Math.PI / 2);
   const mat = padTexture(); mat.side = THREE.DoubleSide;
+  mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2;   // [LUZ] sempre por cima do clarão da bancada
   const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true;
   m.userData.base = Float32Array.from(geo.attributes.position.array);
   clothShape(m, 0);
@@ -5132,7 +5170,7 @@ function captureRoomEnv() {
   scene.traverse(o => {                                  // a sala é quase toda branca: luz rebatida forte demais deixa tudo chapado
     for (const m of [].concat(o.material || [])) { if (m.envMapIntensity === undefined) continue;
       if (m.userData.envB === undefined) m.userData.envB = m.envMapIntensity;
-      m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? 1.0 : 0.42); }
+      m.envMapIntensity = m.userData.envB * (m.metalness > 0.5 ? LUZ.reflexoMetal : LUZ.reflexo); }
   });
   vfxAfterEnv();                                         // [VISUAL] patches de shader + sonda da capela
 }
@@ -5293,7 +5331,9 @@ function captureHoodEnv() {
   for (const it of (typeof items !== 'undefined' ? items : [])) if (it.visible) { it.visible = false; hidden.push(it); }
   const envs = [...VFX.hoodMats].map(m => [m, m.envMap]);
   for (const [m] of envs) m.envMap = null;                 // um rebote só (inox reflete a sala): sem escurecer a cada nova captura
+  const lit = hepaMat && ledStrip; if (lit) luzCapela(1);   // [LUZ] a sonda vê a capela acesa; desligada, o reflexo enfraquece (luzCapela)
   hoodCubeCam.update(renderer, scene);
+  if (lit) luzCapela(lampK);
   for (const [m, e] of envs) m.envMap = e;
   for (const it of hidden) it.visible = true;
   const rt = roomPMREM.fromCubemap(hoodCubeRT.texture);
@@ -6680,7 +6720,7 @@ function drawProcPanel() {
     if (sh.textContent !== ht) sh.textContent = ht; sh.classList.toggle('show', !!ht); }
   drawMiniPanel(k + 1, STEPS.length, P.allDone ? T('Procedimento concluído') : stepText(k, vr), P.allDone ? '' : T(P.hint), P.allDone);   // [PAINEL] faixa compacta
   countEl.classList.toggle('done', P.allDone);
-  zone.material.color.set(P.allDone ? 0x5ee08a : 0x4fd1ff);
+  zone.material.color.set(P.allDone ? 0x5ee08a : 0xffffff);
 }
 
 // ---------- mouse (PC) ----------
@@ -7912,7 +7952,7 @@ const UV_GEO_DOT = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), UV_GEO
 const uvMat = new THREE.MeshBasicMaterial({ color: 0x9dff57, toneMapped: false, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
 const uvMatFaint = uvMat.clone(); uvMatFaint.opacity = 0.35;
 const uvRoot = new THREE.Group(); uvRoot.visible = false; scene.add(uvRoot);
-const uvLight = new THREE.PointLight(0x7c4dff, 0, 2.4, 1.2); uvLight.position.set(0, 1.25, CZ - 0.42); scene.add(uvLight);
+const uvLight = lamp;                                    // [LUZ] a luz da capela muda de cor: sem luz extra em cada pixel
 let uvSaved = null, uvGlove = [];
 function uvCounts() {
   const pts = P.uvPts || [], c = { bench: 0, floor: 0, glove: 0, air: 0 };
@@ -7950,11 +7990,11 @@ function setUV(on) {
     uvSaved = { bg: scene.background, env: scene.environment, lights: [] };
     scene.traverse(o => { if (o.isLight && o !== uvLight) { uvSaved.lights.push([o, o.intensity]); o.intensity *= 0.07; } });
     scene.background = new THREE.Color(0x07040d); scene.environment = null;
-    uvLight.intensity = 2.2; buildUV(); uvRoot.visible = true;
+    uvLight.color.setHex(0x7c4dff); uvLight.intensity = 2.2; buildUV(); uvRoot.visible = true;
   } else if (uvSaved) {
     for (const [o, i] of uvSaved.lights) o.intensity = i;
     scene.background = uvSaved.bg; scene.environment = uvSaved.env; uvSaved = null;
-    uvLight.intensity = 0; uvRoot.visible = false; uvRoot.clear(); uvGlove.forEach(m => m.parent?.remove(m)); uvGlove = [];
+    uvLight.color.setHex(0xffffff); uvRoot.visible = false; uvRoot.clear(); uvGlove.forEach(m => m.parent?.remove(m)); uvGlove = [];
   }
   procPanelKey = ''; if (typeof drawStepBox === 'function') drawStepBox(); if (typeof syncMenu === 'function') syncMenu();
 }
