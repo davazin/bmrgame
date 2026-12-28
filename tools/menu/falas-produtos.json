@@ -8,5 +8,15 @@
     "pt": "Este é o OncoKit, o kit estéril para a punção do cateter totalmente implantado, o port. Em uma só bandeja, ele reúne luvas, campo fenestrado, clorexidina, agulha MiniLoc, seringa com soro fisiológico, conector OncoSafe, protetor cutâneo, tiras adesivas e etiqueta.",
     "en": "This is OncoKit, the sterile kit for accessing a totally implanted catheter, the port. In a single tray, it brings together gloves, a fenestrated drape, chlorhexidine, a MiniLoc needle, a saline syringe, an OncoSafe connector, a skin protectant, adhesive strips and a label.",
     "es": "Este es el OncoKit, el kit estéril para la punción del catéter totalmente implantado, el port. En una sola bandeja reúne guantes, campo fenestrado, clorhexidina, aguja MiniLoc, jeringa con suero fisiológico, conector OncoSafe, protector cutáneo, tiras adhesivas y etiqueta."
+  },
+  "heli": {
+    "pt": "Este é o instrumento de inserção EZmesh com agulha helicoidal, usado na via transobturatória da cirurgia de sling feminino. Com o giro do punho, a agulha contorna o ramo do púbis, atravessa o forame obturador e sai na incisão vaginal. Na volta, ela traz a tela até a pele. São duas agulhas, L e R, uma para cada lado.",
+    "en": "This is the EZmesh insertion instrument with a helical needle, used in the transobturator route of female sling surgery. As the wrist rotates, the needle goes around the pubic ramus, through the obturator foramen and exits at the vaginal incision. On the way back, it brings the mesh to the skin. There are two needles, L and R, one for each side.",
+    "es": "Este es el instrumento de inserción EZmesh con aguja helicoidal, usado en la vía transobturatriz de la cirugía de sling femenino. Con el giro de la muñeca, la aguja rodea la rama del pubis, atraviesa el foramen obturador y sale en la incisión vaginal. Al volver, trae la malla hasta la piel. Son dos agujas, L y R, una para cada lado."
+  },
+  "curva": {
+    "pt": "Este é o instrumento de inserção EZmesh com agulha curva, usado na via retropúbica da cirurgia de sling feminino. A agulha desce encostada na face posterior do púbis até a incisão vaginal, sem desviar para trás, onde fica a bexiga. Na volta, ela traz a tela até a pele. São duas agulhas, uma para cada lado.",
+    "en": "This is the EZmesh insertion instrument with a curved needle, used in the retropubic route of female sling surgery. The needle goes down against the back of the pubis to the vaginal incision, without drifting backward, where the bladder is. On the way back, it brings the mesh to the skin. There are two needles, one for each side.",
+    "es": "Este es el instrumento de inserción EZmesh con aguja curva, usado en la vía retropúbica de la cirugía de sling femenino. La aguja baja pegada a la cara posterior del pubis hasta la incisión vaginal, sin desviarse hacia atrás, donde está la vejiga. Al volver, trae la malla hasta la piel. Son dos agujas, una para cada lado."
   }
 }
