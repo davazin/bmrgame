@@ -8,6 +8,7 @@ import FALAS from './falas-produtos.json';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), ONE = V(1, 1, 1);
 const SAFE_K = 2;                                          // o OncoSafe tem 5 cm: na exposição ele fica com o dobro do tamanho
 const TOP = 0.8;                                           // altura do tampo dos pedestais
+const CARD_GAP = 0.1;                                      // folga, no ângulo de visão, entre o produto na mão e o cartão de texto (rad)
 const FLY = 0.32;                                          // segundos para ir até a mão ou voltar
 
 // junta as peças de um modelo: uma malha por textura e, no resto, uma opaca, uma metálica e uma transparente (cor por vértice)
@@ -50,25 +51,62 @@ function buildKit() {                                      // OncoKit aberto: ba
   return { model: compact(g) };
 }
 
+/** Peça de contorno arredondado (superelipse) subindo por um perfil [altura, recuo]; `flutes` abre caneluras verticais. Fechada em cima. */
+function loft(w, d, profile, flutes = 0) {
+  const N = flutes ? flutes * 8 : 72, E = 2 / 4.5, pos = [], nor = [], uv = [], ix = [];
+  // contorno com passo igual ao longo do perímetro e a normal de cada ponto
+  const contour = inset => {
+    const M = 1440, raw = [], len = [0], P = a => { const c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** E * (w / 2 - inset), Math.sign(s) * Math.abs(s) ** E * (d / 2 - inset)]; };
+    for (let i = 0; i <= M; i++) { raw.push(P(i / M * Math.PI * 2)); if (i) len.push(len[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1])); }
+    const at = u => { const L = ((u % 1) + 1) % 1 * len[M]; let lo = 0, hi = M; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] <= L) lo = m; else hi = m; } const k = (L - len[lo]) / (len[hi] - len[lo] || 1); return [raw[lo][0] + (raw[hi][0] - raw[lo][0]) * k, raw[lo][1] + (raw[hi][1] - raw[lo][1]) * k]; };
+    const dir = (p, q) => { const x = q[1] - p[1], z = p[0] - q[0], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+    const pts = []; for (let i = 0; i < N; i++) { const u = i / N, p = at(u), n = dir(at(u - 0.004), at(u + 0.004)), cut = flutes ? 0.0055 * Math.abs(Math.sin(u * flutes * Math.PI)) ** 0.8 : 0; pts.push([p[0] - n[0] * cut, p[1] - n[1] * cut]); }
+    return pts.map((p, i) => [...p, ...dir(pts[(i + N - 1) % N], pts[(i + 1) % N])]);
+  };
+  const rings = profile.map(([, inset]) => contour(inset)), vert = (p, y, nx, ny, nz) => { pos.push(p[0], y, p[1]); nor.push(nx, ny, nz); uv.push(p[0] / w + 0.5, p[1] / d + 0.5); };
+  for (let r = 0; r < profile.length - 1; r++) {           // cada faixa tem as suas normais: quinas vivas entre as faixas
+    const [y0, i0] = profile[r], [y1, i1] = profile[r + 1], l = Math.hypot(y1 - y0, i1 - i0) || 1, h = (y1 - y0) / l, v = (i1 - i0) / l, o = pos.length / 3;
+    for (let i = 0; i <= N; i++) for (const [ring, y] of [[rings[r], y0], [rings[r + 1], y1]]) { const p = ring[i % N]; vert(p, y, p[2] * h, v, p[3] * h); }
+    for (let i = 0; i < N; i++) { const a = o + i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const y = profile[profile.length - 1][0], o = pos.length / 3; for (const p of rings[rings.length - 1]) vert(p, y, 0, 1, 0); vert([0, 0], y, 0, 1, 0);
+  for (let i = 0; i < N; i++) ix.push(o + N, o + (i + 1) % N, o + i);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+}
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const stoneTex = () => canvasTex(1024, 768, (g, w, h) => {   // pedra clara com veios suaves
+  let seed = 11; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647; g.fillStyle = '#f6f3ee'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h, R = 90 + r() * 200, l = g.createRadialGradient(x, y, 0, x, y, R); l.addColorStop(0, 'rgba(196,190,182,.16)'); l.addColorStop(1, 'rgba(196,190,182,0)'); g.fillStyle = l; g.fillRect(x - R, y - R, R * 2, R * 2); }
+  for (let i = 0; i < 9; i++) { let x = r() * w * 1.2 - w * 0.2, y = -20, a = 0.9 + r() * 0.4; const gold = i % 3 === 0; while (y < h + 20) { const nx = x + Math.cos(a) * 26, ny = y + Math.sin(a) * 26; g.strokeStyle = gold ? 'rgba(190,158,108,.42)' : 'rgba(128,132,138,.3)'; g.lineWidth = 0.8 + r() * (gold ? 2 : 3); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a = Math.min(1.45, Math.max(0.45, a + (r() - 0.5) * 0.5)); } }
+});
+
 /** Monta os pedestais e devolve o controle da exposição. `ui` traz o que a sala já tem (modelagem, painéis, textos, som). */
 export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap }) {
-  const prods = {};
+  const prods = {}, stone = mat(0xffffff, { map: stoneTex(), roughness: 0.2 });
+  const haloTex = canvasTex(128, 128, g => { const l = g.createRadialGradient(64, 64, 14, 64, 64, 64); l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(0.5, 'rgba(255,255,255,.35)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); });
   const defs = {
-    safe: { x: -0.43, z: -0.86, ry: 0.32, build: buildSafe, box: [V(-0.055, 0, -0.055), V(0.115, 0.205, 0.055)], mid: V(0.02, 0.1, 0), dock: 0, up: 0.27, flat: 0.5, fx: -0.17 },
-    kit: { x: 0.43, z: -0.86, ry: -0.32, build: buildKit, box: [V(-0.21, 0, -0.15), V(0.21, 0.035, 0.15)], mid: V(0, 0.01, 0), dock: 0.42, up: 0.26, flat: 0.85, fx: -0.27 },
+    safe: { x: -0.43, z: -0.86, ry: 0.32, build: buildSafe, box: [V(-0.055, 0, -0.055), V(0.115, 0.205, 0.055)], mid: V(0.02, 0.1, 0), dock: 0, flat: 0.5, fx: -0.17 },
+    kit: { x: 0.43, z: -0.86, ry: -0.32, build: buildKit, box: [V(-0.21, 0, -0.15), V(0.21, 0.035, 0.15)], mid: V(0, 0.01, 0), dock: 0.42, flat: 0.85, fx: -0.27 },
   };
   for (const [id, d] of Object.entries(defs)) {
     // pedestal
     const stand = new THREE.Group(); stand.position.set(d.x, 0, d.z); stand.rotation.y = d.ry; env.add(stand);
-    const white = mat(0xf7f5f0, { roughness: 0.4 });
-    rbox(0.4, 0.04, 0.32, 0.01, mat(0x39444d), 0, 0.02, 0, stand); rbox(0.34, TOP - 0.07, 0.26, 0.02, white, 0, TOP / 2, 0, stand);
-    rbox(0.5, 0.03, 0.38, 0.012, white, 0, TOP - 0.015, 0, stand);
-    const glow = rbox(0.462, 0.012, 0.342, 0.005, new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false }), 0, TOP - 0.036, 0, stand); glow.castShadow = false;
-    if (d.dock) { const w = rbox(0.3, 0.012, 0.2, 0.004, mat(0x39444d), 0, TOP + 0.045, -0.02, stand); w.rotation.x = d.dock; for (const s of [-1, 1]) rbox(0.012, 0.07, 0.05, 0.004, mat(0x39444d), s * 0.1, TOP + 0.03, -0.07, stand); }
-    else cyl(0.05, 0.056, 0.012, mat(0x39444d), 0, TOP + 0.006, 0, stand, 36);
-    const plate = new THREE.Group(); plate.position.set(0, TOP - 0.062, 0.2); plate.rotation.x = -0.6; stand.add(plate);
-    rbox(0.42, 0.115, 0.014, 0.006, mat(0x20262b, { roughness: 0.4 }), 0, 0, -0.009, plate);
-    const sign = canvasPanel(0.4, 0.1, 800, 200, plate, { transparent: true });
+    const navy = mat(0x12304c, { roughness: 0.38 }), gold = mat(0xd9c3a0, { metalness: 1, roughness: 0.24 }), light = new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false });
+    const piece = (geo, m, shadow = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; stand.add(o); return o; };
+    piece(loft(0.37, 0.29, [[0, 0.003], [0.003, 0], [0.019, 0], [0.022, 0.003]]), gold);                                   // base e rodapé de luz
+    piece(loft(0.33, 0.25, [[0.032, 0], [0.4, 0.012], [TOP - 0.075, 0.004]], 36), navy);                                   // coluna canelada, de cintura fina
+    piece(loft(0.35, 0.27, [[TOP - 0.075, 0.003], [TOP - 0.072, 0], [TOP - 0.063, 0], [TOP - 0.06, 0.003]]), gold);
+    const glow = piece(mergeGeometries([loft(0.352, 0.272, [[0.022, 0], [0.027, 0]]), loft(0.42, 0.31, [[TOP - 0.06, 0.03], [TOP - 0.046, 0]])]), light, false);   // linhas de luz no rodapé e sob o tampo
+    piece(loft(0.5, 0.385, [[TOP - 0.046, 0.008], [TOP - 0.042, 0.002], [TOP - 0.036, 0.002]]), gold);
+    piece(loft(0.5, 0.385, [[TOP - 0.036, 0.004], [TOP - 0.033, 0], [TOP - 0.006, 0], [TOP - 0.0018, 0.0018], [TOP, 0.006]]), stone);   // tampo de pedra clara
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: haloTex, color: COL[id][2], transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false })); halo.position.y = 0.006; stand.add(halo);
+    if (d.dock) {                                          // apoio inclinado da bandeja
+      const w = rbox(0.34, 0.008, 0.22, 0.0035, gold, 0, TOP + 0.047, -0.02, stand); w.rotation.x = d.dock;
+      const f = rbox(0.24, 0.085, 0.012, 0.004, navy, 0, TOP + 0.04, -0.085, stand); f.rotation.x = 0.12; rbox(0.3, 0.012, 0.014, 0.004, navy, 0, TOP + 0.006, 0.07, stand);
+    } else { cyl(0.052, 0.056, 0.007, gold, 0, TOP + 0.0035, 0, stand, 48); cyl(0.047, 0.047, 0.005, navy, 0, TOP + 0.0095, 0, stand, 48); }
+    const plate = new THREE.Group(); plate.position.set(0, TOP - 0.052, 0.222); plate.rotation.x = -0.5; stand.add(plate);
+    rbox(0.352, 0.092, 0.008, 0.0035, gold, 0, 0, -0.0055, plate); rbox(0.14, 0.03, 0.07, 0.004, navy, 0, 0, -0.04, plate);
+    const sign = canvasPanel(0.344, 0.084, 860, 210, plate, { transparent: true });
     // produto: a raiz fica na cena, em metros do mundo
     const root = new THREE.Group(), { model, balloon } = d.build(); root.add(model); scene.add(root);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(...d.box[1].clone().sub(d.box[0]).addScalar(0.03).toArray()), new THREE.MeshBasicMaterial({ visible: false })); hit.position.copy(d.box[0]).add(d.box[1]).multiplyScalar(0.5); root.add(hit);
@@ -80,9 +118,10 @@ export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox,
     root.applyMatrix4(p.home);
   }
   function drawSign(p) {
-    const g = p.sign.userData.g, W = 800, H = 200, on = p.hover || p.hold; g.clearRect(0, 0, W, H); rr(g, 4, 4, W - 8, H - 8, 26); g.fillStyle = on ? '#ffffff' : COL[p.id][0]; g.fill();
-    g.fillStyle = on ? COL[p.id][0] : '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `800 78px ${FT}`; g.fillText(p.id === 'safe' ? 'OncoSafe' : 'OncoKit', W / 2, 88);
-    g.font = `600 42px ${FT}`; g.fillText(MENU.t('takeIt'), W / 2, 156, W - 50); p.sign.userData.t.needsUpdate = true;
+    const g = p.sign.userData.g, W = 860, H = 210, on = p.hover || p.hold, l = g.createLinearGradient(0, 0, W, H); g.clearRect(0, 0, W, H); rr(g, 2, 2, W - 4, H - 4, 14);
+    l.addColorStop(0, on ? COL[p.id][0] : '#14304a'); l.addColorStop(1, on ? COL[p.id][1] : '#0b1f33'); g.fillStyle = l; g.fill();
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `800 82px ${FT}`; g.fillText(p.id === 'safe' ? 'OncoSafe' : 'OncoKit', W / 2, 90);
+    g.fillStyle = on ? '#ffffff' : '#e4d2b4'; g.fillRect(W / 2 - 34, 114, 68, 4); g.font = `600 42px ${FT}`; g.fillText(MENU.t('takeIt'), W / 2, 172, W - 50); p.sign.userData.t.needsUpdate = true;
   }
 
   // cartão com o texto da fala, acima do produto que está na mão
@@ -141,7 +180,13 @@ export function exposicao({ scene, env, targets, MENU, COL, FT, CALM, mat, rbox,
     const o = dim.material; o.opacity += ((flat ? 0.6 : 0) - o.opacity) * Math.min(1, dt * 9); dim.visible = !vr && o.opacity > 0.01; if (dim.visible) { dim.position.set(0, 0, -1.15).applyQuaternion(cq).add(_h); dim.quaternion.copy(cq); }
     if (!shown) return;
     if (flat) { _tp.set(tall ? 0 : 0.19, tall ? 0.13 : 0, -0.62).applyQuaternion(cq).add(_h); card.position.copy(_tp); card.quaternion.copy(cq); }
-    else { _tp.copy(shown.d.mid).applyMatrix4(_m.compose(shown.root.position, shown.root.quaternion, ONE)); _tp.y += shown.d.up; if (card.userData.jump) card.position.copy(_tp); else card.position.lerp(_tp, Math.min(1, dt * 8)); card.lookAt(_h); }
+    else {                                                 // acima do que o jogador vê do produto e da mão, em qualquer altura e inclinação
+      _m.compose(shown.root.position, shown.root.quaternion, ONE); let rise = -9, far = 0;
+      const see = up => { const d = Math.max(0.12, Math.hypot(_p.x - _h.x, _p.z - _h.z)); rise = Math.max(rise, (_p.y + up - _h.y) / d); far = Math.max(far, d); };
+      shown.hold.frame.getWorldPosition(_p); see(0.07);
+      for (let i = 0; i < 8; i++) { _p.set(shown.d.box[i & 1].x, shown.d.box[i >> 1 & 1].y, shown.d.box[i >> 2].z).applyMatrix4(_m); see(0); }
+      _tp.copy(shown.d.mid).applyMatrix4(_m); const k = far / Math.max(0.12, Math.hypot(_tp.x - _h.x, _tp.z - _h.z)); _tp.x = _h.x + (_tp.x - _h.x) * k; _tp.z = _h.z + (_tp.z - _h.z) * k;
+      _tp.y = _h.y + far * Math.tan(Math.min(0.7, Math.atan(rise) + CARD_GAP + Math.atan(0.135 / (far * Math.hypot(1, rise))))); if (card.userData.jump) card.position.copy(_tp); else card.position.lerp(_tp, Math.min(1, dt * 8)); card.lookAt(_h); }
     card.userData.jump = false;
   }
   return { prods, take, takeFlat, drop, dropAll, near, update, get flat() { return flat; },
