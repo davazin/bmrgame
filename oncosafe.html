@@ -68,6 +68,17 @@
   #reportModal .foot button + button { background: #e3e8ee; color: #1b2632; }
   #reportModal .score { display: inline-block; min-width: 38px; text-align: center; padding: 1px 6px; border-radius: 10px; font-weight: 700; font-size: 12.5px; }
   #reportModal .s-ok { background: #e3f5e9; color: #1b7f3b; } #reportModal .s-mid { background: #fff3dc; color: #a35a00; } #reportModal .s-bad { background: #fde5e1; color: #c62828; }
+  /* [COMPARAR] aberto x fechado */
+  #reportModal .cmpRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 4px; padding: 9px 12px; background: #eef6fc; border-left: 4px solid #005b9a; border-radius: 6px; font-size: 14px; }
+  #reportModal .cmpRow button { width: auto; margin: 0; flex: none; padding: 8px 16px; border-radius: 9px; border: 0; background: #005b9a; color: #fff; font-weight: 700; cursor: pointer; }
+  #reportModal .cmp { table-layout: fixed; } #reportModal .cmp th:first-child { width: 34%; } #reportModal .cmp th:last-child { width: 18%; }
+  #reportModal .cmp th.f { background: #e3f5e9; color: #14683d; font-size: 14px; } #reportModal .cmp th.a { background: #fdebe1; color: #9a3f1a; font-size: 14px; }
+  #reportModal .cmp th small { display: block; font-weight: 400; } #reportModal .cmp th select { width: 100%; margin-top: 4px; padding: 4px; border-radius: 6px; border: 1px solid #c9d4de; background: #fff; color: #1b2632; font-size: 12.5px; }
+  #reportModal .cmp td.v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; } #reportModal .cmp td.d { color: #5b6b7a; font-size: 13px; }
+  #reportModal .cmp i.b { display: block; height: 7px; border-radius: 4px; margin-top: 4px; min-width: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; } #reportModal .cmp i.f { background: #1f9d5b; } #reportModal .cmp i.a { background: #d9662b; }
+  #reportModal .cmpWarn { margin: 8px 0; padding: 8px 12px; background: #fff9f0; border-left: 4px solid #ef6c00; border-radius: 6px; font-size: 13.5px; }
+  @media (max-width: 600px) { #reportModal .cmpRow { flex-direction: column; align-items: stretch; } #reportModal .foot { flex-wrap: wrap; }
+    #reportModal .cmpHead th:first-child, #reportModal .cmpHead th:last-child { display: none; } #reportModal .rhead img { height: 28px; } #reportModal .cmp td, #reportModal .cmp th { padding: 5px 5px; font-size: 12.5px; } }
   #reportModal .big { display: flex; gap: 14px; align-items: center; margin: 6px 0 4px; } #reportModal .big b { font-size: 38px; }
   #reportModal .errItem { border-left: 4px solid #c62828; background: #fff6f4; border-radius: 6px; padding: 7px 10px; margin: 6px 0; font-size: 13.5px; }
   #reportModal .errItem.soft { border-color: #ef6c00; background: #fff9f0; } #reportModal .errItem .ok { color: #1b7f3b; margin-top: 3px; }
@@ -160,11 +171,12 @@
   #ctrlGuide .card { box-shadow: 0 20px 50px rgba(0,0,0,.5); border: 1px solid rgba(150,200,235,.16); border-top: 8px solid #005b9a; }
   #ctrlGuide .ok { box-shadow: 0 6px 18px rgba(46,157,90,.4); transition: transform .08s, filter .15s; } #ctrlGuide .ok:hover { filter: brightness(1.08); } #ctrlGuide .ok:active { transform: scale(.97); }
   /* [CANVA] ícones de linha gerados no Canva (máscara: herdam a cor do texto do botão) */
-  .ico::before, #vrBtn::before, #ctrlBtnUI::before, #tutRestart::before, #repBtn::before, #resetBtn::before { content: ''; display: inline-block; width: 1.25em; height: 1.25em; margin: -0.2em .45em -0.25em 0; vertical-align: middle; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+  .ico::before, #vrBtn::before, #ctrlBtnUI::before, #tutRestart::before, #repBtn::before, #cmpBtnUI::before, #resetBtn::before { content: ''; display: inline-block; width: 1.25em; height: 1.25em; margin: -0.2em .45em -0.25em 0; vertical-align: middle; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
   #vrBtn { --ico: var(--i-vr); }
   #ctrlBtnUI { --ico: var(--i-ctrl); }
   #tutRestart { --ico: var(--i-cap); }
   #repBtn { --ico: var(--i-clip); }
+  #cmpBtnUI { --ico: var(--i-shield); }
   #resetBtn { --ico: var(--i-reset); }
   /* ===================== [CANVA] menu lateral redesenhado: faixa de cabeçalho, cartões e ícones de linha do Canva ===================== */
   #ui { padding-top: 0; }
@@ -311,6 +323,7 @@
   <div id="msg"></div>
   <div class="uiRow"><button id="ctrlBtnUI">Ver controles</button><button id="tutRestart">Rever tutorial</button></div>
   <div class="uiRow"><button id="repBtn">Ver relatório</button><button id="swGame">Trocar treinamento</button></div>
+  <button id="cmpBtnUI">Comparar aberto x fechado</button>
   <button id="invBtn" style="display:none;background:#8a5a00;border-color:#b07400">Inverter conjunto (I)</button>
   <div class="uiSec" id="secOpt">Opções</div>
   <div class="opt"><span id="lblMode">Sistema</span><div class="seg" id="segMode"><button data-v="fechado">Fechado</button><button data-v="aberto">Aberto</button></div></div>
@@ -6867,7 +6880,7 @@ function drawStepFocus(g, W, k, vr, idxs, tag, info) {
 function drawProcPanel() {
   const vr = renderer.xr.isPresenting, k = P.step, id = curStep();
   const status = statusLine(), contam = contamLine();
-  const base = [vr, k, P.hint, P.allDone, MODE, LANG, R?.done, uvOn].join('|'), key = base + '|' + status + '|' + contam;
+  const base = [vr, k, P.hint, P.allDone, MODE, LANG, R?.done, uvOn, !!R?.cmp].join('|'), key = base + '|' + status + '|' + contam;
   if (key === procPanelKey) return;
   // [FPS] aspirando, purgando ou limpando, os números mudam a cada quadro: o painel 1024x600 (e a camada do Quest) era redesenhado
   // e reenviado 72x/s. Agora os números atualizam ~6x/s; mudança de passo, dica ou idioma continua imediata.
@@ -6888,7 +6901,7 @@ function drawProcPanel() {
   g.textAlign = 'left';
   const fase = STEPS[Math.min(k, STEPS.length - 1)].fase;
   const idxs = P.allDone ? [] : STEPS.map((s, i) => i).filter(i => STEPS[i].fase === fase);
-  if (P.allDone) drawReportOnPanel(g, W);              // [RELATÓRIO] resumo no painel do VR
+  if (P.allDone) R?.cmp ? drawCompareOnPanel(g, W) : drawReportOnPanel(g, W);              // [RELATÓRIO] resumo no painel do VR
   // contaminação (aerossol): em destaque no sistema aberto, zero no fechado
   if (!P.allDone) drawStepFocus(g, W, k, vr, idxs, T(isOpen() ? 'SISTEMA ABERTO' : 'SISTEMA FECHADO'),
     [[T(contam), isOpen() ? (P.contam > 0 ? '#ff8a65' : '#cfe3f2') : '#7fe0a6'], [T(status), '#ffffff']]);
@@ -7919,7 +7932,7 @@ function reportFinish() {
   R.uv = uvCounts(); R.uv.left = stains.length;
   saveReport(snapReport());                             // histórico: cada participante fica registrado
   setTimeout(() => { if (P.allDone) { setUV(true); speak(T(uvSummarySpeech()), false); } }, 2500);   // [UV] teste de fluoresceína
-  if (!renderer.xr.isPresenting) setTimeout(() => { if (P.allDone) showReport(); }, 9000);   // no VR o relatório fica no painel fixo
+  if (!renderer.xr.isPresenting) setTimeout(() => { if (P.allDone && !repEl.classList.contains('show')) showReport(); }, 9000);   // no VR o relatório fica no painel fixo
 }
 // fotografia do relatório (dados simples: vai para o histórico no navegador)
 function snapReport() {
@@ -8130,6 +8143,7 @@ function showReport(id = null) {
       ${r.perf ? `<tr><td>${T('Desempenho no óculos')}</td><td>${r.perf.avg} fps (${T('média')}) · ${r.perf.min} fps (${T('mínimo')})</td></tr>` : ''}
     </table>
     <div class="big"><span style="white-space:nowrap">${T('Nota geral')}:</span><b class="score ${scoreCls(nota)}" style="font-size:30px;padding:4px 14px">${nota ?? '—'}</b><span style="font-size:12.5px;color:#5b6b7a">${T('Como a nota é calculada: cada passo começa com 100; −8 por dica, −20 por erro e −5 por ocorrência leve (aerossol, contato, vidro). Passos pulados não contam.')}</span></div>
+    ${cmpStrip(r)}
     <h3>${T('Tempo por fase')}</h3>
     <table class="grid"><tr><th>${T('Fase')}</th><th>${T('Tempo')}</th><th>${T('Passos')}</th></tr>
       ${reportPhases(r).map(f => `<tr><td>${T(f.fase)}</td><td>${mmss2(f.t)}</td><td>${f.n}${f.skipped ? ` (${f.skipped} ${T('pulados')})` : ''}</td></tr>`).join('')}</table>
@@ -8145,6 +8159,7 @@ function showReport(id = null) {
     <table class="grid small">${reportErrors(r).map(([t, n]) => `<tr><td>${T(t)}</td><td class="${n ? 'bad' : 'good'}">${n}</td></tr>`).join('')}</table>
     <p class="uvline">${uvLineOf(r.uv)}</p>
     <div class="foot noPrint"><button id="repCsv">${T('Exportar CSV')}</button><button id="repJson">${T('Exportar JSON')}</button><button id="repPrint">${T('Imprimir / salvar PDF')}</button><button id="repSala">${T('← Voltar ao menu')}</button><button id="repClose">${T('Fechar')}</button></div>`;
+  { const b = document.getElementById('repCmp'); if (b) b.onclick = () => showCompare(r.id); }   // [COMPARAR]
   document.getElementById('repCsv').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'csv');
   document.getElementById('repJson').onclick = () => exportReport(loadReports().find(x => x.id === r.id) || r, 'json');
   repEl.classList.add('show');
@@ -8155,6 +8170,124 @@ function showReport(id = null) {
   document.getElementById('repClose').onclick = () => repEl.classList.remove('show');
 }
 repEl.addEventListener('pointerdown', ev => ev.stopPropagation());
+
+// ===================== [COMPARAR] Sistema aberto x fechado, lado a lado =====================
+// Usa os treinos concluídos que já ficam no histórico do navegador: um do sistema fechado e um do aberto.
+Object.assign(I18N, {
+  'Comparar aberto x fechado': ['Compare open vs closed', 'Comparar abierto y cerrado'], 'Sistema aberto x fechado': ['Open vs closed system', 'Sistema abierto y cerrado'],
+  'SISTEMA ABERTO X FECHADO': ['OPEN VS CLOSED SYSTEM', 'SISTEMA ABIERTO Y CERRADO'], 'Diferença': ['Difference', 'Diferencia'], 'igual': ['same', 'igual'],
+  'no aberto': ['in open', 'en el abierto'], 'Contaminação': ['Contamination', 'Contaminación'], 'Desempenho': ['Performance', 'Desempeño'],
+  'Gotículas de aerossol': ['Aerosol droplets', 'Gotitas de aerosol'], 'Gotículas fora da capela': ['Droplets outside the cabinet', 'Gotitas fuera de la cabina'],
+  'Contaminações por contato': ['Contact contaminations', 'Contaminaciones por contacto'], 'Objetos contaminados': ['Contaminated objects', 'Objetos contaminados'],
+  'Erros de técnica (quedas e assepsia)': ['Technique errors (drops and asepsis)', 'Errores de técnica (caídas y asepsia)'],
+  'Compare este treino com o do sistema aberto.': ['Compare this training with the open system one.', 'Compare este entrenamiento con el del sistema abierto.'],
+  'Compare este treino com o do sistema fechado.': ['Compare this training with the closed system one.', 'Compare este entrenamiento con el del sistema cerrado.'],
+  'Para comparar, faça também o treino no sistema aberto.': ['To compare, also complete the training in the open system.', 'Para comparar, haga también el entrenamiento en el sistema abierto.'],
+  'Para comparar, faça também o treino no sistema fechado.': ['To compare, also complete the training in the closed system.', 'Para comparar, haga también el entrenamiento en el sistema cerrado.'],
+  'Falta o treino no sistema aberto. Aperte MODO DE JOGO na mesa e faça o procedimento.': ['The open system training is missing. Press GAME MODE on the table and do the procedure.', 'Falta el entrenamiento en el sistema abierto. Presione MODO DE JUEGO en la mesa y haga el procedimiento.'],
+  'Falta o treino no sistema fechado. Aperte MODO DE JOGO na mesa e faça o procedimento.': ['The closed system training is missing. Press GAME MODE on the table and do the procedure.', 'Falta el entrenamiento en el sistema cerrado. Presione MODO DE JUEGO en la mesa y haga el procedimiento.'],
+  'Ainda não há treino concluído para comparar.': ['There is no completed training to compare yet.', 'Aún no hay un entrenamiento terminado para comparar.'],
+  'Há passos pulados: tempo e contaminação podem estar incompletos.': ['Some steps were skipped: time and contamination may be incomplete.', 'Hay pasos saltados: el tiempo y la contaminación pueden estar incompletos.'],
+  'Os dois treinos são de participantes diferentes.': ['The two trainings are from different participants.', 'Los dos entrenamientos son de participantes diferentes.'],
+  'Um treino foi no Quest e o outro no computador: o tempo não é comparável.': ['One training was on Quest and the other on the computer: times are not comparable.', 'Un entrenamiento fue en el Quest y el otro en la computadora: el tiempo no es comparable.'],
+  'sem treino': ['no training', 'sin entrenamiento'], '← Voltar ao relatório': ['← Back to report', '← Volver al informe'],
+});
+const cmpName = r => (r?.name || '').trim().toLowerCase();
+// par da comparação: o treino pedido (ou o mais recente) e, do outro sistema, o da mesma pessoa; depois, o sem passos pulados; depois, o mais próximo na data
+function cmpPair(id = null) {
+  const all = loadReports().filter(r => r.done), base = all.find(r => r.id === id) || all[0];
+  if (!base) return { f: null, a: null };
+  const rank = r => (cmpName(base) && cmpName(r) === cmpName(base) ? 0 : 2) + (r.skipped.length ? 1 : 0), gap = r => Math.abs(new Date(r.date) - new Date(base.date));
+  const other = all.filter(r => r.mode !== base.mode).sort((x, y) => rank(x) - rank(y) || gap(x) - gap(y))[0] || null;
+  return base.mode === 'aberto' ? { f: other, a: base } : { f: base, a: other };
+}
+// [grupo, rótulo, valor (null = não registrado naquele treino), é tempo?]
+const CMP_ROWS = [
+  ['Contaminação', 'Gotículas de aerossol', r => r.contam.total], ['Contaminação', 'Gotículas nas luvas', r => r.contam.gloves], ['Contaminação', 'Gotículas fora da capela', r => r.contam.escaped],
+  ['Contaminação', 'Contaminações por contato', r => r.contam.touch ?? null], ['Contaminação', 'Objetos contaminados', r => r.contam.objs ?? null],
+  ['Desempenho', 'Tempo total', r => r.total, true], ['Desempenho', 'Nota geral', r => overallScore(r)],
+  ['Desempenho', 'Dicas mostradas', r => Object.values(r.hints).reduce((x, y) => x + y, 0)], ['Desempenho', 'Erros de técnica (quedas e assepsia)', r => (r.errLog || []).filter(e => !ERR_INFO[e.k]?.[2]).length],
+];
+const cmpVal = (r, get) => r ? get(r) ?? null : null, cmpFmt = (v, time) => v === null ? '—' : time ? mmss2(v) : String(v);
+function cmpDiff(f, a, time) {
+  if (f === null || a === null) return '—';
+  const d = Math.floor(a) - Math.floor(f); return d ? `${d > 0 ? '+' : '−'}${time ? mmss2(Math.abs(d)) : Math.abs(d)} ${T('no aberto')}` : T('igual');
+}
+function cmpWarnings({ f, a }) {
+  const w = []; if (!f || !a) return w;
+  if (f.skipped.length || a.skipped.length) w.push('Há passos pulados: tempo e contaminação podem estar incompletos.');
+  if (cmpName(f) && cmpName(a) && cmpName(f) !== cmpName(a)) w.push('Os dois treinos são de participantes diferentes.');
+  if (f.vr !== a.vr) w.push('Um treino foi no Quest e o outro no computador: o tempo não é comparável.');
+  return w;
+}
+const cmpWhen = r => { const k = new Date(r.date); return `${k.toLocaleDateString()} ${k.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
+function cmpStrip(r) {                                   // faixa dentro do relatório de um treino concluído
+  if (!r.done) return '';
+  const p = cmpPair(r.id), falta = r.mode === 'aberto' ? 'fechado' : 'aberto', has = p.f && p.a;
+  return `<div class="cmpRow noPrint"><span>${T(has ? `Compare este treino com o do sistema ${falta}.` : `Para comparar, faça também o treino no sistema ${falta}.`)}</span>${has ? `<button id="repCmp">${T('Comparar aberto x fechado')}</button>` : ''}</div>`;
+}
+function showCompare(id = null, pair = cmpPair(id)) {
+  const { f, a } = pair, all = loadReports().filter(r => r.done);
+  if (!f && !a) { setHint('Ainda não há treino concluído para comparar.', 2500); return; }
+  const back = (id !== null && all.find(r => r.id === id)) || f || a;
+  const head = (r, cls, mode) => { const list = all.filter(x => x.mode === mode);
+    return `<th class="${cls}">${T(mode === 'aberto' ? 'Sistema aberto' : 'Sistema fechado')}<small>${r ? `${esc(r.name || T('sem nome'))} · ${cmpWhen(r)}<br>${r.vr ? 'Meta Quest' : T('Computador (mouse)')} · ${r.steps.length} ${T('Passos').toLowerCase()}` : T('sem treino')}</small>
+      ${list.length > 1 ? `<select class="noPrint" id="cmpSel_${cls}">${list.map(x => `<option value="${x.id}" ${x.id === r?.id ? 'selected' : ''}>${esc(x.name || T('sem nome'))} · ${cmpWhen(x)}</option>`).join('')}</select>` : ''}</th>`; };
+  const row = (lab, vf, va, time) => { const m = Math.max(vf || 0, va || 0), cell = (v, c) => `<td class="v">${cmpFmt(v, time)}${v !== null && m > 0 ? `<i class="b ${c}" style="width:${v / m * 100}%${v ? '' : ';min-width:0'}"></i>` : ''}</td>`;
+    return `<tr><td>${T(lab)}</td>${cell(vf, 'f')}${cell(va, 'a')}<td class="d">${cmpDiff(vf, va, time)}</td></tr>`; };
+  const table = rows => `<table class="cmp"><tr><th></th><th class="f">${T('Fechado')}</th><th class="a">${T('Aberto')}</th><th>${T('Diferença')}</th></tr>${rows}</table>`;
+  const group = g => CMP_ROWS.filter(x => x[0] === g).map(([, lab, get, time]) => row(lab, cmpVal(f, get), cmpVal(a, get), time)).join('');
+  // fases dos dois sistemas; a que só existe no aberto entra depois da fase que a antecede
+  const pf = f ? reportPhases(f) : [], pa = a ? reportPhases(a) : [], names = pf.map(x => x.fase);
+  pa.forEach((x, k) => { if (!names.includes(x.fase)) names.splice(k ? names.indexOf(pa[k - 1].fase) + 1 : 0, 0, x.fase); });
+  const falta = !f ? 'fechado' : !a ? 'aberto' : '';
+  document.getElementById('reportCard').innerHTML = `
+    <div class="rhead"><div><h2>${T('Sistema aberto x fechado')}</h2><p class="lead">BMR Medical · ${T('Treinamento OncoSafe')}</p></div>
+      <img src="${window.BMR_LOGO || ''}" alt="" onerror="this.remove()"></div>
+    <table class="cmp cmpHead"><tr><th></th>${head(f, 'f', 'fechado')}${head(a, 'a', 'aberto')}<th></th></tr></table>
+    ${falta ? `<p class="cmpWarn">${T(`Para comparar, faça também o treino no sistema ${falta}.`)}</p>` : ''}
+    ${cmpWarnings(pair).map(w => `<p class="cmpWarn">${T(w)}</p>`).join('')}
+    <h3>${T('Contaminação')}</h3>${table(group('Contaminação'))}
+    <h3>${T('Desempenho')}</h3>${table(group('Desempenho'))}
+    <h3>${T('Tempo por fase')}</h3>${table(names.map(n => row(n, pf.find(x => x.fase === n)?.t ?? null, pa.find(x => x.fase === n)?.t ?? null, true)).join(''))}
+    <div class="foot noPrint"><button id="cmpCsv">${T('Exportar CSV')}</button><button id="cmpPrint">${T('Imprimir / salvar PDF')}</button><button id="cmpBack">${T('← Voltar ao relatório')}</button><button id="cmpClose">${T('Fechar')}</button></div>`;
+  repEl.classList.add('show');
+  for (const k of ['f', 'a']) { const sel = document.getElementById('cmpSel_' + k); if (sel) sel.onchange = e => showCompare(id, { ...pair, [k]: all.find(r => r.id === +e.target.value) }); }
+  document.getElementById('cmpCsv').onclick = () => exportCompare(pair, names, pf, pa);
+  document.getElementById('cmpPrint').onclick = () => window.print();
+  document.getElementById('cmpBack').onclick = () => showReport(back.id);
+  document.getElementById('cmpClose').onclick = () => repEl.classList.remove('show');
+}
+function exportCompare({ f, a }, names, pf, pa) {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, num = (v, time) => v === null ? '' : time ? Math.floor(v) : v, col = fn => [f ? fn(f) : '', a ? fn(a) : ''];
+  const rows = [['', T('Sistema fechado'), T('Sistema aberto')], [T('Participante'), ...col(r => r.name || '')], [T('Data'), ...col(r => new Date(r.date).toLocaleString())],
+    [T('Plataforma'), ...col(r => r.vr ? 'Meta Quest' : 'PC')], [T('Passos pulados'), ...col(r => r.skipped.length)], []];
+  for (const [, lab, get, time] of CMP_ROWS) rows.push([T(lab) + (time ? ' (s)' : ''), num(cmpVal(f, get), time), num(cmpVal(a, get), time)]);
+  rows.push([], [T('Tempo por fase') + ' (s)']);
+  for (const n of names) rows.push([T(n), ...[pf, pa].map(l => num(l.find(x => x.fase === n)?.t ?? null, true))]);
+  downloadFile(`oncosafe-aberto-x-fechado-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`, '\ufeff' + rows.map(x => x.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+function drawCompareOnPanel(g, W) {                     // mesma comparação no painel fixo do VR (botão sob o relatório final)
+  const { f, a } = R.cmp, F = 'system-ui, sans-serif', X = [24, 500, 756], CW = 244, H0 = 190, RH = 38;
+  const box = (x, y, w, h, fill, rad = 12) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill(); };
+  const hg = g.createLinearGradient(0, 0, W, 0); hg.addColorStop(0, '#14804a'); hg.addColorStop(1, '#b5531f');
+  g.fillStyle = hg; g.beginPath(); g.roundRect(4, 4, W - 8, 84, [28, 28, 0, 0]); g.fill();
+  drawIco(g, 'shield', 28, 24, 44, '#ffffff'); g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `bold 38px ${F}`; g.fillText(T('SISTEMA ABERTO X FECHADO'), 90, 60, W - 120);
+  [[f, 'Fechado', '#1a8f53'], [a, 'Aberto', '#b5531f']].forEach(([r, n, c], k) => { const x = X[k + 1], y0 = 118;
+    box(x, y0, CW, 64, c); g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = `bold 26px ${F}`; g.fillText(T(n).toUpperCase(), x + CW / 2, y0 + 29, CW - 16);
+    g.font = `18px ${F}`; g.fillText(r ? cmpWhen(r) : T('sem treino'), x + CW / 2, y0 + 53, CW - 16); });
+  CMP_ROWS.forEach(([grp, lab, get, time], n) => { const y = H0 + n * RH + (grp === 'Desempenho' ? 8 : 0), v = [cmpVal(f, get), cmpVal(a, get)], m = Math.max(v[0] || 0, v[1] || 0);
+    if (n % 2 === 0) box(18, y, W - 36, RH - 2, 'rgba(255,255,255,0.055)', 8);
+    g.textAlign = 'left'; g.fillStyle = '#e8edf2'; g.font = `23px ${F}`; g.fillText(T(lab), 34, y + 26, X[1] - 50);
+    v.forEach((val, k) => { const x = X[k + 1]; if (k ? !a : !f) return;
+      if (val > 0) { g.globalAlpha = 0.55; box(x, y + 4, Math.max(6, CW * val / m), RH - 10, k ? '#d9662b' : '#1f9d5b', 6); g.globalAlpha = 1; }
+      g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = `bold 25px ${F}`; g.fillText(cmpFmt(val, time), x + CW / 2, y + 27, CW - 16); }); });
+  g.textAlign = 'left';
+  const falta = !f ? 1 : !a ? 2 : 0, warn = cmpWarnings(R.cmp)[0], yW = H0 + CMP_ROWS.length * RH + 16;
+  if (falta) { box(X[falta], H0, CW, CMP_ROWS.length * RH + 6, 'rgba(16,22,30,0.9)');
+    drawFitted(g, fitLines(g, [T(`Falta o treino no sistema ${falta === 1 ? 'fechado' : 'aberto'}. Aperte MODO DE JOGO na mesa e faça o procedimento.`)], CW - 28, 300, 28, 20), X[falta] + 14, H0 + 16, 300, CW - 28, ['#ffcc80']); }
+  if (warn) { drawIco(g, 'shield', 28, yW + 2, 28, '#ffcc80'); g.fillStyle = '#ffcc80'; g.font = `21px ${F}`; g.fillText(T(warn), 66, yW + 24, W - 96); }
+}
 
 // ===================== [UV] Teste com fluoresceína: luz UV revela onde houve respingo =====================
 // Cada gotícula de aerossol (sistema aberto) fica registrada onde terminou: bancada, chão, luvas ou no ar fora
@@ -8302,6 +8435,7 @@ segLang.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.datase
 swVoice.onchange = () => { setVoice(swVoice.checked); };
 document.getElementById('swUV').onchange = e => setUV(e.target.checked);              // [UV]
 document.getElementById('repBtn').onclick = () => showReport();                     // [RELATÓRIO]
+document.getElementById('cmpBtnUI').onclick = () => showCompare();                  // [COMPARAR]
 document.getElementById('stPrev').onclick = () => jumpTo(P.step - 1);              // [PASSOS]
 document.getElementById('stNext').onclick = () => { if (!P.allDone) jumpTo(P.step + 1); };
 document.getElementById('stSel').onchange = e => jumpTo(+e.target.value);
@@ -8315,7 +8449,7 @@ function syncMenu() {
   { const sel = document.getElementById('stSel'), key = MODE + LANG;                 // [PASSOS] lista de passos
     if (sel.dataset.k !== key) { sel.dataset.k = key; sel.innerHTML = STEPS.filter(st => st.id !== 'fim').map((st, k) => `<option value="${k}">${k + 1}. ${T(st.vr)}</option>`).join(''); }
     if (document.activeElement !== sel) sel.value = String(Math.min(P.step, STEPS.length - 1)); }
-  const txt = { uiTitle: 'Treinamento OncoSafe', secOpt: 'Opções', lblMode: 'Sistema', lblLang: 'Idioma', lblVoice: 'Narração', lblGuide: 'Setas-guia', lblUV: 'Luz UV (fluoresceína)', repBtn: 'Ver relatório', swGame: 'Trocar treinamento', ctrlBtnUI: 'Ver controles', tutRestart: 'Rever tutorial' };
+  const txt = { uiTitle: 'Treinamento OncoSafe', secOpt: 'Opções', lblMode: 'Sistema', lblLang: 'Idioma', lblVoice: 'Narração', lblGuide: 'Setas-guia', lblUV: 'Luz UV (fluoresceína)', repBtn: 'Ver relatório', cmpBtnUI: 'Comparar aberto x fechado', swGame: 'Trocar treinamento', ctrlBtnUI: 'Ver controles', tutRestart: 'Rever tutorial' };
   for (const [id, t] of Object.entries(txt)) { const el = document.getElementById(id); if (el) el.textContent = T(t); }
   document.title = `${T('Treinamento OncoSafe')} – ${T('Capela de Fluxo Laminar')}`;   // [IDIOMA] título da aba
   const rb = document.getElementById('resetBtn'); if (!rb.classList.contains('confirm')) rb.textContent = T('Reiniciar itens');
@@ -8505,32 +8639,55 @@ for (let i = 0; i < 2; i++) {
   line.visible = false; line.frustumCulled = false; c.add(line); SALA.lines[i] = line;
   c.addEventListener('selectstart', () => salaPress(i));
 }
+// [COMPARAR] segundo botão, logo abaixo: alterna o painel entre o relatório e a comparação aberto x fechado
+const cmpCv = document.createElement('canvas'); cmpCv.width = 1100; cmpCv.height = 190;
+const cmpTex = new THREE.CanvasTexture(cmpCv); cmpTex.colorSpace = THREE.SRGBColorSpace; cmpTex.anisotropy = 8;
+const cmpBtn = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.076), new THREE.MeshBasicMaterial({ map: cmpTex, transparent: true, toneMapped: false })); cmpBtn.visible = false; cmpBtn.userData.noEnv = true; scene.add(cmpBtn);
+const CMPB = { key: '', hot: false, t: 0, inside: [true, true] };
+function drawCmpBtn() {
+  const key = [LANG, CMPB.hot, !!R?.cmp].join(); if (key === CMPB.key) return; CMPB.key = key;
+  const c = cmpCv.getContext('2d'), W = 1100, H = 190, hot = CMPB.hot; c.clearRect(0, 0, W, H); c.beginPath(); c.roundRect(8, 8, W - 16, H - 16, 44);
+  c.fillStyle = hot ? '#ffffff' : '#14804a'; c.fill(); c.strokeStyle = hot ? '#14804a' : '#8ff0b8'; c.lineWidth = 9; c.stroke();
+  c.fillStyle = hot ? '#0f5f37' : '#ffffff'; c.font = 'bold 76px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(T(R?.cmp ? 'Ver relatório' : 'Comparar aberto x fechado'), W / 2, H / 2 + 4, W - 90); cmpTex.needsUpdate = true;
+}
+function toggleCmp(i) {                                    // a pinça chega por dois caminhos (selectstart e grab): o intervalo evita alternar duas vezes
+  if (performance.now() - CMPB.t < 500) return; CMPB.t = performance.now();
+  R.cmp = R.cmp ? null : cmpPair(); fx('button', null, [i]);
+}
 function salaPress(i) {                                    // gatilho ou pinça apontando para o botão (vem antes de pegar um item)
-  if (SALA.going || !salaBtn.visible || performance.now() - SALA.t < 800 || held[i] || !salaRay(i)) return false;
+  if (SALA.going || !salaBtn.visible || performance.now() - SALA.t < 800 || held[i]) return false;
+  if (salaRay(i, cmpBtn)) { toggleCmp(i); return true; }   // [COMPARAR]
+  if (!salaRay(i)) return false;
   fx('button', null, [i]); goSala(); return true;
 }
-function salaRay(i) {                                      // o raio do controle (ou da mão) aponta para o botão?
+function salaRay(i, alvo = salaBtn) {                                      // o raio do controle (ou da mão) aponta para o botão?
   const c = renderer.xr.getController(i); if (!c.visible) return null; c.updateWorldMatrix(true, false);
   SALA.ray.ray.origin.setFromMatrixPosition(c.matrixWorld); SALA.ray.ray.direction.set(0, 0, -1).transformDirection(c.matrixWorld);
-  return SALA.ray.intersectObject(salaBtn)[0] || null;
+  return SALA.ray.intersectObject(alvo)[0] || null;
 }
 const _sb = new THREE.Vector3();
 function updateSala() {
-  const on = renderer.xr.isPresenting && P.allDone && !jumping; SALA.hot = -1; for (const l of SALA.lines) l.visible = false;
-  if (on !== salaBtn.visible) { salaBtn.visible = on; SALA.t = performance.now(); SALA.inside = [true, true]; }
+  const on = renderer.xr.isPresenting && P.allDone && !jumping; SALA.hot = -1; CMPB.hot = false; for (const l of SALA.lines) l.visible = false;
+  if (on !== salaBtn.visible) { salaBtn.visible = cmpBtn.visible = on; SALA.t = performance.now(); SALA.inside = [true, true]; CMPB.inside = [true, true]; }
   if (on) {
     const s = panel.scale.y;
     salaBtn.quaternion.copy(panel.quaternion); salaBtn.position.set(0, -0.387 / 2 * s - 0.052, 0.012).applyQuaternion(panel.quaternion).add(panel.position); salaBtn.updateMatrixWorld();
+    cmpBtn.quaternion.copy(panel.quaternion); cmpBtn.position.set(0, -0.387 / 2 * s - 0.138, 0.012).applyQuaternion(panel.quaternion).add(panel.position); cmpBtn.updateMatrixWorld();   // [COMPARAR]
     for (let i = 0; i < 2; i++) {
       if (!sources[i] || held[i]) continue;
       const h = salaRay(i); if (h) { SALA.hot = i; SALA.lines[i].visible = true; SALA.lines[i].scale.z = h.distance; }
+      const hc = !h && salaRay(i, cmpBtn); if (hc) { CMPB.hot = true; SALA.lines[i].visible = true; SALA.lines[i].scale.z = hc.distance; }
       const g = glovesCtrl[i], j = isHand[i] && hands[i].joints['index-finger-tip'], ok = isHand[i] ? !!j : !!(g.tipLocal && g.group.visible); if (!ok) continue;
       if (isHand[i]) j.getWorldPosition(_sb); else g.group.localToWorld(_sb.copy(g.tipLocal));
+      const pc = cmpBtn.worldToLocal(_sb.clone()), inC = Math.abs(pc.x) < 0.22 && Math.abs(pc.y) < 0.038 && Math.abs(pc.z) < 0.018;
+      if (inC && !CMPB.inside[i] && performance.now() - SALA.t > 800) toggleCmp(i); CMPB.inside[i] = inC;
       salaBtn.worldToLocal(_sb); const inside = Math.abs(_sb.x) < 0.22 && Math.abs(_sb.y) < 0.038 && Math.abs(_sb.z) < 0.018;
       if (inside && !SALA.inside[i] && performance.now() - SALA.t > 800) { fx('button', null, [i]); goSala(); } SALA.inside[i] = inside;
     }
   }
   salaBtn.scale.setScalar(SALA.hot >= 0 ? 1.05 : 1); drawSala();
+  cmpBtn.scale.setScalar(CMPB.hot ? 1.05 : 1); if (on) drawCmpBtn();
 }
 drawSala();
 
