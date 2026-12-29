@@ -1,7 +1,8 @@
-// Ambiente do EZmesh Sling na sala do menu: canto de centro cirúrgico com mesa coberta por campo, foco de teto e tela na parede.
-// Poucas peças de propósito (pedido de Dava em 29/12/2026: estava cheio demais). As agulhas ficam só no pedestal (produtos.js).
+// Ambiente do EZmesh Sling na sala do menu: canto de centro cirúrgico com mesa coberta por campo, mesa de instrumentais, foco de teto e tela na parede.
+// Poucas peças de propósito (pedido de Dava em 29/12/2026: estava cheio demais, mas a mesa com os instrumentos fica). As agulhas de pegar na mão estão no pedestal (produtos.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { geoInstrumento } from './produtos-modelos.js';
 
 /** g: grupo da estação, no centro da mesa cirúrgica (pés para -z). Devolve a lâmpada do foco; as peças da parede são fixas da sala (env). */
 export function centroCirurgico({ g, env, ROOM, FT, mat, metal, put, rbox, cyl, tube, plane, tex }) {
@@ -34,6 +35,16 @@ export function centroCirurgico({ g, env, ROOM, FT, mat, metal, put, rbox, cyl, 
   };
   campo(0.3, 0.71, 0.885, 0.42, 8, 0.013, 0x3a78b0, 0, -0.24); campo(0.31, 0.3, 0.892, 0.17, 9, 0.008, 0x6fb0c9, 0, -0.42);
   rbox(0.4, 0.075, 0.26, 0.035, mat(0xf4f7f8, { roughness: 0.9 }), 0, 0.895, 0.76, g);
+
+  // mesa de instrumentais, perto de quem chega: agulhas EZmesh, tela e cuba
+  const m = new THREE.Group(); m.position.set(0.8, 0, -0.45); m.rotation.y = 0.75; g.add(m);
+  rbox(0.5, 0.03, 0.06, 0.01, inox, 0, 0.05, -0.12, m); rbox(0.06, 0.03, 0.36, 0.01, inox, -0.22, 0.05, 0, m); cyl(0.016, 0.016, 0.8, inox, -0.22, 0.45, -0.12, m); rbox(0.24, 0.02, 0.03, 0.006, inox, -0.11, 0.845, -0.12, m);
+  for (const [x, z] of [[0.22, -0.12], [-0.22, -0.13], [-0.22, 0.16]]) cyl(0.022, 0.022, 0.02, escuro, x, 0.022, z, m).rotation.z = Math.PI / 2;
+  rbox(0.56, 0.016, 0.4, 0.007, inox, 0, 0.862, 0, m); rbox(0.52, 0.006, 0.36, 0.003, pano(0x2f8f9a), 0, 0.872, 0, m);
+  const cabo = mat(0xd81b7e, { roughness: 0.24 }), agulha = (lc, esp, x, z, ry) => { const o = new THREE.Group(); o.position.set(x, 0.89, z); o.rotation.set(-Math.PI / 2, 0, ry, 'YXZ'); o.scale.setScalar(0.001); m.add(o); put(geoInstrumento(lc + '_needle', esp), inox, 0, 0, 0, o); put(mergeGeometries([geoInstrumento(lc + '_handleA', esp), geoInstrumento(lc + '_handleB', esp)]), cabo, 0, 0, 0, o); };
+  agulha('heli', true, -0.2, 0.03, 0); agulha('heli', false, -0.11, 0.03, 0); agulha('curva', false, 0.1, 0.03, 0);
+  lathe([[0.001, 0.004], [0.03, 0.004], [0.045, 0.03], [0.05, 0.034], [0.046, 0.034], [0.032, 0.007], [0.001, 0.007]], inox, 0.2, 0.874, -0.1, m);
+  rbox(0.011, 0.001, 0.26, 0.0004, mat(0xeaf4fa, { roughness: 0.6 }), 0.0, 0.8765, 0.06, m);
 
   // foco de teto: cúpula, braço articulado e lentes; as lentes são a lâmpada que acende. Sem sombra: ela manchava a parede atrás
   const lamp = new THREE.MeshBasicMaterial({ color: 0xa9aca6, toneMapped: false }), H = ROOM.H;
