@@ -1043,6 +1043,7 @@ const I18N = {
   'Bexiga íntegra: pode seguir.': ['Bladder intact: you may proceed.', 'Vejiga íntegra: puede continuar.'],
   'Tesoura, pinça, porta-agulha e seringa': ['Scissors, forceps, needle holder and syringe', 'Tijera, pinza, portaagujas y jeringa'], 'O gatilho aciona. Solte com o botão lateral': ['The trigger works them. Let go with the side button', 'El gatillo los acciona. Suelte con el botón lateral'],
   'Para soltar o instrumento, aperte e solte o botão lateral.': ['To let go of the instrument, press and release the side button.', 'Para soltar el instrumento, apriete y suelte el botón lateral.'],
+  'Aperte A ou X para trocar a pega.': ['Press A or X to change your grip.', 'Pulse A o X para cambiar el agarre.'], 'Trocar a pega': ['Change grip', 'Cambiar el agarre'], 'Botão A ou X, com a agulha, o bisturi ou o cistoscópio na mão': ['A or X button, with the needle, scalpel or cystoscope in hand', 'Botón A o X, con la aguja, el bisturí o el cistoscopio en la mano'],
   'Aperte o gatilho para empurrar o êmbolo.': ['Press the trigger to push the plunger.', 'Apriete el gatillo para empujar el émbolo.'],
   'Aperte e solte o gatilho para abrir a tesoura no tecido.': ['Press and release the trigger to open the scissors in the tissue.', 'Apriete y suelte el gatillo para abrir la tijera en el tejido.'],
   'Mantenha o gatilho apertado para a tesoura ficar fechada.': ['Keep the trigger pressed so the scissors stay closed.', 'Mantenga el gatillo apretado para que la tijera quede cerrada.'],
@@ -1376,7 +1377,7 @@ const LC = {
 };
 // Pose final (agulha já na incisão vaginal) calculada contra os ossos, para a esquerda da paciente; a direita é o espelho.
 const POSES = {
-  TO: { lc: 'heli', espelhoE: true, s: [-0.9871, -0.0991, -0.0992, 0.0771, 9.3564, 34.9795, 58.1391], ganho: 1.7, pele: [48, -1, 32], vag: [3, -38, 18] },
+  TO: { lc: 'heli', espelhoE: true, s: [-0.9871, -0.0991, -0.0992, 0.0771, 9.3564, 34.9795, 58.1391], ganho: 2.5, pele: [48, -1, 32], vag: [3, -38, 18] },
   RP: { lc: 'curva', espelhoE: false, s: [-0.7849, -0.1775, 0.5835, 0.1092, 9.0228, 147.2087, -26.4992], ganho: 1.1, pele: [20, 46, -44], vag: [3, -38, 18] },
 };
 // Percurso: trajeto da agulha na pelve (pontos), eixo do giro e o ângulo que leva a ponta à pele.
@@ -2089,9 +2090,10 @@ function forcarPasso() {                                                      //
 function irPara(n) { if (J.via === null) return; n = Math.max(0, Math.min(J.P.length, n)); if (n < J.passo || J.fim) iniciarVia(J.via); jumping = true; let g = 0; while (J.passo < n && !J.fim && g++ < 40) forcarPasso(); jumping = false; posicionarAgulhas(); }
 
 // ---------- agulha presa ao trajeto ----------
+const _pA = new THREE.Vector3(), _qA = new THREE.Quaternion();
 function posicionarAgulhas() {
   if (!J.via) return;
-  for (const l of NEUTRO) { const a = J.ag[l]; if (!a.on) continue; const it = agDe(J.via, l), d = it.userData.agulha; it.updateMatrixWorld(true); _m.copy(it.matrixWorld).invert().multiply(d.matrixWorld).invert(); _m2.copy(pel.matrixWorld).multiply(PERC[J.via][l].pose(a.u)).multiply(_m); _m2.decompose(it.position, it.quaternion, _v); it.updateMatrixWorld(true); }
+  for (const l of NEUTRO) { const a = J.ag[l]; if (!a.on) continue; const it = agDe(J.via, l), d = it.userData.agulha; it.updateMatrixWorld(true); _m.copy(it.matrixWorld).invert().multiply(d.matrixWorld).invert(); _m2.copy(pel.matrixWorld).multiply(PERC[J.via][l].pose(a.u)).multiply(_m); _m2.decompose(it.position, it.quaternion, _v); if (a.de) { const e = a.ez * a.ez * (3 - 2 * a.ez); it.position.lerpVectors(a.de.p, _pA.copy(it.position), e); it.quaternion.slerpQuaternions(a.de.q, _qA.copy(it.quaternion), e); } it.updateMatrixWorld(true); }
 }
 function avancarAgulha(l, du) {
   const a = J.ag[l], st = passoAtual(), u0 = a.u; a.u = Math.min(1, Math.max(0, a.u + du)); posicionarAgulhas();
@@ -2106,7 +2108,7 @@ function atualizarEtapa(dt) {
   if (st.modo === 'tocar') { for (let i = 0; i < 2; i++) { const p = palmaMundo(i); if (p && p.distanceTo(w) < al.r) dentro = true; } if (PC.on) dentro = true; }
   else if (st.modo === 'agulha' || st.modo === 'retira') {
     const it = TOOL[st.tool], a = J.ag[st.lado], outra = agDe(J.via, st.lado === 'E' ? 'D' : 'E');
-    if (!a.on) { if (it.userData.dono >= 0) { J.perto = ondeEsta(it).distanceTo(w); if (J.perto < al.r) { a.on = true; a.u = 0; a.seg = null; posicionarAgulhas(); SFX.trava(w); vibraTodas(0.7, 60); } }
+    if (!a.on) { if (it.userData.dono >= 0) { J.perto = ondeEsta(it).distanceTo(w); if (J.perto < al.r) { a.on = true; a.u = 0; a.seg = null; a.de = { p: it.position.clone(), q: it.quaternion.clone() }; a.ez = 0; SFX.trava(w); vibraTodas(0.7, 60); } }
       if (outra.userData.dono >= 0 && outra.userData.dono < 2 && !J.ag[st.lado === 'E' ? 'D' : 'E'].on && ondeEsta(outra).distanceTo(w) < 0.045) aviso('Agulha do lado trocado', 'Lado trocado: use a agulha do outro lado.'); }
     else if (PC.on) avancarAgulha(st.lado, (st.modo === 'agulha' ? 1 : -1) * dt * 0.3);
     else if (it.userData.dono >= 0 && it.userData.dono < 2) girarComMao(it, it.userData.dono, st, dt);
@@ -2137,8 +2139,8 @@ function girarComMao(it, i, st, dt) {
   const ax = _v.copy(P.eixoL).transformDirection(pel.matrixWorld), c = local(P.centroL);
   if (!a.seg || a.seg.i !== i) { a.seg = { i, q: h.q.clone(), p: h.p.clone(), forca: 0 }; const r = h.p.clone().sub(c); a.seg.ax = r.dot(ax); a.seg.r = r.addScaledVector(ax, -a.seg.ax).length(); return; }
   const dq = h.q.clone().multiply(a.seg.q.clone().invert()); if (dq.w < 0) { dq.x *= -1; dq.y *= -1; dq.z *= -1; dq.w *= -1; }
-  const tw = 2 * Math.atan2(dq.x * ax.x + dq.y * ax.y + dq.z * ax.z, dq.w), r0 = a.seg.p.clone().sub(c), r1 = h.p.clone().sub(c); r0.addScaledVector(ax, -r0.dot(ax)); r1.addScaledVector(ax, -r1.dot(ax));
-  const raio = r0.length(), orb = raio > 0.03 ? Math.atan2(r0.clone().cross(r1).dot(ax), r0.dot(r1)) : 0, pOrb = P.via === 'TO' ? 0.15 : 0.55, dth = (tw * (1 - pOrb) + orb * pOrb) * P.ganho;
+  const em = v => 2 * Math.atan2(dq.x * v.x + dq.y * v.y + dq.z * v.z, dq.w), te = em(ax), tb = P.via === 'TO' ? em(_v2.set(0, isHand[i] ? 0 : -1, isHand[i] ? -1 : 0).applyQuaternion(h.q)) : 0, tw = Math.abs(tb) > Math.abs(te) ? tb : te, r0 = a.seg.p.clone().sub(c), r1 = h.p.clone().sub(c); r0.addScaledVector(ax, -r0.dot(ax)); r1.addScaledVector(ax, -r1.dot(ax));
+  const raio = r0.length(), orb = raio > 0.03 ? Math.atan2(r0.clone().cross(r1).dot(ax), r0.dot(r1)) : 0, dth = (P.via === 'TO' ? tw : tw * orb > 0 ? (Math.abs(tw) > Math.abs(orb) ? tw : orb) : tw + orb) * P.ganho;   // helicoidal: rolar o punho; curva: baixar o cabo, girando ou levando a mão
   a.seg.q.copy(h.q); a.seg.p.copy(h.p); let du = -dth / P.tE; du = Math.max(-1.3 * dt, Math.min(1.3 * dt, du)); if (Math.abs(du) > 0.002) vibra(i, 0.12, 15);
   const rh = h.p.clone().sub(c), xh = rh.dot(ax); rh.addScaledVector(ax, -xh); const rl = rh.length(), desv = rh.multiplyScalar((rl - a.seg.r) / Math.max(1e-4, rl)).addScaledVector(ax, xh - a.seg.ax), dv = desv.length();   // quanto a mão saiu do círculo da agulha
   if (dv > 0.12) { a.seg.forca += dt; if (a.seg.forca > 0.7) { a.seg.forca = -3; vibra(i, 0.9, 160); aviso('Agulha forçada fora da curva', 'Não force a agulha: acompanhe a curva, girando o punho.', true); } } else a.seg.forca = Math.min(0, a.seg.forca + dt);
@@ -2176,7 +2178,7 @@ for (let i = 0; i < 2; i++) {
   const h = renderer.xr.getHand(i); rig.add(h); hands[i] = h; glovesHand[i] = new GloveHand(rig); const an = new THREE.Object3D(); rig.add(an); anchors[i] = an;
   const l = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.0024, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4fd1ff, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false })); l.visible = false; l.frustumCulled = false; c.add(l); raios[i] = l;
 }
-const perto = [null, null];                                                    // item que cada mão pegaria agora
+const botA = [false, false], perto = [null, null];                                                    // item que cada mão pegaria agora
 const ancora = i => isHand[i] ? anchors[i] : ctrlPalm[i];
 function palmaMundo(i) { if (!renderer.xr.isPresenting || !sources[i]) return null; return ancora(i).getWorldPosition(new THREE.Vector3()); }
 function maoMundo(i) { if (!sources[i]) return null; const a = ancora(i); return { p: a.getWorldPosition(new THREE.Vector3()), q: a.getWorldQuaternion(new THREE.Quaternion()) }; }
@@ -2191,7 +2193,7 @@ function pegar(i, modo) {
   if (!J.via || J.fim) return; const it = maisPerto(i); if (!it) return;
   if (passoAtual()?.id === 'luvas') { dica('Primeiro calce as luvas estéreis.', 2500); return; }
   const age = AGE.has(it.userData.id); if (age && (modo === 'gatilho' || isHand[i])) { modo = 'preso'; if (!isHand[i] && !J.visto.has('preso')) { J.visto.add('preso'); dica('Para soltar o instrumento, aperte e solte o botão lateral.', 4000); } }   // o gatilho aciona estes itens: ficam na mão até o botão lateral
-  soltarDono(it); held[i] = it; grabMode[i] = modo; const u = it.userData; u.dono = i; u.volta = null; u.arm = false; u.des = it.position.clone(); u.desQ = it.quaternion.clone(); u.desK = 0; maoAg[i] = null;
+  soltarDono(it); held[i] = it; grabMode[i] = modo; const u = it.userData; u.dono = i; u.volta = null; u.arm = false; u.des = it.position.clone(); u.desQ = it.quaternion.clone(); u.desK = 0; escolherPega(i, it, 0); if (u.pegas.length > 1 && !isHand[i] && !J.visto.has('troca')) { J.visto.add('troca'); dica('Aperte A ou X para trocar a pega.', 4000); }
   for (const l of NEUTRO) if (J.ag[l].on && agDe(J.via, l) === it) J.ag[l].seg = null; gloveFlash[i] = 1; vibra(i, 0.6, 40); SFX.pegar(it.position, u.fis);
 }
 function largar(i) { const it = held[i]; grabMode[i] = null; if (!it) return; held[i] = null; it.userData.dono = -1; SFX.soltar(it.position, it.userData.fis); if (!presa(it)) devolver(it); }
@@ -2205,21 +2207,18 @@ function atualizarItens(dt) {
     else if (u.volta) { const o = u.volta; o.t = Math.min(1, o.t + dt * 2.6); const e = o.t * o.t * (3 - 2 * o.t); it.position.lerpVectors(o.p, u.vaga.p, e); it.position.y += Math.sin(e * Math.PI) * 0.06; it.quaternion.slerpQuaternions(o.q, u.vaga.q, e); if (o.t >= 1) u.volta = null; }
     it.updateMatrixWorld(true);
   }
+  for (const l of NEUTRO) { const a = J.ag[l]; if (a.de && ((a.ez = Math.min(1, a.ez + dt * 3.5)) >= 1 || !a.on)) a.de = null; }
   posicionarAgulhas(); acionar(dt); luvaNoCabo(dt);
 }
-const maoAg = [null, null], qG = new THREE.Quaternion();
-function luvaNoCabo(dt) {                                                    // com a agulha no trajeto, a luva fica desenhada no cabo, na mesma pega
+const qG = new THREE.Quaternion();
+function luvaNoCabo(dt) {                                                    // com a agulha no trajeto, a luva fica no cabo, na pega mais próxima da mão real, e rola junto com ela
   for (let i = 0; i < 2; i++) {
     const g = (isHand[i] ? glovesHand[i] : glovesCtrl[i]).group, it = held[i]; _v.set(0, 0, 0); qG.identity();
     if (it && presa(it) && sources[i]) {
-      const a = ancora(i); a.getWorldPosition(_v2);
-      if (isHand[i]) _v.copy(it.position).sub(_v2).applyQuaternion(g.parent.getWorldQuaternion(_q).invert());
-      else {                                                                    // giro da mão em volta do cabo: o mais próximo da mão real quando a agulha entrou
-        const o = poseNaMao(i, it), W = a.getWorldQuaternion(new THREE.Quaternion()), giro = r => it.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(VZ, r)).multiply(o.q.clone().invert());
-        if (maoAg[i] === null) { let m = 9; for (let k = 0; k < 24; k++) { const r = k / 24 * Math.PI * 2, d = giro(r).angleTo(W); if (d < m) { m = d; maoAg[i] = r; } } }
-        const Q = giro(maoAg[i]), ph = physHand[i], c = ctrlPalm[i].position, org = it.position.clone().sub(o.p.applyQuaternion(Q)).sub(c.clone().applyQuaternion(Q)); ph.getWorldQuaternion(_q).invert(); qG.copy(_q).multiply(Q); _v.copy(ph.worldToLocal(org));
-      }
-    } else maoAg[i] = null;
+      escolherPega(i, it, 0.08);
+      if (isHand[i]) { ancora(i).getWorldPosition(_v2); _v.copy(it.position).sub(_v2).applyQuaternion(g.parent.getWorldQuaternion(_q).invert()); }
+      else { const o = poseNaMao(i, it), Q = it.quaternion.clone().multiply(o.q.invert()), ph = physHand[i], org = it.position.clone().sub(o.p.add(ctrlPalm[i].position).applyQuaternion(Q)); ph.getWorldQuaternion(_q).invert(); qG.copy(_q).multiply(Q); _v.copy(ph.worldToLocal(org)); }
+    }
     const k = Math.min(1, dt * 14); g.position.lerp(_v, k); g.quaternion.slerp(qG, k);
   }
 }
@@ -2238,7 +2237,7 @@ function atualizarMaos(dt) {
       }
     } else {
       glovesHand[i].group.visible = false; const ph = physHand[i], g = grips[i]; ph.position.copy(g.position); ph.quaternion.copy(g.quaternion); filtro(i, ph.position, ph.quaternion, dt); ctrlPalm[i].position.copy(mir3(PALM_GRIP, esq ? -1 : 1)); ph.updateMatrixWorld(true);
-      const b = src.gamepad?.buttons || [], tr = b[0]?.value || 0, gr = b[1]?.value || 0, ax = b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, h = !!held[i], fc = fingerCurl[i], tg = [h ? Math.max(0.62, tr * 0.8) : Math.max(0.12, tr * 0.97), h ? 0.82 : Math.max(0.18, gr), h ? 0.84 : Math.max(0.2, gr), h ? 0.86 : Math.max(0.22, gr), h ? 0.8 : ax];
+      const b = src.gamepad?.buttons || [], tr = b[0]?.value || 0, gr = b[1]?.value || 0, ax = b[4]?.pressed ? 1 : b[4]?.touched ? 0.5 : 0.2, h = !!held[i], fc = fingerCurl[i], bt = !!b[4]?.pressed; if (bt && !botA[i]) trocarPega(i); botA[i] = bt; const tg = [h ? Math.max(0.62, tr * 0.8) : Math.max(0.12, tr * 0.97), h ? 0.82 : Math.max(0.18, gr), h ? 0.84 : Math.max(0.2, gr), h ? 0.86 : Math.max(0.22, gr), h ? 0.8 : ax];
       for (let f = 0; f < 5; f++) fc[f] += (tg[f] - fc[f]) * Math.min(1, dt * 18); desenharMao(i, fc, esq, dt);
     }
     gloveFlash[i] = Math.max(0, gloveFlash[i] - dt * 3); const gl = isHand[i] ? glovesHand[i] : glovesCtrl[i]; const pt = held[i] ? null : maisPerto(i); if (pt !== perto[i]) { perto[i] = pt; if (pt) vibra(i, 0.18, 15); } gl.feedback(held[i] ? 'segurando' : pt ? 'perto' : 'livre', 0.3, gloveFlash[i], dt);
@@ -2322,11 +2321,6 @@ function qlUpdate() {                                                         //
   try { if (QL.cur !== 'full') { QL.cur = 'full'; QL.session.updateRenderState({ layers: [QL.proj, QL.full] }); QL.keys.full = ''; } rig.updateMatrixWorld(true); _qlp.copy(painel.position); rig.worldToLocal(_qlp); _qlq.copy(rig.quaternion).invert().multiply(painel.quaternion); QL.full.transform = new XRRigidTransform({ x: _qlp.x, y: _qlp.y, z: _qlp.z }, { x: _qlq.x, y: _qlq.y, z: _qlq.z, w: _qlq.w }); if (QL.full.needsRedraw || QL.keys.full !== desenhado) { qlDraw(QL.full, panelCanvas); QL.keys.full = desenhado; renderer.resetState(); } painel.visible = false; return true; } catch (e) { QL.ok = false; painel.visible = true; renderer.resetState(); return false; }
 }
 
-// ===================== [VOZ] narração com a voz do navegador =====================
-const tts = window.speechSynthesis || null; let ultimaFala = '', narrado = -1; try { voiceOn = localStorage.getItem('bmr_sling_voz') !== '0'; } catch (e) {}
-function stopVoice() { tts?.cancel(); }
-function speak(t, corta = true) { if (!voiceOn || !t || !tts || SPLASH.on || jumping) return; const l = LANG_TTS[LANG], v = tts.getVoices().find(x => x.lang === l) || tts.getVoices().find(x => x.lang?.startsWith(l.slice(0, 2))); if (!v) return; if (corta) tts.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[✓•]/g, '')); u.lang = l; u.voice = v; u.rate = 1.03; tts.speak(u); }
-function narrar() { if (SPLASH.on || !J.via) return; const k = J.fim ? 999 : J.passo; if (narrado === k) return; narrado = k; speak(J.fim ? T('Procedimento concluído') : T(passoAtual().nome) + '. ' + T(passoAtual().txt), !J.hint); }
 
 // ===================== [PEGAS] como cada instrumento fica na mão, e o que o gatilho faz com ele =====================
 // Espaço da mão direita: -Y dedos, -Z polegar, -X palma (a esquerda é o espelho em X).
@@ -2334,19 +2328,34 @@ function narrar() { if (SPLASH.on || !J.via) return; const k = J.fim ? 999 : J.p
 // d = quanto dobra cada dedo (indicador, médio, anelar, mínimo) · pol = ponta do polegar · abre = separação entre os dedos
 const LAPIS = { f: [-0.52, -0.84, -0.12], u: [0.84, -0.52, 0], h: [-0.030, -0.044, -0.040], d: [0.60, 0.74, 0.82, 0.86], pol: [-0.026, -0.036, -0.052] };
 const PUNHO = { f: [0, -0.45, -0.89], u: [1, 0, 0], h: [-0.016, -0.040, 0.004], d: [0.74, 0.76, 0.78, 0.80], pol: [-0.032, -0.036, -0.036] };
+const CHAVE = { f: [-0.16, -0.86, -0.48], u: [1, -0.16, 0], a: [0, 0, 0.004], h: [-0.020, -0.046, -0.004], d: [0.50, 0.68, 0.76, 0.82], pol: [-0.034, -0.052, -0.036] };   // agulhas EZmesh: cabo na linha do antebraço, para girar rolando o punho
 const ARGOLAS = { f: [0.3375, -0.675, -0.675], u: [-0.894, -0.447, 0], h: [-0.001, -0.059, 0.011], d: [0.14, 0.46, 0.50, 0.62], argolas: true };
 const PEGA = {
   caneta: { ...LAPIS, a: [0, 0, -0.036] }, sonda: { ...LAPIS, a: [0, 0, -0.034] }, tela: { ...LAPIS, a: [0, -0.004, -0.050] }, pinca: { ...LAPIS, a: [0, 0, -0.010], mola: true },
   bisturi: { f: [-0.15, -0.93, -0.33], u: [1, -0.16, 0], a: [0, 0, -0.030], h: [-0.019, -0.081, -0.029], d: [0.15, 0.72, 0.80, 0.84], pol: [-0.016, -0.050, -0.031] },
   seringa: { f: [-0.10, -0.97, -0.10], u: [1, -0.10, 0], a: [0, 0, 0.012], h: [-0.012, -0.066, -0.018], d: [0.34, 0.34, 0.80, 0.84], abre: [-0.20, 0.20, 0, 0], embolo: true },
-  tesoura: { ...ARGOLAS }, porta: { ...ARGOLAS }, cisto: { ...PUNHO, a: [0, 0, 0.060] }, toE: { ...PUNHO, a: [0, 0, 0] }, toD: { ...PUNHO, a: [0, 0, 0] }, rpE: { ...PUNHO, a: [0, 0, 0] }, rpD: { ...PUNHO, a: [0, 0, 0] },
+  tesoura: { ...ARGOLAS }, porta: { ...ARGOLAS }, cisto: { ...PUNHO, a: [0, 0, 0.060] }, toE: { ...CHAVE }, toD: { ...CHAVE }, rpE: { ...CHAVE }, rpD: { ...CHAVE },
   campo: { f: [0, -1, 0], u: [1, 0, 0], a: [0, 0, 0.048], h: [-0.026, -0.064, -0.004], d: [0.28, 0.28, 0.28, 0.30], pol: [-0.050, -0.046, -0.028] },
 };
 const AGE = new Set(['tesoura', 'porta', 'pinca', 'seringa']);   // AGE: o gatilho aciona o item
+// outras pegas do mesmo item: as agulhas escolhem sozinhas a mais próxima da mão; A ou X troca de pega
+const PUNHO_INV = { ...PUNHO, f: [0, -0.30, 0.95] };                           // agulha saindo do lado do dedo mínimo
+const OUTRAS = { bisturi: [{ ...LAPIS, a: [0, 0, -0.036] }], cisto: [{ ...CHAVE, a: [0, 0, 0.062] }] }; for (const id of ['toE', 'toD', 'rpE', 'rpD']) OUTRAS[id] = [{ ...PUNHO, a: [0, 0, 0] }, { ...PUNHO_INV, a: [0, 0, 0] }];
 for (const id in PEGA) {
-  const P = PEGA[id], u = TOOL[id].userData, z = new THREE.Vector3(...P.f).normalize().negate(), y = new THREE.Vector3(...P.u); y.addScaledVector(z, -y.dot(z)).normalize();
-  P.id = id; P.R = new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z); P.q = new THREE.Quaternion().setFromRotationMatrix(P.R); if (P.argolas) P.a = argola(TOOL[id], -1, 0.5).toArray();
-  P.p = new THREE.Vector3(...P.h).sub(new THREE.Vector3(...P.a).applyQuaternion(P.q)); u.pega = P; u.ab = 0; u.ap = 0; u.arm = true;
+  const u = TOOL[id].userData; u.pegas = [PEGA[id], ...(OUTRAS[id] || [])]; u.pega = u.pegas[0]; u.rol = 0; u.ab = 0; u.ap = 0; u.arm = true;
+  for (const P of u.pegas) {
+    const z = new THREE.Vector3(...P.f).normalize().negate(), y = new THREE.Vector3(...P.u); y.addScaledVector(z, -y.dot(z)).normalize(); P.q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); if (P.argolas) P.a = argola(TOOL[id], -1, 0.5).toArray();
+    P.p = new THREE.Vector3(...P.h).sub(new THREE.Vector3(...P.a).applyQuaternion(P.q));
+  }
+}
+// pega e giro em volta do cabo que menos mudam a posição do item em relação à mão
+const _qE = new THREE.Quaternion(), _qR = new THREE.Quaternion(), Q_PI = new THREE.Quaternion().setFromAxisAngle(VZ, Math.PI);
+function encaixe(i, P, qItem) { ancora(i).getWorldQuaternion(_qE).multiply(qMao(i, P)); const d0 = _qE.dot(qItem), d1 = _qE.multiply(Q_PI).dot(qItem); return { rol: 2 * Math.atan2(d1, d0), nota: Math.hypot(d0, d1) }; }
+function escolherPega(i, it, fica) {                                           // fica = vantagem da pega atual, para a mão não ficar trocando
+  const u = it.userData; if (!u.lc) { u.pega = u.pegas[0]; u.rol = 0; return; } let b = null; for (const P of u.pegas) { const e = encaixe(i, P, it.quaternion); if (P === (fica ? u.pega : u.pegas[0])) e.nota += fica || 0.04; if (!b || e.nota > b.nota) b = { ...e, P }; } u.pega = b.P; u.rol = b.rol;
+}
+function trocarPega(i) {
+  const it = held[i], u = it?.userData; if (!u || u.pegas.length < 2 || presa(it)) return; u.pega = u.pegas[(u.pegas.indexOf(u.pega) + 1) % u.pegas.length]; u.rol = u.lc ? encaixe(i, u.pega, it.quaternion).rol : 0; u.des = it.position.clone(); u.desQ = it.quaternion.clone(); u.desK = 0; vibra(i, 0.4, 30); SFX.clique(it.position);
 }
 function argola(it, s, k) { const u = it.userData, g = u.argola, h = s * (u.ang0 + u.ang * k); return new THREE.Vector3(s * g[0], 0, g[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), h).add(new THREE.Vector3(0, 0, u.pivo)); }
 const naMao = (P, x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(P.q).add(P.p);            // ponto do item → espaço da mão direita
@@ -2354,7 +2363,8 @@ const qEsp = (q, esq) => esq ? new THREE.Quaternion(q.x, -q.y, -q.z, q.w) : q.cl
 // a mão rastreada usa os eixos da articulação; o controle usa os do punho: C leva um ao outro
 const CJ = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, s, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(s, 0, 0))));
 const mEsq = i => sources[i]?.handedness === 'left';
-function poseNaMao(i, it) { const P = it.userData.pega, e = mEsq(i), q = qEsp(P.q, e), p = P.p.clone().sub(PALM_GRIP); if (e) p.x *= -1; if (isHand[i]) { q.premultiply(CJ[+e]); p.applyQuaternion(CJ[+e]); } return { p, q }; }
+function qMao(i, P) { const e = mEsq(i), q = qEsp(P.q, e); return isHand[i] ? q.premultiply(CJ[+e]) : q; }
+function poseNaMao(i, it) { const u = it.userData, P = u.pega, e = mEsq(i), q = qMao(i, P).multiply(_qR.setFromAxisAngle(VZ, u.rol)), p = P.p.clone().sub(PALM_GRIP); if (e) p.x *= -1; if (isHand[i]) p.applyQuaternion(CJ[+e]); return { p, q }; }
 // polegar com ossos de tamanho fixo até a ponta pedida
 const POL_L = [0, 1, 2].map(k => THUMB_OPEN[k].distanceTo(THUMB_OPEN[k + 1]));
 function polegarAte(t) {
@@ -2415,6 +2425,40 @@ function gesto(it, al, dt) {
   else if (g === 'ponto') { if (J.fase === 0) { if (J.acc < al.t * 0.5) return dt; if (u.ab > 0.6) J.fase = 1; } else if (u.ab < 0.25) { J.fase = 0; r = al.t; } }
   if (r > 0) J.espera = 0; else if ((J.espera += dt) > 1.4) { J.espera = -5; dica(isHand[u.dono] ? 'Junte e afaste o polegar e o indicador para acionar o instrumento.' : DICA_G[g], 4000); }
   return r;
+}
+
+// ===================== [VOZ] narração gravada dentro do arquivo (window.BMR_VOZ); sem gravação, usa a voz do navegador =====================
+const tts = window.speechSynthesis || null; let narrado = -1; try { voiceOn = localStorage.getItem('bmr_sling_voz') !== '0'; } catch (e) {}
+const VOZ = { cache: new Map(), src: null, fila: [], tocando: false, ger: 0, ganho: actx.createGain() }; VOZ.ganho.connect(actx.destination);
+const limpaFala = t => t.replace(/[✓•…·\n]/g, ' ').replace(/\s+/g, ' ').trim();
+function vozChave(t, l = LANG) { const s = l + '|' + limpaFala(t); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); }   // mesma chave dos outros jogos
+function vozBuffer(k) { if (!VOZ.cache.has(k)) { const b = atob(window.BMR_VOZ[k]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); VOZ.cache.set(k, actx.decodeAudioData(a.buffer)); } return VOZ.cache.get(k); }
+async function vozTocar(k) {
+  VOZ.tocando = true; const g = VOZ.ger;
+  try {
+    if (actx.state !== 'running') await actx.resume().catch(() => {}); const b = await vozBuffer(k); if (g !== VOZ.ger) return;      // outra fala começou enquanto decodificava
+    const s = actx.createBufferSource(); s.buffer = b; s.connect(VOZ.ganho); s.onended = () => { if (VOZ.src !== s) return; VOZ.src = null; VOZ.tocando = false; if (VOZ.fila.length) vozTocar(VOZ.fila.shift()); }; VOZ.src = s; s.start();
+  } catch (e) { if (g === VOZ.ger) VOZ.tocando = false; }
+}
+function stopVoice() { VOZ.ger++; VOZ.fila = []; const s = VOZ.src; VOZ.src = null; VOZ.tocando = false; try { s?.stop(); } catch (e) {} tts?.cancel(); }
+function speak(t, corta = true) {
+  if (!voiceOn || !t || SPLASH.on || jumping) return; const k = vozChave(t);
+  if (window.BMR_VOZ?.[k]) { if (corta) stopVoice(); if (VOZ.tocando) VOZ.fila = [k]; else vozTocar(k); return; }
+  if (!tts) return; const l = LANG_TTS[LANG], v = tts.getVoices().find(x => x.lang === l) || tts.getVoices().find(x => x.lang?.startsWith(l.slice(0, 2))); if (!v) return;
+  if (corta) stopVoice(); const u = new SpeechSynthesisUtterance(limpaFala(t)); u.lang = l; u.voice = v; u.rate = 1.03; tts.speak(u);
+}
+const falaPasso = st => T(st.nome) + '. ' + T(st.txt);
+function narrar() { if (SPLASH.on || !J.via) return; const k = J.fim ? 999 : J.passo; if (narrado === k) return; narrado = k; speak(J.fim ? T('Procedimento concluído') : falaPasso(passoAtual()), !J.hint); }
+// dicas do código que também têm gravação: ao criar uma dica nova, acrescente aqui e rode gravar-voz.py
+const FALAS_DICA = [
+  'Agulha dentro da bexiga: retire e passe de novo.', 'Bexiga íntegra: pode seguir.', 'Lado trocado: use a agulha do outro lado.', 'Este não é o instrumento desta etapa.',
+  'Não force a agulha: acompanhe a curva, girando o punho.', 'Mantenha a agulha encostada no púbis: a bexiga fica atrás.', 'Primeiro calce as luvas estéreis.', 'Aperte A ou X para trocar a pega.', 'Posição recentralizada.',
+  'Para soltar o instrumento, aperte e solte o botão lateral.', 'Junte e afaste o polegar e o indicador para acionar o instrumento.', ...Object.values(DICA_G),
+];
+function catalogoVoz() {                                                      // tudo o que o jogo fala, nos três idiomas
+  const l0 = LANG, M = new Map(), P = ['TO', 'RP'].flatMap(v => etapas(v));
+  for (const l of ['pt', 'en', 'es']) { LANG = l; for (const t of [...P.map(falaPasso), ...FALAS_DICA.map(x => T(x)), T('Procedimento concluído')]) M.set(vozChave(t), { key: vozChave(t), lang: l, text: limpaFala(t) }); }
+  LANG = l0; return [...M.values()];
 }
 
 // caimento em repouso dos panos, calculado pela propria fisica de panos.js (assarPanos)
@@ -2521,7 +2565,7 @@ document.querySelectorAll('[data-via]').forEach(b => b.onclick = () => { viaSel 
 $('spGo').onclick = () => { escolhendo = false; iniciarVia(viaSel); fecharSplash(); musicStop(); textosDOM(); };
 $('spMusic').onclick = e => { e.stopPropagation(); MUSIC.on = !MUSIC.on; try { localStorage.setItem('bmr_musica', MUSIC.on ? '1' : '0'); } catch (x) {} MUSIC.on ? musicStart() : musicStop(0.6); textosDOM(); };
 $('spBack').onclick = $('swGame').onclick = () => irSala(); $('spCtrl').onclick = $('ctrlBtnUI').onclick = () => { $('ctrlGuide').classList.add('show'); };
-function guiaControles() { const L = [['Pegar um instrumento', 'Botão lateral (grip) ou gatilho'], ['Tesoura, pinça, porta-agulha e seringa', 'O gatilho aciona. Solte com o botão lateral'], ['Passar a agulha', 'Segure o cabo e gire o punho'], ['Escolher um botão', 'Aponte e aperte o gatilho, ou toque'], ['Recentralizar', 'Clique no analógico esquerdo'], ['Sem controles', 'Feche a mão ou faça a pinça'], ['No computador', 'Segure a barra de espaço ou o botão azul']]; $('ctrlCard').innerHTML = `<h2>${T('Controles')}</h2><table>${L.map(([a, b]) => `<tr><td>${T(a)}</td><td>${T(b)}</td></tr>`).join('')}</table><p class="note" style="color:#9fb3c4">${T('Simulador de treinamento. As etapas vêm da literatura e precisam de validação por cirurgião; não substituem a instrução de uso.')}</p><div class="foot"><span></span><button class="ok" id="cgOk">${T('Entendi')}</button></div>`; $('cgOk').onclick = () => { $('ctrlGuide').classList.remove('show'); try { localStorage.setItem('bmr_sling_guia', '1'); } catch (e) {} }; }
+function guiaControles() { const L = [['Pegar um instrumento', 'Botão lateral (grip) ou gatilho'], ['Tesoura, pinça, porta-agulha e seringa', 'O gatilho aciona. Solte com o botão lateral'], ['Trocar a pega', 'Botão A ou X, com a agulha, o bisturi ou o cistoscópio na mão'], ['Passar a agulha', 'Segure o cabo e gire o punho'], ['Escolher um botão', 'Aponte e aperte o gatilho, ou toque'], ['Recentralizar', 'Clique no analógico esquerdo'], ['Sem controles', 'Feche a mão ou faça a pinça'], ['No computador', 'Segure a barra de espaço ou o botão azul']]; $('ctrlCard').innerHTML = `<h2>${T('Controles')}</h2><table>${L.map(([a, b]) => `<tr><td>${T(a)}</td><td>${T(b)}</td></tr>`).join('')}</table><p class="note" style="color:#9fb3c4">${T('Simulador de treinamento. As etapas vêm da literatura e precisam de validação por cirurgião; não substituem a instrução de uso.')}</p><div class="foot"><span></span><button class="ok" id="cgOk">${T('Entendi')}</button></div>`; $('cgOk').onclick = () => { $('ctrlGuide').classList.remove('show'); try { localStorage.setItem('bmr_sling_guia', '1'); } catch (e) {} }; }
 // ---------- menu lateral ----------
 $('toggle').onclick = () => { $('ui').classList.toggle('min'); $('toggle').textContent = $('ui').classList.contains('min') ? '+' : '–'; };
 $('stPrev').onclick = () => irPara(J.passo - 1); $('stNext').onclick = () => irPara(J.passo + 1); $('stSel').onchange = e => irPara(+e.target.value); $('trocaVia').onclick = () => mostrarEscolha(); $('resetBtn').onclick = () => { if (J.via) iniciarVia(J.via); };
@@ -2563,7 +2607,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 textosDOM(); guiaControles(); interno.visible = true; try { renderer.compile(scene, camera); } catch (e) {} setTimeout(prewarmShaders, 400);
-if (DEV) window.SL = { THREE, PANOS, assarPanos, MACA, corpoMesh, peca, scene, camera, controls, renderer, J, PC, TOOL, itens, pel, PERC, TRANS, INC, tela, iniciarVia, irPara, forcarPasso, fecharSplash, quadro, painel, interno, CIS, botoes, mostrarEscolha, setLang, campoFech, campoFen, pelePed, canalMesh, cabeca, especulo, labios, sources, grips, hands, isHand, held, pegar, largar, ondeEsta, ferramenta, passoAtual, alvoMundo, agDe, botoes, bVia, raioBotao, salaPress, I18N, T, furo, rig, luvas, posicionarAgulhas, ancora, abrirRelatorio, glovesCtrl, PEGA, aperto };
+if (DEV) window.SL = { THREE, PANOS, assarPanos, MACA, corpoMesh, peca, scene, camera, controls, renderer, J, PC, TOOL, itens, pel, PERC, TRANS, INC, tela, iniciarVia, irPara, forcarPasso, fecharSplash, quadro, painel, interno, CIS, botoes, mostrarEscolha, setLang, campoFech, campoFen, pelePed, canalMesh, cabeca, especulo, labios, sources, grips, hands, isHand, held, pegar, largar, ondeEsta, ferramenta, passoAtual, alvoMundo, agDe, botoes, bVia, raioBotao, salaPress, I18N, T, furo, rig, luvas, posicionarAgulhas, ancora, abrirRelatorio, glovesCtrl, PEGA, aperto, trocarPega, poseNaMao, VOZ, vozChave, vozBuffer, catalogoVoz, speak, stopVoice, actx };
 
 </script>
 </body>
