@@ -40,13 +40,12 @@ function buildSafe() {                                     // OncoSafe encaixado
   vial.userData.parts.liquid.scale.y = 0.034; ad.position.y = S.SEAT_Y; g.add(vial, ad);
   g.scale.setScalar(SAFE_K); return { model: g, balloon: ad.userData.parts.balao };
 }
-function buildKit() {                                      // OncoKit aberto: bandeja com os itens do jogo; origem no centro do fundo
-  const K = modelosOncoKit(), g = new THREE.Group(), W = 0.42, D = 0.3, tray = K.mat(0xdfe9ee, { roughness: 0.3 }), t = 0.004;
-  K.rbox(W, t, D, 0.0018, tray, 0, t / 2, 0, g); K.box(W - 0.014, 0.0006, D - 0.014, K.mat(0x7dbdb5, { roughness: 0.9 }), 0, t, 0, g);
-  for (const s of [-1, 1]) { K.rbox(W, 0.026, 0.006, 0.0025, tray, 0, 0.013, s * (D / 2 - 0.003), g); K.rbox(0.006, 0.026, D, 0.0025, tray, s * (W / 2 - 0.003), 0.013, 0, g); }
+function buildKit() {                                      // OncoKit aberto: os itens do jogo sobre o campo azul que os embrulha; origem no centro do fundo
+  const K = modelosOncoKit(), g = new THREE.Group(), W = 0.42, D = 0.3, t = 0.004;
+  K.rbox(W, t, D, 0.0018, K.mat(0xffffff, { map: K.tntTex, roughness: 1 }), 0, t / 2, 0, g);
   const at = (o, x, z, ry = 0) => { o.position.set(x, t, z); o.rotation.y = ry; g.add(o); };
   at(K.buildGloves(), -0.132, -0.082); at(K.buildDrapeFolded(), 0.008, -0.076); at(K.buildTiras(), 0.142, -0.1);
-  at(K.buildSyringe(), -0.105, 0.02); at(K.buildNeedle(), -0.03, 0.062); at(K.buildClorex(), 0.07, 0.022); at(K.buildCavilon(), 0.09, 0.062); at(K.buildEtiqueta(), 0.15, -0.026); at(K.buildOncoSafe(), 0.17, 0.045);
+  at(K.buildSyringe(), -0.105, 0.02); at(K.buildNeedle(), -0.03, 0.062); at(K.buildClorex(), 0.058, 0.026); at(K.buildCavilon(), 0.09, 0.062); at(K.buildEtiqueta(), 0.15, -0.026); at(K.buildOncoSafe(), 0.172, 0.074);
   const lb = K.put(new THREE.PlaneGeometry(0.144, 0.036), K.mat(0xffffff, { map: K.kitTex, roughness: 0.6 }), 0, t + 0.0215, 0.121, g); lb.rotation.x = -Math.PI / 2 + 0.12;
   K.rbox(0.15, 0.02, 0.04, 0.003, K.mat(0xffffff), 0, t + 0.0095, 0.121, g).rotation.x = 0.12;
   return { model: compact(g) };
