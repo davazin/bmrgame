@@ -2328,7 +2328,9 @@ function qlUpdate() {                                                         //
 // d = quanto dobra cada dedo (indicador, médio, anelar, mínimo) · pol = ponta do polegar · abre = separação entre os dedos
 const LAPIS = { f: [-0.52, -0.84, -0.12], u: [0.84, -0.52, 0], h: [-0.030, -0.044, -0.040], d: [0.60, 0.74, 0.82, 0.86], pol: [-0.026, -0.036, -0.052] };
 const PUNHO = { f: [0, -0.45, -0.89], u: [1, 0, 0], h: [-0.016, -0.040, 0.004], d: [0.74, 0.76, 0.78, 0.80], pol: [-0.032, -0.036, -0.036] };
-const CHAVE = { f: [-0.16, -0.86, -0.48], u: [1, -0.16, 0], a: [0, 0, 0.004], h: [-0.020, -0.046, -0.004], d: [0.50, 0.68, 0.76, 0.82], pol: [-0.034, -0.052, -0.036] };   // agulhas EZmesh: cabo na linha do antebraço, para girar rolando o punho
+const CHAVE = { f: [-0.16, -0.86, -0.48], u: [1, -0.16, 0], a: [0, 0, -0.018], h: [-0.022, -0.038, -0.002], d: [0.52, 0.68, 0.76, 0.82], pol: [-0.031, -0.053, -0.029] };   // agulhas EZmesh: cabo na linha do antebraço, para girar rolando o punho
+// regra do Dava: o EZmesh é sempre segurado com o polegar deitado no cabo, apontando para a agulha
+const POLEGAR = { ...PUNHO, f: [-0.10, -0.68, -0.73], a: [0, 0, -0.006], h: [-0.018, -0.040, 0.002], pol: [-0.0260, -0.0520, -0.031] };
 const ARGOLAS = { f: [0.3375, -0.675, -0.675], u: [-0.894, -0.447, 0], h: [-0.001, -0.059, 0.011], d: [0.14, 0.46, 0.50, 0.62], argolas: true };
 const PEGA = {
   caneta: { ...LAPIS, a: [0, 0, -0.036] }, sonda: { ...LAPIS, a: [0, 0, -0.034] }, tela: { ...LAPIS, a: [0, -0.004, -0.050] }, pinca: { ...LAPIS, a: [0, 0, -0.010], mola: true },
@@ -2339,8 +2341,7 @@ const PEGA = {
 };
 const AGE = new Set(['tesoura', 'porta', 'pinca', 'seringa']);   // AGE: o gatilho aciona o item
 // outras pegas do mesmo item: as agulhas escolhem sozinhas a mais próxima da mão; A ou X troca de pega
-const PUNHO_INV = { ...PUNHO, f: [0, -0.30, 0.95] };                           // agulha saindo do lado do dedo mínimo
-const OUTRAS = { bisturi: [{ ...LAPIS, a: [0, 0, -0.036] }], cisto: [{ ...CHAVE, a: [0, 0, 0.062] }] }; for (const id of ['toE', 'toD', 'rpE', 'rpD']) OUTRAS[id] = [{ ...PUNHO, a: [0, 0, 0] }, { ...PUNHO_INV, a: [0, 0, 0] }];
+const OUTRAS = { bisturi: [{ ...LAPIS, a: [0, 0, -0.036] }], cisto: [{ ...CHAVE, a: [0, 0, 0.062] }] }; for (const id of ['toE', 'toD', 'rpE', 'rpD']) OUTRAS[id] = [{ ...POLEGAR }];
 for (const id in PEGA) {
   const u = TOOL[id].userData; u.pegas = [PEGA[id], ...(OUTRAS[id] || [])]; u.pega = u.pegas[0]; u.rol = 0; u.ab = 0; u.ap = 0; u.arm = true;
   for (const P of u.pegas) {
