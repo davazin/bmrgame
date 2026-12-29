@@ -27,13 +27,13 @@ FIM = ';</script>\n<!-- [VOZ] fim -->\n'
 FALA = {
     'pt': [(r'SF 0,9%', 'soro fisiológico zero vírgula nove por cento'), (r'90°', 'noventa graus'), (r'30°', 'trinta graus'),
            (r'\bA/X', 'A ou X'), (r'\bB ?/ ?Y', 'B ou Y'), (r'OncoKit', 'Onco Kit'), (r'OncoSafe', 'Onco Sêife'),
-           (r'MiniLoc', 'Míni Lóc'), (r'BMR Medical', 'B M R Médical'), (r'\bflush\b', 'flâsh'), (r'GRIP|\bgrip\b', 'gríp'), (r' \+ ', ' mais ')],
+           (r'SafeStep', 'Sêife Stép'), (r'BMR Medical', 'B M R Médical'), (r'\bflush\b', 'flâsh'), (r'GRIP|\bgrip\b', 'gríp'), (r' \+ ', ' mais ')],
     'en': [(r'0\.9%', 'zero point nine percent'), (r'90°', 'ninety degrees'), (r'30°', 'thirty degrees'),
            (r'\bA/X', 'A or X'), (r'\bB ?/ ?Y', 'B or Y'), (r'OncoKit', 'Onco Kit'), (r'OncoSafe', 'Onco Safe'),
-           (r'MiniLoc', 'Mini Lock'), (r'BMR', 'B M R'), (r'\bID\b', 'I D'), (r' \+ ', ' plus ')],
+           (r'SafeStep', 'Safe Step'), (r'BMR', 'B M R'), (r'\bID\b', 'I D'), (r' \+ ', ' plus ')],
     'es': [(r'SF 0,9%', 'suero fisiológico cero coma nueve por ciento'), (r'90°', 'noventa grados'), (r'30°', 'treinta grados'),
            (r'\bA/X', 'A o X'), (r'\bB ?/ ?Y', 'B o Y'), (r'OncoKit', 'Onco Kit'), (r'OncoSafe', 'Onco Séif'),
-           (r'MiniLoc', 'Mini Loc'), (r'BMR Medical', 'B M R Médical'), (r'\bflush\b', 'flash'), (r' \+ ', ' más ')],
+           (r'SafeStep', 'Séif Step'), (r'BMR Medical', 'B M R Médical'), (r'\bflush\b', 'flash'), (r' \+ ', ' más ')],
 }
 # quebras de linha do painel viram espaço no catálogo: devolve a pausa antes da frase seguinte
 PAUSA = re.compile(r'(?<=[\w)]) (?=(?:Segura|Aperta|Peças|Fecha|Move|Puxa|Aciona|Analógico direito|Holds|Presses|Small|Closes|Moves|Pulls|Works|Right stick|Sujeta|Aprieta|Piezas|Cierra|Mueve|Tira|Acciona|Joystick derecho)\b)')

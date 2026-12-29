@@ -127,16 +127,18 @@ function tex(w, h, draw, rep, ss = 1) { const cv = document.createElement('canva
 function noise(g, w, h, n, a, c) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${c},${Math.random() * a})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } }
 function printed(w, h, bg, lines) { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); for (const [t, x, y, s, c, wt] of lines) { g.fillStyle = c || '#123'; g.font = `${wt || 700} ${s}px ${FT}`; g.fillText(t, x, y); } }, null, 3); }
 const FT = 'system-ui, "Segoe UI", Roboto, sans-serif';
-const tntTex = tex(256, 256, (g, w, h) => { g.fillStyle = '#2b7fd0'; g.fillRect(0, 0, w, h); noise(g, w, h, 7000, 0.25, '255,255,255'); noise(g, w, h, 4000, 0.2, '0,20,60'); }, [2, 2]);
+const tntTex = tex(256, 256, (g, w, h) => { g.fillStyle = '#6d9fe3'; g.fillRect(0, 0, w, h);   // [KIT-REAL] SMS azul-claro do vídeo: liso, com a gofragem miúda
+  for (let i = 0; i < 60; i++) { const x = Math.random() * w, y = Math.random() * h, r = 14 + Math.random() * 34, k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, `rgba(${i % 2 ? '255,255,255' : '30,70,150'},.07)`); k.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = k; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  g.fillStyle = 'rgba(30,75,160,.07)'; for (let y = 2; y < h; y += 8) for (let x = (y / 8 % 2) * 4; x < w; x += 8) g.fillRect(x, y, 2, 2); }, [2, 2]);
 const checkTex = tex(256, 170, (g, w, h) => { g.fillStyle = '#ffd54f'; g.fillRect(0, 0, w, h); g.fillStyle = '#4e3b00'; g.font = `800 24px ${FT}`; g.fillText('Checklist OncoKit', 12, 30); g.font = `600 16px ${FT}`; ['Higiene', 'Antissepsia', 'Punção', 'Flush', 'Curativo'].forEach((t, i) => { g.strokeStyle = '#4e3b00'; g.lineWidth = 2; g.strokeRect(14, 44 + i * 24, 14, 14); g.fillText(t, 36, 57 + i * 24); }); }, null, 4);
 const kitTex = tex(512, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#005b9a'; g.font = `800 64px ${FT}`; g.fillText('OncoKit', 20, 82); g.fillStyle = '#4d6a6e'; g.font = `600 22px ${FT}`; g.fillText('kit para acesso ao cateter implantado', 20, 116); g.fillStyle = '#f57c00'; g.fillRect(330, 30, 160, 10); });
-const foamTex = tex(128, 128, (g, w, h) => { g.fillStyle = '#fbf7ee'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150,130,100,${Math.random() * 0.22})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 0.6 + Math.random() * 1.6, 0, 7); g.fill(); } }, [2, 2]);
+const foamTex = tex(128, 128, (g, w, h) => { g.fillStyle = '#1d90dc'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${i % 3 ? '0,50,120' : '160,220,255'},${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 0.6 + Math.random() * 1.6, 0, 7); g.fill(); } }, [2, 2]);   // [KIT-REAL] espuma azul
 const kitM = {
   pp: () => mat(0xf4f6f7, { roughness: 0.32 }),                                 // polipropileno branco
   // [LUZ] iguais aos do OncoSafe: plástico leitoso com brilho aberto (sem a camada extra de verniz, que pesava) · borracha fosca e escura
   ppClear: (op = 0.42) => new THREE.MeshStandardMaterial({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: op, depthWrite: false }),
   rubber: () => mat(0x17181a, { roughness: 0.9, envMapIntensity: 0.6 }),
-  foam: () => mat(0xfbf7ee, { map: foamTex, roughness: 1 }),
+  foam: () => mat(0xffffff, { map: foamTex, roughness: 1 }),
 };
 const gradTex = tex(512, 110, (g, w, h) => {                                    // escala impressa do corpo da seringa (fundo transparente)
   g.fillStyle = '#1b2733'; g.font = `800 28px ${FT}`; g.textAlign = 'center';   // [NITIDEZ] números de ~3 mm e traços mais grossos: legíveis a 60 cm. As marcas continuam nos mesmos pontos
@@ -149,34 +151,23 @@ const praxTex = tex(512, 320, (g, w, h) => {                                    
   g.fillStyle = '#0d2a4a'; g.font = `800 86px ${FT}`; g.fillText('NaCl 0,9%', 16, 164);
   g.font = `600 30px ${FT}`; g.fillStyle = '#34506b'; g.fillText('Seringa pré-enchida · 10 mL', 18, 214); g.fillText('Estéril · uso único', 18, 252); g.fillText('Lote 26K118 · Val 11/2028', 18, 290);
 }, null, 2);
-const clorexTex = tex(512, 480, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#e65100'; g.fillRect(0, 0, w, 56);
-  g.fillStyle = '#fff'; g.font = `800 30px ${FT}`; g.fillText('CLOREXIDINA', 10, 30); g.font = `800 22px ${FT}`; g.fillText('alcoólica 2%', 10, 52);
-  g.fillStyle = '#5d2c00'; g.font = `700 22px ${FT}`; g.fillText('Aplicador estéril', 10, 96); g.font = `600 20px ${FT}`; g.fillText('3 mL · uso externo', 10, 128); g.fillText('Não usar em mucosas', 10, 160);
-  g.fillStyle = '#e65100'; g.fillRect(10, 186, w - 20, 4); g.fillStyle = '#5d2c00'; g.font = `600 18px ${FT}`; g.fillText('Inflamável · espere secar', 10, 220);
-});
-const cavTexLbl = tex(512, 332, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#5b2a86'; g.fillRect(0, 0, w, 48);
-  g.fillStyle = '#fff'; g.font = `800 34px ${FT}`; g.fillText('3M', 12, 37); g.font = `800 30px ${FT}`; g.fillText('Cavilon™', 80, 36);
-  g.fillStyle = '#444'; g.font = `600 22px ${FT}`; g.fillText('Película protetora', 12, 90); g.fillText('sem ardência · 1 mL', 12, 122); g.fillStyle = '#5b2a86'; g.fillRect(12, 140, w - 24, 4);
-});
-const pouchTex = tex(512, 400, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;                                   // envelope de papel grau cirúrgico das luvas
-  g.fillStyle = '#f7f6f0'; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, 0.06, '120,110,90');
-  g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 30); g.fillStyle = '#fff'; g.font = `800 18px ${FT}`; g.fillText('LUVAS CIRÚRGICAS', 12, 21);
-  g.fillStyle = '#0f6b74'; g.font = `800 34px ${FT}`; g.fillText('7,5', 14, 82); g.fillStyle = '#345'; g.font = `600 15px ${FT}`; g.fillText('Látex · sem pó · estéreis', 14, 110); g.fillText('Esterilizado por óxido de etileno', 14, 132); g.fillStyle = '#005b9a'; g.font = `700 13px ${FT}`; g.fillText('OncoKit · BMR', 14, 172);
-  g.strokeStyle = '#e65100'; g.lineWidth = 3; g.beginPath(); g.arc(w - 40, h - 40, 18, 0, 7); g.stroke(); g.fillStyle = '#e65100'; g.font = `800 12px ${FT}`; g.textAlign = 'center'; g.fillText('STERILE', w - 40, h - 36);
+const sachetTex = tex(300, 330, (g, w, h) => {                                  // [KIT-REAL] sachê do lenço de película protetora
+  g.fillStyle = '#fdfdfd'; g.fillRect(0, 0, w, h); g.fillStyle = '#3fae5a'; g.fillRect(0, 0, w, 48); g.fillRect(0, h - 30, w, 30);
+  g.textAlign = 'center'; g.fillStyle = '#2f3f7a'; g.font = `800 40px ${FT}`; g.fillText("Safe n' Simple", w / 2, 112, w - 24);
+  g.fillStyle = '#b3364a'; g.font = `800 34px ${FT}`; g.fillText('No-Sting', w / 2, 178); g.fillStyle = '#2f3f7a'; g.fillText('Skin Barrier', w / 2, 218); g.fillText('Film', w / 2, 258);
 }, null, 2);
-const stripCardTex = tex(512, 384, (g, w, h) => { g.scale(2, 2); w /= 2; h /= 2;                               // cartela das tiras adesivas
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0f6b74'; g.fillRect(0, 0, w, 28);
-  g.fillStyle = '#fff'; g.font = `800 16px ${FT}`; g.fillText('TIRAS ADESIVAS ESTÉREIS', 10, 19);
-  g.fillStyle = '#c9d4d8'; for (let i = 0; i < 4; i++) g.fillRect(14 + i * 60, 40, 46, 140);
-  g.strokeStyle = '#9aa'; g.setLineDash([4, 4]); for (let i = 0; i < 4; i++) { g.strokeRect(14 + i * 60, 40, 46, 140); } g.setLineDash([]);
+const wingTex = tex(64, 64, (g, w, h) => { g.fillStyle = '#e6da1c'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(120,105,0,.35)'; g.beginPath(); g.arc(34, 35, 15, 0, 7); g.fill(); g.fillStyle = '#f4ec55'; g.beginPath(); g.arc(30, 30, 13, 0, 7); g.fill(); }, [420, 420]);   // aletas com textura de pega
+const gauzeTex = tex(256, 256, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(150,145,130,.22)'; for (let i = 0; i < w; i += 7) { g.fillRect(i, 0, 2, h); g.fillRect(0, i, w, 2); } });
+const pouchTex = tex(560, 440, (g, w, h) => {                                   // [KIT-REAL] carteira de papel das luvas: dois lados iguais e o picote no meio
+  g.fillStyle = '#f6f7f9'; g.fillRect(0, 0, w, h); noise(g, w, h, 900, 0.05, '120,125,140');
+  for (const x of [0, w / 2]) {
+    g.fillStyle = 'rgba(105,100,170,.16)'; for (const [a, b, l] of [[70, 0.1, 120], [108, 0, 145], [146, -0.05, 150], [184, -0.14, 125]]) { g.save(); g.translate(x + a, 250); g.rotate(-b); g.beginPath(); g.roundRect(-16, -l, 32, l + 30, 16); g.fill(); g.restore(); }   // a luva aparece por transparência
+    g.beginPath(); g.roundRect(x + 52, 225, 152, 190, 26); g.fill();
+    g.fillStyle = '#33363f'; g.font = `700 46px ${FT}`; g.fillText('OncoSafe', x + 22, 96); g.font = `600 14px ${FT}`; g.fillText('®', x + 238, 70); g.fillStyle = '#555a66'; g.font = `600 17px ${FT}`; g.fillText('Luva nitrílica, sem pó e estéril', x + 24, 124, 230);
+    g.fillStyle = '#33363f'; g.font = `800 26px ${FT}`; g.fillText('7,5', x + 24, h - 26);
+  }
+  g.strokeStyle = '#8b909c'; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); g.setLineDash([]);
 }, null, 2);
-const filmTex = tex(256, 256, (g, w, h) => {                                    // curativo transparente com moldura de papel
-  g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, 0, w, 22); g.fillRect(0, h - 22, w, 22); g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
-  g.fillStyle = '#0f6b74'; g.font = `700 13px ${FT}`; g.fillText('curativo transparente IV · 7 × 8,5 cm', 22, 15);
-  g.strokeStyle = 'rgba(15,107,116,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2 - 30, h - 22); g.quadraticCurveTo(w / 2, h - 80, w / 2 + 30, h - 22); g.stroke();
-}, null, 3);
 const ONCO_RING = tex(512, 32, (g, w, h) => { g.fillStyle = '#1565c0'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `800 22px ${FT}`; g.textBaseline = 'middle'; for (let i = 0; i < 3; i++) g.fillText('OncoSafe', 14 + i * 170, h / 2 + 1); });
 const SORO_OP = 0.6;                                          // [LUZ] soro levemente azulado: dá para ler o volume contra a bandeja branca
 function ellipseShape(rx, ry, n = 32) { const s = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; i ? s.lineTo(x, y) : s.moveTo(x, y); } return s; }
@@ -184,30 +175,23 @@ function slab(shape, depth, c, x, y, z, p, bevel = 0.0008) {                    
   const m = put(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 24 }), c, x, y, z, p);
   m.rotation.x = -Math.PI / 2; return m;
 }
-function buildGloves() {                           // envelope de luvas estéreis com abas de abertura
-  const g = new THREE.Group();
-  rbox(0.13, 0.011, 0.1, 0.0045, mat(0xffffff, { map: pouchTex, roughness: 0.92 }), 0, 0.0055, 0, g);
-  const flap = new THREE.Shape(); flap.moveTo(-0.02, 0); flap.lineTo(0.02, 0); flap.lineTo(0, 0.018); flap.lineTo(-0.02, 0);
-  for (const s of [-1, 1]) { const f = slab(flap, 0.0008, mat(0xe9e6dc, { roughness: 0.9 }), s * 0.012, 0.0112, 0.05, g, 0); f.rotation.z = 0; f.scale.set(0.5, 1, 1); }
+function buildGloves() {                           // [KIT-REAL] carteira de papel com as luvas nitrílicas, aberta em dois painéis
+  const g = new THREE.Group(), m = mat(0xffffff, { map: pouchTex, roughness: 0.92 }), side = mat(0xeff0f3, { roughness: 0.95 });
+  rbox(0.14, 0.006, 0.108, 0.0028, side, 0, 0.003, 0, g);
+  const top = put(new THREE.PlaneGeometry(0.138, 0.106, 24, 1), m, 0, 0.0063, 0, g); top.rotation.x = -Math.PI / 2;
+  const p = top.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 0.0022 * Math.min(1, Math.abs(p.getX(i)) / 0.012)); top.geometry.computeVertexNormals();   // vinco no picote
   return g;
 }
-function buildClorex() {                           // aplicador de clorexidina 2% alcoólica: cabo com ampola, aletas e esponja angulada (+x)
-  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.0128, 0); g.add(a);
-  const body = lathe([[0, -0.06], [0.0105, -0.06], [0.0125, -0.055], [0.0125, 0.02], [0.011, 0.03], [0.0075, 0.04], [0.0065, 0.05], [0, 0.05]], kitM.ppClear(0.55), 0, 0, 0, a, 32); body.rotation.z = -Math.PI / 2;
-  const amp = lathe([[0, -0.052], [0.0085, -0.05], [0.0092, -0.04], [0.0092, 0.016], [0.006, 0.024], [0, 0.026]], mat(0xff8a1f, { transparent: true, opacity: 0.8, roughness: 0.1 }), 0, 0, 0, a, 24); amp.rotation.z = -Math.PI / 2;
-  const lb = put(new THREE.CylinderGeometry(0.0127, 0.0127, 0.045, 32, 1, true, Math.PI * 0.15, Math.PI * 1.2), mat(0xffffff, { map: clorexTex, side: THREE.DoubleSide, roughness: 0.4 }), -0.025, 0, 0, a); lb.rotation.set(Math.PI * 1.1, 0, Math.PI / 2);
-  for (let i = 0; i < 3; i++) { const r = put(new THREE.TorusGeometry(0.0124, 0.0006, 6, 28), kitM.ppClear(0.7), -0.054 + i * 0.0035, 0, 0, a); r.rotation.y = Math.PI / 2; }
-  const lev = rbox(0.04, 0.003, 0.012, 0.0014, kitM.pp(), -0.012, 0.0138, 0, a); lev.rotation.z = 0.05;   // alavanca que rompe a ampola
-  rbox(0.006, 0.004, 0.008, 0.0014, kitM.pp(), 0.006, 0.0122, 0, a);
-  const head = new THREE.Group(); head.position.set(0.054, 0, 0); head.rotation.z = -0.42; a.add(head);
-  rbox(0.008, 0.024, 0.03, 0.002, kitM.pp(), 0, 0, 0, head);
-  rbox(0.014, 0.026, 0.032, 0.005, kitM.foam(), 0.01, 0, 0, head);
+function buildClorex() {                           // [KIT-REAL] aplicador: haste chata de plástico branco e bloco de espuma azul (+x)
+  const g = new THREE.Group();
+  rbox(0.115, 0.0034, 0.011, 0.0014, mat(0xf4f5f6, { roughness: 0.4 }), -0.022, 0.0095, 0, g);
+  rbox(0.05, 0.019, 0.042, 0.0045, kitM.foam(), 0.053, 0.0095, 0, g);
   return g;
 }
-function buildDrapeFolded() {
-  const g = new THREE.Group();
-  for (let i = 0; i < 4; i++) rbox(0.13 - i * 0.003, 0.005, 0.12 - (i % 2) * 0.003, 0.0025, mat(0xffffff, { map: tntTex, roughness: 1 }), (i % 2) * 0.002, 0.0025 + i * 0.005, 0, g);
-  rbox(0.045, 0.0015, 0.026, 0.0007, mat(0xffffff, { map: printed(128, 72, '#ffffff', [['CAMPO', 8, 26, 22, '#0f6b74', 800], ['fenestrado', 8, 48, 17, '#345', 600], ['OncoKit · BMR', 8, 66, 13, '#005b9a', 700]]), roughness: 0.8 }), 0.035, 0.0208, 0.035, g);
+function buildDrapeFolded() {                      // [KIT-REAL] campo dobrado, com o papel branco do adesivo aparecendo em L por cima
+  const g = new THREE.Group(), m = mat(0xffffff, { map: tntTex, roughness: 1 }), pp = mat(0xf7f8fa, { roughness: 0.55 });
+  for (let i = 0; i < 5; i++) rbox(0.13 - i * 0.002, 0.0042, 0.12 - (i % 2) * 0.004, 0.0021, m, (i % 2) * 0.002, 0.0021 + i * 0.004, 0, g);
+  box(0.024, 0.0006, 0.1, pp, -0.044, 0.0205, 0.004, g); box(0.07, 0.0006, 0.024, pp, 0.003, 0.0205, 0.042, g);
   return g;
 }
 function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: corpo ao longo de x, bico luer lock em +x
@@ -227,32 +211,31 @@ function buildSyringe() {                          // Praxiject SF 0,9% 10 mL: c
   const tip = lathe([[0, 0], [0.002, 0], [0.0017, 0.02], [0, 0.02]], clear(0xffffff, 0.6), 0.048, 0, 0, s, 16); tip.rotation.z = -Math.PI / 2;
   return g;
 }
-function buildNeedle() {                           // agulha MiniLoc (Huber com trava de segurança): base oval transparente, corpo de perfil baixo, extensão com clamp, Y e luer em -x
-  const g = new THREE.Group();
-  const base = slab(ellipseShape(0.019, 0.016), 0.0022, kitM.ppClear(0.5), 0, 0.022, 0, g, 0.0008); base.rotation.x = -Math.PI / 2; base.position.y = 0.0222;
-  const pad = slab(ellipseShape(0.017, 0.014), 0.0012, mat(0xffffff, { roughness: 0.9, transparent: true, opacity: 0.55 }), 0, 0.0218, 0, g, 0); pad.rotation.x = -Math.PI / 2;  // espuma de conforto
-  const dome = put(new THREE.SphereGeometry(0.0115, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf6f8f9, { roughness: 0.28 }), 0, 0.0245, 0, g); dome.scale.set(1.15, 0.75, 1);
-  const fin = new THREE.Shape(); fin.moveTo(-0.009, 0); fin.lineTo(0.009, 0); fin.quadraticCurveTo(0.009, 0.013, 0, 0.016); fin.quadraticCurveTo(-0.009, 0.013, -0.009, 0);   // aleta de pega
-  const fm = put(new THREE.ExtrudeGeometry(fin, { depth: 0.0036, bevelEnabled: true, bevelSize: 0.0008, bevelThickness: 0.0008, bevelSegments: 2 }), mat(0xf2f4f5, { roughness: 0.3 }), 0, 0.026, -0.0018, g);
-  for (let i = 0; i < 3; i++) rbox(0.011 - i * 0.002, 0.0008, 0.0056, 0.0003, mat(0xdde2e5, { roughness: 0.5 }), 0, 0.0345 + i * 0.003, 0, g);   // estrias de pega
-  cyl(0.0042, 0.0048, mat(0xffd21f, { roughness: 0.4 }), 0, 0.0305, 0, g, 0, Math.PI / 2, 20).scale.set(1, 1, 1);   // código de cor 20G (amarelo)
-  const sh = rbox(0.016, 0.0028, 0.009, 0.0012, mat(0xff7a1a, { roughness: 0.45 }), 0.0095, 0.0275, 0, g); sh.rotation.z = -0.35;   // escudo laranja da trava (aberto)
+const CLAMP_X = -0.118;                                        // posição do clamp na extensão (também usada em [EXTENSÃO])
+function buildNeedle() {                           // [KIT-REAL] agulha SafeStep 20G × 19 mm: base translúcida com abas, corpo e aletas amarelas, extensão com clamp e luer em -x
+  const g = new THREE.Group(), base = mat(0xfafaf3, { roughness: 0.35, transparent: true, opacity: 0.72 }), yel = mat(0xe9dc1e, { roughness: 0.35 }), red = mat(0xd9361f, { roughness: 0.5 });
+  slab(ellipseShape(0.0125, 0.0115), 0.0022, base, 0, 0.0222, 0, g, 0.0006);
+  for (const [x, z, rx, rz] of [[0.0135, 0, 0.0085, 0.0062], [-0.003, 0.0145, 0.0058, 0.0075], [-0.003, -0.0145, 0.0058, 0.0075]]) slab(ellipseShape(rx, rz, 20), 0.0014, base, x, 0.0222, z, g, 0.0004);   // abas da base
+  cyl(0.0066, 0.0008, yel, 0, 0.0217, 0, g, 0, 0, 24); cyl(0.0028, 0.0008, red, 0, 0.0213, 0, g, 0, 0, 16);   // vista de baixo: disco amarelo com o centro vermelho
+  lathe([[0, 0], [0.0072, 0], [0.0068, 0.0025], [0.004, 0.0045], [0.0034, 0.008], [0, 0.008]], yel, 0, 0.0246, 0, g, 24);
+  rbox(0.0035, 0.0012, 0.007, 0.0005, red, 0.0058, 0.0266, 0, g);
+  const sp = lathe([[0.0021, 0], [0.0027, 0], [0.0032, 0.009], [0, 0.009]], yel, -0.0125, 0.0242, 0, g, 16); sp.rotation.z = -Math.PI / 2;   // saída da extensão
+  const wing = new THREE.Shape(); wing.moveTo(-0.0032, 0); wing.lineTo(0.0032, 0); wing.quadraticCurveTo(0.0036, 0.004, 0.0072, 0.0068); wing.lineTo(0.0076, 0.0115); wing.quadraticCurveTo(0.007, 0.0142, 0.004, 0.0142); wing.lineTo(-0.004, 0.0142); wing.quadraticCurveTo(-0.007, 0.0142, -0.0076, 0.0115); wing.lineTo(-0.0072, 0.0068); wing.quadraticCurveTo(-0.0036, 0.004, -0.0032, 0);
+  const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.0011, bevelEnabled: true, bevelSize: 0.0004, bevelThickness: 0.0003, bevelSegments: 2, curveSegments: 8 }), wm = mat(0xffffff, { map: wingTex, roughness: 0.38 });
+  for (const s of [-1, 1]) { const w = put(wg, wm, 0, 0.0296, s * 0.0011 - 0.00055, g); w.rotation.x = s * 0.09; }   // aletas dobradas juntas, como se segura para puncionar
   cyl(0.0006, 0.022, metal(), 0, 0.011, 0, g, 0, 0, 10);
-  const bevel = cyl(0.0006, 0.002, metal(), 0.0005, 0.0006, 0, g, 0.6, 0, 8);                                        // ponta Huber defletida
+  cyl(0.0006, 0.002, metal(), 0.0005, 0.0006, 0, g, 0.6, 0, 8);                                        // ponta Huber defletida
   const tm = mat(0xf5f5f5, { transparent: true, opacity: 0.75, roughness: 0.1 });
   const t = tube([[-0.006, 0.0245, 0], [-0.03, 0.021, 0.002], [-0.07, 0.019, 0.016], [-0.11, 0.016, 0.012], [-0.14, 0.0145, 0], [-0.15, 0.014, 0]], 0.0018, tm, g);   // entra no conector
   t.userData.role = 'tube';
-  { const fl = box(0.026, 0.0006, 0.014, mat(0xffffff, { roughness: 0.6, map: tex(256, 136, (q, w, h) => { q.fillStyle = '#fff'; q.fillRect(0, 0, w, h); q.fillStyle = '#005b9a'; q.fillRect(0, 0, w, 34);   // [VISUAL3] etiqueta MiniLoc
-      q.fillStyle = '#fff'; q.font = `800 26px ${FT}`; q.fillText('MiniLoc®', 10, 26); q.fillStyle = '#0d2a4a'; q.font = `800 30px ${FT}`; q.fillText('20G × 19 mm', 10, 74); q.font = `600 20px ${FT}`; q.fillStyle = '#345'; q.fillText('Agulha de segurança', 10, 104); q.fillText('para port · BMR', 10, 128); }, null, 2) }), -0.045, 0.0215, -0.009, g);
-    fl.rotation.y = 0.06; }
-  const cl = new THREE.Group(); cl.position.set(-0.068, 0.0195, 0.0155); cl.rotation.y = -0.32; g.add(cl);                 // clamp deslizante
-  rbox(0.016, 0.006, 0.011, 0.0018, mat(0xffffff, { roughness: 0.35 }), 0, 0, 0, cl); rbox(0.009, 0.0062, 0.003, 0.001, mat(0xc9d3d9, { roughness: 0.5 }), 0.002, 0, 0, cl);
-  const y0 = new THREE.Vector3(-0.1, 0.0165, 0.0135);                                                                    // sítio Y sem agulha
-  rbox(0.012, 0.0055, 0.0055, 0.002, kitM.ppClear(0.7), y0.x, y0.y, y0.z, g);
-  const yb = cyl(0.002, 0.012, kitM.ppClear(0.7), y0.x + 0.002, y0.y + 0.004, y0.z + 0.004, g, 0.6, -0.5); 
-  cyl(0.0035, 0.005, mat(0xffffff, { roughness: 0.7 }), y0.x + 0.0055, y0.y + 0.008, y0.z + 0.008, g, 0.6, -0.5);
-  const lu = lathe([[0, 0], [0.0042, 0], [0.0042, 0.004], [0.0052, 0.0045], [0.0052, 0.0075], [0.0042, 0.008], [0.0045, 0.014], [0.0036, 0.016], [0, 0.016]], kitM.ppClear(0.75), -0.148, 0.014, 0, g, 20); lu.rotation.z = Math.PI / 2;
-  for (let i = 0; i < 3; i++) { const r = put(new THREE.BoxGeometry(0.008, 0.0012, 0.0015), kitM.ppClear(0.8), -0.157, 0.014, 0, g); r.rotation.x = i * Math.PI / 3; }   // aletas do luer fêmea
+  const cl = new THREE.Group(); cl.position.set(CLAMP_X, 0.0155, 0.0092); cl.rotation.y = -0.4; g.add(cl);                 // clamp de pinça, perto do conector
+  const cw = mat(0xfbfbfb, { roughness: 0.32 });
+  rbox(0.024, 0.0022, 0.0095, 0.001, cw, 0, -0.0034, 0, cl); const jaw = rbox(0.022, 0.0022, 0.0095, 0.001, cw, 0.001, 0.0045, 0, cl); jaw.rotation.z = 0.14;
+  rbox(0.0024, 0.0105, 0.0095, 0.001, cw, -0.0108, 0.0004, 0, cl); rbox(0.0026, 0.007, 0.0095, 0.001, cw, 0.0112, 0.0002, 0, cl);
+  for (const z of [-0.0036, 0.0036]) rbox(0.004, 0.0052, 0.002, 0.0006, cw, 0.001, 0.0006, z, cl);
+  const lm = mat(0xf6f7f7, { roughness: 0.35 });
+  const lu = lathe([[0, 0], [0.0042, 0], [0.0042, 0.004], [0.0052, 0.0045], [0.0052, 0.0075], [0.0042, 0.008], [0.0045, 0.014], [0.0036, 0.016], [0, 0.016]], lm, -0.148, 0.014, 0, g, 20); lu.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 3; i++) { const r = put(new THREE.BoxGeometry(0.008, 0.0012, 0.0015), lm, -0.157, 0.014, 0, g); r.rotation.x = i * Math.PI / 3; }   // aletas do luer fêmea
   return g;
 }
 function oncoSafeShape(o) {
@@ -268,21 +251,24 @@ function buildOncoSafe() {                         // conector OncoSafe (válvul
   const g = new THREE.Group(), o = new THREE.Group(); o.position.set(0, 0.0075, 0); o.rotation.z = Math.PI / 2; g.add(o);
   oncoSafeShape(o); return g;
 }
-function buildCavilon() {                          // aplicador 3M Cavilon 1 mL: haste com ampola e esponja oval em +x
-  const g = new THREE.Group(), a = new THREE.Group(); a.position.set(0, 0.009, 0); a.rotation.z = -0.06; g.add(a);
-  const h = lathe([[0, -0.07], [0.0055, -0.07], [0.0062, -0.066], [0.0062, 0.0], [0.0045, 0.008], [0.003, 0.02], [0.0035, 0.024], [0, 0.025]], kitM.ppClear(0.6), 0, 0, 0, a, 24); h.rotation.z = -Math.PI / 2;
-  const amp = cyl(0.0045, 0.058, mat(0xf2ecff, { transparent: true, opacity: 0.6, roughness: 0.1 }), -0.036, 0, 0, a, Math.PI / 2); 
-  const lb = put(new THREE.CylinderGeometry(0.0064, 0.0064, 0.04, 28, 1, true, Math.PI * 0.2, Math.PI * 1.3), mat(0xffffff, { map: cavTexLbl, side: THREE.DoubleSide, roughness: 0.4 }), -0.04, 0, 0, a); lb.rotation.set(Math.PI, 0, Math.PI / 2);
-  cyl(0.0064, 0.006, mat(0x5b2a86, { roughness: 0.4 }), -0.068, 0, 0, a, Math.PI / 2);
-  const sp = put(new THREE.SphereGeometry(0.008, 24, 16), kitM.foam(), 0.033, 0, 0, a); sp.scale.set(1.45, 0.7, 1);   // esponja oval
+function buildCavilon() {                          // [KIT-REAL] sachê aberto com o lenço da película protetora para fora (+x)
+  const g = new THREE.Group();
+  const s = rbox(0.05, 0.0022, 0.055, 0.001, mat(0xf4f5f6, { roughness: 0.45, metalness: 0.15 }), -0.014, 0.0014, 0, g);
+  const f = put(new THREE.PlaneGeometry(0.049, 0.054), mat(0xffffff, { map: sachetTex, roughness: 0.5 }), -0.014, 0.0027, 0, g); f.rotation.x = -Math.PI / 2;
+  const w = put(new THREE.PlaneGeometry(0.036, 0.04, 14, 12), mat(0xffffff, { map: gauzeTex, side: THREE.DoubleSide, roughness: 1 }), 0.026, 0.0024, 0, g); w.rotation.x = -Math.PI / 2;
+  const p = w.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 0.0014 * Math.sin(p.getX(i) * 210 + p.getY(i) * 60) * (0.4 + 0.6 * Math.min(1, (p.getX(i) + 0.018) / 0.02))); w.geometry.computeVertexNormals();
   return g;
 }
-function buildTiras() {                            // cartela de tiras adesivas + curativo transparente
-  const g = new THREE.Group();
-  box(0.11, 0.0012, 0.072, mat(0xffffff, { map: stripCardTex, roughness: 0.85 }), -0.002, 0.0006, 0, g);
-  for (let i = 0; i < 3; i++) { rbox(0.016, 0.0012, 0.058, 0.0005, mat(0xf6f1e6, { roughness: 0.7 }), -0.044 + i * 0.026, 0.0018, 0.006, g); }
-  const f = box(0.075, 0.0015, 0.064, mat(0xffffff, { map: filmTex, transparent: true, roughness: 0.15 }), 0.03, 0.0032, -0.004, g); f.rotation.y = 0.12;
-  box(0.071, 0.0012, 0.06, clear(0xe8f4ff, 0.35), 0.03, 0.0026, -0.004, g).rotation.y = 0.12;
+function octSlab(w, h, d, c, m, y, p) {              // placa oitavada em grade: pode se dobrar na mão (makeFlexible)
+  const q = new THREE.BoxGeometry(w, h, d, 12, 1, 16), a = q.attributes.position;
+  for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) * Math.min(1, (w / 2 + d / 2 - c - Math.abs(a.getZ(i))) / (w / 2)));
+  const o = put(q, m, 0, y, 0, p); o.userData.grid = true; return o;
+}
+function buildTiras() {                            // [KIT-REAL] curativo oitavado no papel protetor, com as tiras adesivas por cima
+  const g = new THREE.Group(), pp = mat(0xf3f4f0, { roughness: 0.6 });
+  octSlab(0.09, 0.0012, 0.112, 0.025, pp, 0.0006, g);
+  octSlab(0.062, 0.001, 0.084, 0.016, mat(0xffffff, { roughness: 0.75 }), 0.0017, g);   // área central mais clara
+  for (const s of [-1, 1]) rbox(0.016, 0.0011, 0.07, 0.0005, mat(0xeee8da, { roughness: 0.8 }), s * 0.012, 0.003, 0.004, g);
   return g;
 }
 function buildEtiqueta() {
@@ -292,8 +278,8 @@ function buildEtiqueta() {
   const c = box(0.012, 0.0012, 0.012, mat(0xffd54f, { roughness: 0.55 }), 0.04, 0.0026, 0.026, g); c.rotation.z = 0.25;   // canto descolando
   return g;
 }
-for (const t of [gradTex, praxTex, clorexTex, cavTexLbl]) { t.center.set(0.5, 0.5); t.rotation = -Math.PI / 2; }
-return { mat, put, box, rbox, kitTex, buildGloves, buildClorex, buildDrapeFolded, buildSyringe, buildNeedle, buildOncoSafe, buildCavilon, buildTiras, buildEtiqueta };
+for (const t of [gradTex, praxTex]) { t.center.set(0.5, 0.5); t.rotation = -Math.PI / 2; }
+return { mat, put, box, rbox, kitTex, tntTex, buildGloves, buildClorex, buildDrapeFolded, buildSyringe, buildNeedle, buildOncoSafe, buildCavilon, buildTiras, buildEtiqueta };
 }
 
 // instrumentos de inserção EZmesh: geometria em mm, cabo em y = -135..0 e agulha daí em diante

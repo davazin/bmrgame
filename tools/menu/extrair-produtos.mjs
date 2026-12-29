@@ -19,8 +19,8 @@ function trechos(arquivo, nomes) {
 
 const safe = trechos('oncosafe.html', ['SEAT_Y', 'PM', 'partsBuilder', 'V2p', 'creased', 'buildVial', 'buildAdapter']);
 const kit = trechos('oncokit.html', ['mat', 'clear', 'metal', 'M', 'put', 'box', 'rbox', 'cyl', 'lathe', 'tube', 'hiTex', 'tex', 'noise', 'printed', 'FT',
-  'tntTex', 'checkTex', 'kitTex', 'foamTex', 'kitM', 'gradTex', 'praxTex', 'clorexTex', 'cavTexLbl', 'pouchTex', 'stripCardTex', 'filmTex', 'ONCO_RING', 'SORO_OP',
-  'ellipseShape', 'slab', 'buildGloves', 'buildClorex', 'buildDrapeFolded', 'buildSyringe', 'buildNeedle', 'oncoSafeShape', 'buildOncoSafe', 'buildCavilon', 'buildTiras', 'buildEtiqueta']);
+  'tntTex', 'checkTex', 'kitTex', 'foamTex', 'kitM', 'gradTex', 'praxTex', 'sachetTex', 'wingTex', 'gauzeTex', 'pouchTex', 'ONCO_RING', 'SORO_OP',
+  'ellipseShape', 'slab', 'buildGloves', 'buildClorex', 'buildDrapeFolded', 'buildSyringe', 'CLAMP_X', 'buildNeedle', 'oncoSafeShape', 'buildOncoSafe', 'buildCavilon', 'octSlab', 'buildTiras', 'buildEtiqueta']);
 
 // Instrumentos de inserção EZmesh: as malhas do jogo (centésimos de mm), com menos triângulos; o desvio máximo de cada peça está em DESVIO (mm)
 const DESVIO = { needle: 0.08, handleA: 0.2, handleB: 0.2 };
@@ -56,8 +56,8 @@ return { SEAT_Y, buildVial, buildAdapter };
 
 export function modelosOncoKit() {
 ${kit}
-for (const t of [gradTex, praxTex, clorexTex, cavTexLbl]) { t.center.set(0.5, 0.5); t.rotation = -Math.PI / 2; }
-return { mat, put, box, rbox, kitTex, buildGloves, buildClorex, buildDrapeFolded, buildSyringe, buildNeedle, buildOncoSafe, buildCavilon, buildTiras, buildEtiqueta };
+for (const t of [gradTex, praxTex]) { t.center.set(0.5, 0.5); t.rotation = -Math.PI / 2; }
+return { mat, put, box, rbox, kitTex, tntTex, buildGloves, buildClorex, buildDrapeFolded, buildSyringe, buildNeedle, buildOncoSafe, buildCavilon, buildTiras, buildEtiqueta };
 }
 
 // instrumentos de inserção EZmesh: geometria em mm, cabo em y = -135..0 e agulha daí em diante
