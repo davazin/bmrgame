@@ -176,7 +176,7 @@ const monTex = new THREE.CanvasTexture(mon); monTex.colorSpace = THREE.SRGBColor
   const fr = mat(0xdfe5e8, { roughness: 0.4 });
   rbox(0.02, 0.76, 0.54, 0.006, fr, -L + 0.012, 1.72, 1.95); plane(0.5, 0.715, ph, -L, 1.72, 1.95, -Math.PI / 2);
   const uv = poster(['Quimioterápicos', 'manipulação segura'], '#0a5fa8', ['Paramentação completa', 'Capela ligada e limpa', 'Sistema fechado', 'Descarte identificado', 'Registro do preparo']);
-  rbox(0.54, 0.76, 0.02, 0.006, fr, -0.65, 1.75, ROOM.maxZ - 0.012); plane(0.5, 0.715, uv, -0.65, 1.75, ROOM.maxZ - 0.026, Math.PI);
+  rbox(0.54, 0.76, 0.02, 0.006, fr, -0.05, 1.75, ROOM.maxZ - 0.012); plane(0.5, 0.715, uv, -0.05, 1.75, ROOM.maxZ - 0.026, Math.PI);
   // relógio com a hora real
   const face = tex(256, 256, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); g.fillStyle = '#0b2d4a'; for (let i = 0; i < 60; i++) { g.save(); g.rotate(i * Math.PI / 30); g.fillRect(-1.5, -112, i % 5 ? 2 : 5, i % 5 ? 7 : 18); g.restore(); } }, null, 2);
   const c = new THREE.Group(); c.position.set(L, 2.3, 0.35); c.rotation.y = Math.PI / 2; env.add(c); c.userData.noBatch = true;
@@ -215,8 +215,8 @@ const jobs = [
     new THREE.TextureLoader().load(MENU.logo, t => { t.colorSpace = THREE.SRGBColorSpace; plane(1.05, 1.05 * t.image.height / t.image.width, t, -0.1, 1.74, -0.004, 0, { transparent: true }, stations.safe); });
   }),
   glb('leito').then(m => { stations.kit.add(m); }),
-  glb('armario').then(m => placeProp(m, -2.35, ROOM.maxZ - 0.3, 0.92, Math.PI)),
-  glb('poltrona').then(m => { placeProp(m, -1.2, ROOM.maxZ - 0.5, 1.1, Math.PI); const c = m.clone(); c.scale.setScalar(1); c.position.set(0, 0, 0); placeProp(c, -0.1, ROOM.maxZ - 0.5, 1.1, Math.PI); }),
+  glb('armario').then(m => placeProp(m, ROOM.maxX - 0.3, 1.95, 0.92, -Math.PI / 2)),
+  glb('poltrona').then(m => { placeProp(m, -0.6, ROOM.maxZ - 0.5, 1.1, Math.PI); const c = m.clone(); c.scale.setScalar(1); c.position.set(0, 0, 0); placeProp(c, 0.5, ROOM.maxZ - 0.5, 1.1, Math.PI); }),
 ];
 { // frascos, bolsa e bandeja na capela
   const g = new THREE.Group(); g.position.set(0, 0.579, -0.32); stations.safe.add(g); const blue = mat(0x1e6fc0, { roughness: 0.45 });
@@ -252,8 +252,8 @@ function stationLight(id, { lamp, glow, tint, power }) { lights[id] = { k: 0, la
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3).rotateX(-Math.PI / 2), additive(poolTex, 0xffd291)); floor.position.set(-0.25, 0.008, 0); floor.userData.max = 0.3; g.add(beam, pool, floor);
   stationLight('kit', { lamp, glow: [beam, pool, floor], tint: 0xffe3b8, power: 0.2 });
 }
-{ // centro cirúrgico: focos de teto sobre a mesa
-  const g = stations.sling, lamp = centroCirurgico({ g, env, ROOM, FT, mat, metal, put, rbox, box, cyl, tube, plane, tex, monTex });
+{ // centro cirúrgico: foco de teto sobre a mesa
+  const g = stations.sling, lamp = centroCirurgico({ g, env, ROOM, FT, mat, metal, put, rbox, cyl, tube, plane, tex });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.55, 1.2, 40, 1, true), additive(beamTex, 0xfff2dc)); beam.position.set(-0.03, 1.5, -0.38); beam.userData.max = 0.13;
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.2).rotateX(-Math.PI / 2), additive(poolTex, 0xfff0d8)); pool.position.set(0, 0.9, -0.35); pool.userData.max = 0.3;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3).rotateX(-Math.PI / 2), additive(poolTex, 0xffc4e0)); floor.position.set(0, 0.008, 0); floor.userData.max = 0.3; g.add(beam, pool, floor);
@@ -273,8 +273,8 @@ function updateLights(dt) {
 }
 // sombra de contato e anel de luz no piso de cada estação
 const blob = tex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 8, 64, 64, 64); r.addColorStop(0, 'rgba(20,30,38,.55)'); r.addColorStop(1, 'rgba(20,30,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
-for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [-2.35, 3.6, 1.7, 0.9, 0], [-1.2, 3.4, 1.1, 1.1, 0], [-0.1, 3.4, 1.1, 1.1, 0], [2.95, 3.55, 0.6, 0.6, 0], [-0.82, -0.74, 0.75, 0.65, 0.5], [0, -0.9, 0.75, 0.65, 0], [0.82, -0.74, 0.75, 0.65, -0.5],
-  [-2.3, 1.65, 1.5, 2.7, 0], [-1.42, 1.0, 0.8, 0.7, 0], [-2.85, 3.0, 0.9, 0.8, 0.5]]) {
+for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [3.0, 1.95, 0.9, 1.7, 0], [-0.6, 3.4, 1.1, 1.1, 0], [0.5, 3.4, 1.1, 1.1, 0], [2.95, 3.55, 0.6, 0.6, 0], [-0.82, -0.74, 0.75, 0.65, 0.5], [0, -0.9, 0.75, 0.65, 0], [0.82, -0.74, 0.75, 0.65, -0.5],
+  [-2.3, 1.65, 1.5, 2.7, 0]]) {
   const m = plane(w, d, blob, x, 0.004, z, 0, { transparent: true, depthWrite: false }); m.rotation.set(-Math.PI / 2, 0, ry);
 }
 
@@ -467,7 +467,7 @@ function move(dt) {
     if (s.handedness === 'left') { if (g.buttons[3]?.pressed) press = true;
       if (Math.hypot(x, y) > 0.15) { cam.getWorldDirection(dir); dir.y = 0; dir.normalize(); const dx = (-dir.x * y - dir.z * x) * 1.4 * dt, dz = (-dir.z * y + dir.x * x) * 1.4 * dt; cam.getWorldPosition(head);
         if (expo.blocks(head.x + dx, head.z + dz, head.x, head.z)) continue;
-        if (head.x + dx < -1.0 && head.z + dz > 0.35 && !(head.x < -1.0 && head.z > 0.35)) continue;   // mesa de instrumentais e mesa cirúrgica
+        if (head.x + dx < -1.5 && head.z + dz > 0.4 && !(head.x < -1.5 && head.z > 0.4)) continue;   // mesa cirúrgica
         if (Math.abs(head.x + dx) < 1.6 || Math.abs(head.x + dx) < Math.abs(head.x)) rig.position.x += dx; if ((head.z + dz > -1.0 && head.z + dz < 2.7) || Math.abs(head.z + dz - 0.85) < Math.abs(head.z - 0.85)) rig.position.z += dz; } }
     else if (Math.abs(x) > 0.7 && !turnLatch) { turnLatch = true; const a = -Math.sign(x) * Math.PI / 6; cam.getWorldPosition(head); head.y = rig.position.y; rig.position.sub(head).applyAxisAngle(UP, a).add(head); rig.rotation.y += a; } else if (Math.abs(x) < 0.3) turnLatch = false; }
   if (press && !clickLatch) placePlayer(); clickLatch = press;
