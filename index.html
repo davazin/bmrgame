@@ -358,7 +358,7 @@ addEventListener('pageshow', () => { if (window.SALA) SALA.reset(); go.classList
 // ===================== [SALA-VR] sala clínica: fundo 3D do menu e menu dentro do VR (tools/menu/sala.js) =====================
 // Carrega depois do menu 2D. Sem WebGL ou sem o arquivo da sala, o menu 2D segue funcionando como antes.
 // Versão nova publicada: quem está com o menu antigo (aba aberta ou cache) recebe a atual sozinho, sem limpar nada.
-const VERSION = '2bd013e8f656';
+const VERSION = 'dd72be8eb6ec';
 async function checkVersion() {
   try {
     if (window.BMR_XR_GRANTED || window.SALA?.inUse() || go.classList.contains('on')) return;

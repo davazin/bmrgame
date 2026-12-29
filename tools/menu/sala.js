@@ -274,7 +274,7 @@ function updateLights(dt) {
 // sombra de contato e anel de luz no piso de cada estação
 const blob = tex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 8, 64, 64, 64); r.addColorStop(0, 'rgba(20,30,38,.55)'); r.addColorStop(1, 'rgba(20,30,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
 for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5, 2.6, 0], [0, -1.75, 3.4, 0.95, 0], [3.0, 1.95, 0.9, 1.7, 0], [-0.6, 3.4, 1.1, 1.1, 0], [0.5, 3.4, 1.1, 1.1, 0], [2.95, 3.55, 0.6, 0.6, 0], [-0.82, -0.74, 0.75, 0.65, 0.5], [0, -0.9, 0.75, 0.65, 0], [0.82, -0.74, 0.75, 0.65, -0.5],
-  [-2.3, 1.65, 1.5, 2.7, 0]]) {
+  [-2.3, 1.65, 1.5, 2.7, 0], [-1.45, 1.2, 0.7, 0.6, 0.75]]) {
   const m = plane(w, d, blob, x, 0.004, z, 0, { transparent: true, depthWrite: false }); m.rotation.set(-Math.PI / 2, 0, ry);
 }
 
@@ -467,7 +467,7 @@ function move(dt) {
     if (s.handedness === 'left') { if (g.buttons[3]?.pressed) press = true;
       if (Math.hypot(x, y) > 0.15) { cam.getWorldDirection(dir); dir.y = 0; dir.normalize(); const dx = (-dir.x * y - dir.z * x) * 1.4 * dt, dz = (-dir.z * y + dir.x * x) * 1.4 * dt; cam.getWorldPosition(head);
         if (expo.blocks(head.x + dx, head.z + dz, head.x, head.z)) continue;
-        if (head.x + dx < -1.5 && head.z + dz > 0.4 && !(head.x < -1.5 && head.z > 0.4)) continue;   // mesa cirúrgica
+        if (head.x + dx < -1.0 && head.z + dz > 0.4 && !(head.x < -1.0 && head.z > 0.4)) continue;   // mesa cirúrgica e mesa de instrumentais
         if (Math.abs(head.x + dx) < 1.6 || Math.abs(head.x + dx) < Math.abs(head.x)) rig.position.x += dx; if ((head.z + dz > -1.0 && head.z + dz < 2.7) || Math.abs(head.z + dz - 0.85) < Math.abs(head.z - 0.85)) rig.position.z += dz; } }
     else if (Math.abs(x) > 0.7 && !turnLatch) { turnLatch = true; const a = -Math.sign(x) * Math.PI / 6; cam.getWorldPosition(head); head.y = rig.position.y; rig.position.sub(head).applyAxisAngle(UP, a).add(head); rig.rotation.y += a; } else if (Math.abs(x) < 0.3) turnLatch = false; }
   if (press && !clickLatch) placePlayer(); clickLatch = press;
