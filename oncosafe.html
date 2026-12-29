@@ -1949,7 +1949,8 @@ function pinchGrab(i) {
   const p = pinchAnchors[i].getWorldPosition(new THREE.Vector3());
   if (procGrab(i, p)) return true;
   const s = P.syringe;
-  if (s && !P.syrOn && items.includes(s) && !otherHandHolds(s, i) && _box.setFromObject(s).distanceToPoint(p) < 0.035) { holdItem(i, s); return true; }   // [REVISÃO] não rouba da outra mão
+  if (s && !P.syrOn && items.includes(s) && !otherHandHolds(s, i) && itemDist(s, p) < 0.035) { holdItem(i, s); return true; }   // [REVISÃO] não rouba da outra mão
+  const it = pickFor(i, true); if (it) { holdItem(i, it); return true; }   // [PEGA] as outras peças pequenas também
   return false;
 }
 // seringa na pinça: o corpo passa entre o polegar e o indicador e deita ao longo do indicador, bico para a frente
@@ -1984,6 +1985,36 @@ function updateHands(dt) {
 }
 function anchorFor(i) { return isHand[i] ? (grabMode[i] === 'pinch' ? pinchAnchors[i] : anchors[i]) : (grabMode[i] === 'pinch' ? ctrlPinch[i] : ctrlPalm[i]); }
 
+// [PEGA] distância até a forma real do item (as formas da física, que giram com ele), não até a caixa alinhada ao mundo,
+// que crescia com o item torto e fazia a mão pegar o vizinho.
+const _iL = new THREE.Vector3(), _iC = new THREE.Vector3();
+function itemDist(it, p, near = null) {
+  const L = it.userData.shapes;
+  if (!L) { _box.setFromObject(it); if (near) _box.clampPoint(p, near); return _box.distanceToPoint(p); }
+  it.updateWorldMatrix(true, false);
+  it.worldToLocal(_iL.copy(p));
+  let best = Infinity;
+  for (const s of L) {
+    const [cx, cy, cz] = s.pos, x = _iL.x - cx, y = _iL.y - cy, z = _iL.z - cz, C = THREE.MathUtils.clamp;
+    if (s.type === 'box') _iC.set(C(x, -s.half[0], s.half[0]), C(y, -s.half[1], s.half[1]), C(z, -s.half[2], s.half[2]));
+    else if (s.axis === 'x') { const d = Math.hypot(y, z), k = d > s.r ? s.r / d : 1; _iC.set(C(x, -s.h / 2, s.h / 2), y * k, z * k); }
+    else { const d = Math.hypot(x, z), k = d > s.r ? s.r / d : 1; _iC.set(x * k, C(y, -s.h / 2, s.h / 2), z * k); }
+    const d = Math.hypot(_iC.x - x, _iC.y - y, _iC.z - z);
+    if (d < best) { best = d; if (near) near.set(_iC.x + cx, _iC.y + cy, _iC.z + cz); }
+  }
+  if (near) it.localToWorld(near);
+  return best;
+}
+// caixa do item no mundo pelas formas da física: o desenho pode ter partes escondidas (a gota do equipo tem 1 m e empurrava a mão)
+function itemBox(it) {
+  const L = it.userData.shapes; if (!L) return _box.setFromObject(it);
+  it.updateWorldMatrix(true, false); _box.makeEmpty();
+  for (const s of L) {
+    const h = s.type === 'box' ? s.half : s.axis === 'x' ? [s.h / 2, s.r, s.r] : [s.r, s.h / 2, s.r];
+    for (let k = 0; k < 8; k++) _box.expandByPoint(it.localToWorld(_iC.set(s.pos[0] + (k & 1 ? h[0] : -h[0]), s.pos[1] + (k & 2 ? h[1] : -h[1]), s.pos[2] + (k & 4 ? h[2] : -h[2]))));
+  }
+  return _box;
+}
 function nearestItem(point, maxDist, ignore = null, hand = null) {
   let best = null, bestD = maxDist;
   for (const it of items) {
@@ -1991,40 +2022,72 @@ function nearestItem(point, maxDist, ignore = null, hand = null) {
     // não "rouba" o item da outra mão (evita trocar o conjunto de mão sem querer)
     const hb = it.userData.heldBy;
     if (hand !== null && typeof hb === 'number' && hb !== hand) continue;
-    _box.setFromObject(it);
-    const d = _box.distanceToPoint(point);
+    const d = itemDist(it, point);
     if (d < bestD) { bestD = d; best = it; }
   }
   return best;
 }
+// [PEGA] escolha única para o destaque e para a pega: o item que acende é o que vem para a mão.
+// Vale a palma ou a ponta do indicador; o já aceso não fica trocando com o vizinho.
+const PICK = { palm: 0.085, tip: 0.05, pinch: 0.045, wait: 0.4 }, pickWait = [0, 0], hoverPrev = [null, null];
+function pickFor(i, pinch = false, reach = 1) {
+  const P3 = o => o.getWorldPosition(new THREE.Vector3()), pts = [];
+  if (pinch) pts.push([P3(isHand[i] ? pinchAnchors[i] : ctrlPinch[i]), PICK.pinch]);
+  else {
+    pts.push([P3(isHand[i] ? anchors[i] : ctrlPalm[i]), PICK.palm]);
+    const g = glovesCtrl[i];
+    pts.push([isHand[i] ? P3(pinchAnchors[i]) : g.tipLocal ? g.group.localToWorld(g.tipLocal.clone()) : P3(ctrlPinch[i]), PICK.tip]);
+  }
+  let best = null, bestS = Infinity;
+  for (const it of items) {
+    const hb = it.userData.heldBy;                           // não "rouba" o item da outra mão
+    if ((typeof hb === 'number' && hb !== i) || (pinch && !PINCH_OK(it))) continue;
+    for (let k = 0; k < pts.length; k++) {
+      const [p, r] = pts[k], d = itemDist(it, p); if (d > r * reach) continue;
+      const c = it.userData.body?.position, far = c ? Math.min(0.2, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z)) : 0;   // encostado em dois: vale o mais centrado
+      const s = d + far * 0.12 + (k ? 0.035 : 0) - (it === hoverPrev[i] ? 0.008 : 0);   // o que está sob a palma vem antes do que só a ponta do dedo alcança
+      if (s < bestS) { bestS = s; best = it; }
+    }
+  }
+  return best;
+}
+// [PEGA] apertou um pouco antes de chegar no item: a mão pega assim que encostar (até 0,4 s)
+function updatePickWait(dt) {
+  for (let i = 0; i < 2; i++) {
+    if (!(pickWait[i] > 0)) continue;
+    pickWait[i] -= dt;
+    const mode = isHand[i] ? grabMode[i] : ctrlFirm[i] ? 'pinch' : ctrlBtn[i].grip ? 'grip' : null;
+    const busy = held[i] || sashHeldBy === i || [P.plunger, P.twist, P.adTw, P.tear].some(m => m?.hand === i) || P.padTwo?.b === i || (P.capPull && (P.capPull.capHand === i || P.capPull.conHand === i));
+    if (!mode || busy || (isHand[i] && mode !== 'fist')) { pickWait[i] = 0; continue; }
+    const it = pickFor(i, mode === 'pinch', pickWait[i] > 0.1 ? 0.6 : 1); if (!it) continue;   // de perto: descendo a mão, não leva o vizinho que entrou no alcance antes
+    pickWait[i] = 0; if (!isHand[i]) grabMode[i] = mode;
+    holdItem(i, it);
+  }
+}
 // itens pequenos que se pegam com a pinça (A/X + gatilho) no controle
-const PINCH_OK = it => it && (it === P.syringe || isSache(it) || isGauze(it) || it === P.label || it === P.sad || it === P.adapter || it.userData.trash);
+const PINCH_OK = it => it && (it === P.syringe || isSache(it) || isGauze(it) || [P.label, P.sad, P.adapter, P.baggy, P.equipo, P.pad].includes(it) || it.userData.trash);
 function grab(i, mode) {
   if (!isHand[i]) grabMode[i] = mode;      // controle: 'grip' (mão) ou 'pinch' (A/X + gatilho)
   if (mode === 'pinch' && salaPress(i)) return;   // [SALA-VR] botão do relatório final
   const a = anchorFor(i); a.getWorldPosition(_p);
   if (procGrab(i, _p, mode)) return;       // êmbolo, girar/puxar a seringa, rasgar o sachê, abrir o campo
   if (mode === 'pinch') {                  // pinça: só itens pequenos, bem perto da ponta dos dedos
-    const it = nearestItem(_p, 0.04, null, i);
-    if (PINCH_OK(it)) { holdItem(i, it); return; }
-    grabMode[i] = null; return;
+    const it = pickFor(i, true);
+    if (it) { holdItem(i, it); return; }
+    grabMode[i] = null; pickWait[i] = PICK.wait; return;
   }
-  let item = nearestItem(_p, isHand[i] ? HAND_REACH : 0.07, null, i);
-  if (!item && !isHand[i]) {                       // controle: também alcança pelas pontas dos dedos (itens finos na bancada)
-    const tip = glovesCtrl[i].tipLocal ? glovesCtrl[i].group.localToWorld(glovesCtrl[i].tipLocal.clone()) : ctrlPinch[i].getWorldPosition(new THREE.Vector3());
-    item = nearestItem(tip, 0.045, null, i);
-  }
+  const item = pickFor(i);
   // alça do vidro tem prioridade se estiver mais perto que o instrumento
   const hd = handleDistance(_p);
   if (hd < 0.07) {
-    const itemD = item ? _box.setFromObject(item).distanceToPoint(_p) : Infinity;
+    const itemD = item ? itemDist(item, _p) : Infinity;
     if (hd <= itemD) { grabSash(i, _p); return; }
   }
   if (!item && powerBtn && _p.distanceTo(powerBtn.getWorldPosition(_btn)) < 0.06) { togglePower(); fx('button', null, [i]); return; }
   if (!item && resetBtn && _p.distanceTo(resetBtn.getWorldPosition(_btn)) < 0.07) { pressReset(); fx('button', null, [i]); return; }
   if (!item && modeBtn && _p.distanceTo(modeBtn.getWorldPosition(_btn)) < 0.07) { pressMode(); fx('button', null, [i]); return; }
   if (!item) { const e = EXTRA_BTNS.find(e => _p.distanceTo(e.btn.getWorldPosition(_btn)) < 0.05); if (e) { pressExtra(e); fx('button', null, [i]); return; } }
-  if (!item) { if (!isHand[i]) grabMode[i] = null; return; }
+  if (!item) { if (!isHand[i]) grabMode[i] = null; pickWait[i] = PICK.wait; return; }
   holdItem(i, item);
 }
 function holdItem(i, item) {
@@ -2036,15 +2099,11 @@ function holdItem(i, item) {
   a.attach(item);
   const left = sources[i]?.handedness === 'left';
   const p0 = item.position.clone(), q0 = item.quaternion.clone();   // [REVISÃO] pose de partida (onde a mão encostou)
-  if (!isHand[i]) ctrlPose(i, item, left);   // controle: pose por objeto (mão fechada ou pinça)
-  else if (u.gripMode === 'frasco') holdVialPose(item, left, false);   // frasco: pega real, com o topo para fora da mão
-  else if ((u.gripMode === 'palma' || u.gripMode === 'lenco') && isHand[i]) {           // gaze / bolsa: espalmada embaixo da mão
-    item.quaternion.identity(); item.position.copy(u.grip).multiplyScalar(-1).add(new THREE.Vector3(0, -0.02, 0));
-  }
-  else if (isHand[i] && u.grip) snapToPalm(item, left);
+  if (!(isHand[i] && item === P.syringe && grabMode[i] === 'pinch')) handPose(i, item, left);   // [PEGA] seringa na pinça da mão rastreada: penPose
+  u.fit = !isHand[i] && grabMode[i] !== 'pinch' ? fingersAround(i, item, left) : null;
   // [REVISÃO] encaixe suave (120 ms) da posição onde a mão encostou até a pose de pega do objeto
-  if (!(isHand[i] && item === P.syringe) && (item.position.distanceTo(p0) > 1e-4 || item.quaternion.angleTo(q0) > 1e-3)) {
-    u.attachAnim = { p0, q0, p1: item.position.clone(), q1: item.quaternion.clone(), t: 0 };
+  if (!(isHand[i] && item === P.syringe && grabMode[i] === 'pinch') && (item.position.distanceTo(p0) > 1e-4 || item.quaternion.angleTo(q0) > 1e-3)) {
+    u.attachAnim = { p0, q0, p1: item.position.clone(), q1: item.quaternion.clone(), t: 0, T: 0.12 + 0.05 * item.quaternion.angleTo(q0) };   // giro grande: um pouco mais devagar
     item.position.copy(p0); item.quaternion.copy(q0);
   } else u.attachAnim = null;
   u.heldBy = i; setHeldPhysics(item, true);
@@ -2058,51 +2117,105 @@ function holdItem(i, item) {
 }
 function updateAttachAnim(i, dt) {
   const it = held[i], a = it?.userData.attachAnim; if (!a) return;
-  a.t = Math.min(1, a.t + dt / 0.12); const e = a.t * a.t * (3 - 2 * a.t);
+  a.t = Math.min(1, a.t + dt / a.T); const e = a.t * a.t * (3 - 2 * a.t);
   it.position.lerpVectors(a.p0, a.p1, e); it.quaternion.slerpQuaternions(a.q0, a.q1, e);
   if (a.t >= 1) it.userData.attachAnim = null;
 }
-// Pegada real sem controle: o cabo do instrumento encaixa atravessado na palma,
-// com a ponta (gancho) saindo pelo lado do polegar, como se segura uma ferramenta.
-// Eixos da articulação (WebXR): -Z para os dedos, -Y saindo da palma; o polegar fica em -X (mão direita) / +X (esquerda).
-const _gq = new THREE.Quaternion(), _gv = new THREE.Vector3();
-const _gm = new THREE.Matrix4();
-function snapToPalm(item, left) {
-  const g = item.userData.grip;
-  if (item.userData.gripMode === 'vertical') {
-    // frasco: corpo na palma, topo (conector) para o lado do polegar e câmara apontando para a frente (dedos)
-    const t = left ? 1 : -1;
-    _gm.makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(t, 0, 0), new THREE.Vector3(0, -t, 0));
-    _gq.setFromRotationMatrix(_gm);
-  } else {
-    // ferramenta: eixo do cabo (X do item) → direção do polegar; mão direita = giro de 180° em Y
-    _gq.setFromAxisAngle(_UP, left ? 0 : Math.PI);
-  }
-  item.quaternion.copy(_gq);
-  _gv.copy(g).applyQuaternion(_gq);
-  item.position.copy(_gv).multiplyScalar(-1);   // centro do cabo no centro da mão fechada
+// ===================== [PEGA] como cada objeto fica na mão =====================
+// Uma tabela só para controle e mão rastreada, em eixos da mão: T = polegar, F = dedos, M = sai da palma.
+// Origem = centro do punho fechado. up/fwd: para onde vão o +Y e o +X do item; at = ponto do item que fica na mão; off = [T, F, M].
+const PALM_GRIP = V(0.002, -0.028, 0);                  // centro do punho no controle (mão direita), entre a palma e os dedos
+const PALM_M = -0.014;                                  // superfície da palma, medida do centro do punho
+const _gm = new THREE.Matrix4(), _hT = new THREE.Vector3(), _hF = new THREE.Vector3(), _hM = new THREE.Vector3(), _hv = new THREE.Vector3();
+function handAxes(left, ctrl) {
+  const s = left ? 1 : -1;
+  if (ctrl) { _hT.set(0, 0, -1); _hF.set(0, -1, 0); _hM.set(s, 0, 0); }   // espaço do controle: -Z polegar, -Y dedos, palma em -X (dir.) / +X (esq.)
+  else { _hT.set(s, 0, 0); _hF.set(0, 0, -1); _hM.set(0, -1, 0); }        // articulação da mão: -Z dedos, -Y palma, polegar em -X (dir.) / +X (esq.)
 }
-
-// Pega real do frasco: corpo envolvido pelos dedos e polegar, com o gargalo e o lacre para fora,
-// acima do anel polegar–indicador (assim dá para ver e encaixar o OncoSafe por cima).
-// O frasco fica em pé quando a mão está "de polegar para cima"; a câmara do OncoSafe aponta para a frente (dedos).
 const VIAL_GRIP_Y = 0.02;          // altura do frasco que fica no centro da mão (2 cm do fundo)
-const VIAL_OUT = 0.026;            // quanto o frasco sobe em direção ao polegar
-function holdVialPose(item, left, controller) {
-  const thumb = new THREE.Vector3(), fingers = new THREE.Vector3(), palm = new THREE.Vector3();
-  if (controller) {                 // espaço do grip do controle: -Z polegar, -Y dedos, palma em -X (dir.) / +X (esq.)
-    thumb.set(0, 0, -1); fingers.set(0, -1, 0); palm.set(left ? 1 : -1, 0, 0);
-  } else {                          // articulação da mão: -Z dedos, -Y palma, polegar em -X (dir.) / +X (esq.)
-    thumb.set(left ? 1 : -1, 0, 0); fingers.set(0, 0, -1); palm.set(0, -1, 0);
+const inHand = (t, f, m) => new THREE.Vector3().addScaledVector(_hT, t).addScaledVector(_hF, f).addScaledVector(_hM, m);
+function setInHand(item, X, Y, at, off) {               // X, Y: eixos do item no espaço da mão
+  item.quaternion.setFromRotationMatrix(_gm.makeBasis(X, Y, _hv.crossVectors(X, Y)));
+  item.position.copy(off).sub(at.clone().applyQuaternion(item.quaternion));
+}
+function gripSpec(item) {
+  const n = v => v.clone().negate();
+  if (item === P.syringe) return { X: _hF, Y: _hT, at: V(0, 0.045, 0), off: [0, 0.016, 0.014] };                    // nas pontas dos dedos, com o corpo à vista: êmbolo do lado do polegar, bico para baixo da mão
+  if (item === P.vial) return { X: _hF, Y: _hT, at: V(0, VIAL_GRIP_Y, 0), off: [0.026, 0, PALM_M + 0.011] };       // gargalo e lacre para fora, câmara do OncoSafe para a frente
+  if (item === P.adapter) return { X: _hF, Y: n(_hM), at: V(0, 0.012, 0), off: [0, 0.004, 0.031] };                // spike sai da palma: com a mão virada para baixo, aponta para baixo
+  if (item === P.sad) return { X: _hF, Y: _hT, at: V(0, -0.024, 0), off: [0.018, 0, PALM_M + 0.0105] };            // tampa na mão, luer para cima, livre para a seringa
+  if (item.userData.trash && item.userData.gripMode === 'vertical') return { X: _hF, Y: _hT, at: V(0, -0.014, 0), off: [0.018, 0, PALM_M + 0.0105] };
+  if (item === P.baggy) return { X: _hF, Y: n(_hT), at: V(0, 0.054, 0), off: [0, 0, PALM_M + 0.0075] };            // cabo amarelo no punho, spike e conector lateral livres, do lado do polegar
+  if (item === P.equipo) return { X: _hT, Y: _hM, at: V(0.077, 0.0075, 0), off: [0, 0, PALM_M + 0.0075] };         // câmara no punho, spike do lado do polegar, rolo pendurado embaixo
+  if (item === P.bottle) return { X: _hF, Y: _hT, at: V(0, 0.07, 0), off: [0, 0.006, PALM_M + 0.030] };
+  return null;
+}
+// peças planas (bolsa, etiqueta, campo): a mão segura pela BORDA mais próxima, com os dedos de um lado e o polegar do outro.
+// [meio-comprimento x, meia-largura z, espessura, bordas que se podem pegar]
+function slabOf(item) {
+  if (item === P.bag) return { hx: 0.085, hz: 0.055, h: 0.02, edges: [[-1, 0], [0, 1], [0, -1]] };                 // nunca pelas portas (+X)
+  if (item === P.label) return { hx: 0.035, hz: 0.02, h: 0.0015, edges: [[-1, 0], [1, 0], [0, 1], [0, -1]] };
+  if (item === P.pad || item.name.startsWith('Campo absorvente')) return { hx: 0.06, hz: 0.045, h: 0.012, edges: [[-1, 0], [1, 0], [0, 1], [0, -1]] };
+  if (isWiper(item) || isGauze(item)) return { hx: isWiper(item) ? 0.06 : 0.03, hz: isWiper(item) ? 0.06 : 0.014, h: isWiper(item) ? 0.004 : 0.003, edges: [[-1, 0], [1, 0], [0, 1], [0, -1]], cloth: true };
+  return null;
+}
+const SLAB_TILT = 0.2;                                  // a peça acompanha os dedos, que ficam levemente dobrados
+function slabPose(item, S, q0, p0, pinch, ctrl) {
+  // na mão fechada a borda entra até a base dos dedos; na pinça só ~12 mm, entre as pontas
+  const out = (pinch && ctrl ? _hM : _hF).clone(), nor = (pinch && ctrl ? _hT : _hM).clone();
+  if (!pinch) { const k = new THREE.Vector3().crossVectors(_hF, _hM).normalize(); out.applyAxisAngle(k, SLAB_TILT); nor.applyAxisAngle(k, SLAB_TILT); }
+  let best = null;
+  for (const [ex, ez] of S.edges) for (const s of [1, -1]) {
+    const Y = nor.clone().multiplyScalar(s), E = out.clone().negate();                        // Y do item = normal; borda escolhida aponta para o punho
+    const X = ex ? E.clone().multiplyScalar(ex) : new THREE.Vector3().crossVectors(Y, E.clone().multiplyScalar(ez));
+    const q = new THREE.Quaternion().setFromRotationMatrix(_gm.makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y)));
+    const edge = V(ex * S.hx, S.h / 2, ez * S.hz), d = edge.clone().applyQuaternion(q0).add(p0).length();
+    const cost = q.angleTo(q0) + d * 8;                                                       // gira pouco e usa a borda que já está perto da mão
+    if (!best || cost < best.cost) best = { cost, q, ex, ez, s };
   }
-  // eixos do frasco: +Y → polegar, +X (câmara) → dedos, Z = X × Y
-  const z = new THREE.Vector3().crossVectors(fingers, thumb);
-  _gm.makeBasis(fingers, thumb, z);
-  item.quaternion.setFromRotationMatrix(_gm);
-  item.position.copy(new THREE.Vector3(0, VIAL_GRIP_Y, 0).applyQuaternion(item.quaternion)).multiplyScalar(-1)
-    .addScaledVector(thumb, VIAL_OUT)          // gargalo para fora do punho
-    .addScaledVector(palm, controller ? 0 : 0.008)
-    .addScaledVector(fingers, controller ? 0.004 : 0.01);   // apoiado nas pontas dos dedos, não no meio da palma
+  item.quaternion.copy(best.q);
+  const half = best.ex ? S.hx : S.hz, inset = pinch ? Math.min(0.012, half) : 0;
+  const at = V(best.ex * (half - inset), S.h / 2, best.ez * (half - inset)).applyQuaternion(best.q);
+  const off = pinch ? new THREE.Vector3() : inHand(0, S.cloth ? -0.006 : -0.012, PALM_M + (S.cloth ? 0.004 : 0.001));
+  if (!pinch) off.addScaledVector(nor, S.h / 2);
+  item.position.copy(off).sub(at);
+}
+function handPose(i, item, left) {
+  const ctrl = !isHand[i], pinch = grabMode[i] === 'pinch', S = slabOf(item);
+  handAxes(left, ctrl);
+  if (S) { slabPose(item, S, item.quaternion.clone(), item.position.clone(), pinch, ctrl); return; }
+  if (pinch) {
+    if (ctrl && item === P.syringe && !P.syrOn) { item.quaternion.identity(); item.position.set(0, -0.028, 0); return; }   // como uma caneta: corpo ao longo do indicador, bico para a frente
+    if (ctrl && item === P.adapter) { setInHand(item, _hF, _hM.clone().negate(), V(0, 0.012, 0), new THREE.Vector3()); return; }
+  } else if (isSache(item)) {                           // sachê: preso entre polegar e dedos, com a tira para fora
+    setInHand(item, _hF.clone().multiplyScalar(left ? -1 : 1), _hM, V(0, SACHE_T / 2, 0), inHand(0.004, -0.024, 0.010)); return;
+  } else { const g = gripSpec(item); if (g) { setInHand(item, g.X, g.Y, g.at, inHand(...g.off)); return; } }
+  snugToHand(i, item);
+}
+// demais itens e pinça: o item encosta na mão sem girar (antes ficava flutuando a até 7 cm da luva)
+function snugToHand(i, item) {
+  const a = anchorFor(i).getWorldPosition(new THREE.Vector3()), n = new THREE.Vector3(), d = itemDist(item, a, n);
+  if (!(d > 0.001) || !isFinite(d)) return;
+  const s = item.userData.shapes?.[0], sink = s ? Math.min(...(s.half || [s.r, s.h / 2]), 0.008) : 0, to = a.sub(n);
+  to.setLength(to.length() + sink);
+  item.position.copy(item.parent.worldToLocal(item.getWorldPosition(n).add(to)));
+}
+function holdVialPose(item, left, controller) {
+  handAxes(left, controller); const g = gripSpec(P.vial); setInHand(item, g.X, g.Y, g.at, inHand(...g.off));
+}
+// fecha cada dedo até a parte do meio ou a ponta encostar no item: os cinco param em pontos diferentes, conforme a forma
+function fingersAround(i, item, left) {
+  const sx = left ? -1 : 1, ph = physHand[i], q = new THREE.Vector3(), out = [], S = slabOf(item);
+  item.updateMatrixWorld(true);
+  const touch = pts => { for (let s = S ? 0 : 1; s < 3; s++) for (const k of [0.5, 1]) if (itemDist(item, ph.localToWorld(q.copy(pts[s]).lerp(pts[s + 1], k))) < 0.008) return true; return false; };
+  for (let f = 0; f < 5; f++) {
+    let c = 0;
+    for (; c < 1; c += 0.04) if (touch(f < 4 ? fingerChain(f, c, sx) : THUMB_OPEN.map((a, k) => { const t = a.clone().lerp(THUMB_FIST[k], c); t.x *= sx; return t; }))) break;
+    out.push(Math.min(c, 0.98));
+  }
+  if (S) out[4] = S.cloth ? 0 : 1;                      // plana: o polegar fecha por cima da borda; pano: polegar ao lado, mão espalmada
+  else if (item !== P.adapter && item !== P.bottle && gripSpec(item)) out[4] = 1;   // peça fina: o polegar dá a volta por fora, sem cobrir o que sai do punho
+  return out;
 }
 
 // ===================== Controles: mãos mais reais (grip segura, gatilho age, mãos físicas) =====================
@@ -2129,54 +2242,6 @@ function drawControllerGlove2(glove, c, pinch, left) {
     th[3].lerp(tgt, pinch); th[2].lerp(th[1].clone().lerp(tgt, 0.6), pinch * 0.8);
   }
   glove.mao.controle(dedos, th, left);
-}
-// pose de cada objeto na mão (controle)
-function ctrlPose(i, item, left) {
-  const u = item.userData, sx = left ? -1 : 1, mode = grabMode[i];
-  if (item === P.syringe && !P.syrOn) {
-    if (mode === 'pinch') {                            // como uma caneta: corpo ao longo do indicador, bico para a frente
-      item.quaternion.identity(); item.position.set(0, -0.028, 0);
-    } else {                                           // na mão fechada: êmbolo para o lado do polegar, bico para baixo da mão
-      item.quaternion.setFromUnitVectors(YAXIS, V(0, 0, -1)); item.position.set(0, 0, 0.045);
-    }
-    return;
-  }
-  if (u.gripMode === 'frasco' && mode === 'grip') { holdVialPose(item, left, true); return; }
-  // [REVISÃO] OncoSafe: com a mão virada para baixo, o spike aponta para baixo (sai da palma). Pela pinça fica na ponta
-  // dos dedos (~9 cm à frente do controle), o que afasta os dois controles reais na hora de encaixar no frasco.
-  if (item === P.adapter && !P.adapterOn) {
-    _gm.makeBasis(V(0, -1, 0), V(sx, 0, 0), V(0, 0, sx));
-    item.quaternion.setFromRotationMatrix(_gm);
-    const g = V(0, 0.012, 0).applyQuaternion(item.quaternion);
-    if (mode === 'pinch') item.position.copy(g.negate());
-    else item.position.set(-sx * 0.045, -0.02, 0).sub(g);
-    return;
-  }
-  // [REVISÃO] sachê na mão fechada: preso entre polegar e dedos, com a tira do "Rasgue aqui" para fora, do lado do polegar
-  if (isSache(item) && mode === 'grip') {
-    _gm.makeBasis(V(0, -sx, 0), V(-sx, 0, 0), V(0, 0, -1));
-    item.quaternion.setFromRotationMatrix(_gm);
-    item.position.set(-sx * 0.012, -0.004, -0.004).sub(V(0, SACHE_T / 2, 0).applyQuaternion(item.quaternion));
-    return;
-  }
-  if (isGauze(item) && mode === 'grip') {              // lenço espalmado na palma: abaixe a mão e esfregue na bancada
-    _gm.makeBasis(V(0, -1, 0), V(sx, 0, 0), V(0, 0, sx));
-    item.quaternion.setFromRotationMatrix(_gm);
-    item.position.set(-sx * 0.03, -0.035, 0);
-    return;
-  }
-  // demais itens: ficam na posição em que foram pegos (pega natural)
-}
-// [REVISÃO] curvatura dos dedos pelo tamanho real do objeto (evita dedos atravessando a malha)
-function wrapFor(it) {
-  const u = it.userData;
-  if (!u.dims) { const q = it.quaternion.clone(); it.quaternion.identity(); it.updateMatrixWorld(true);
-    const sz = new THREE.Box3().setFromObject(it).getSize(new THREE.Vector3()); it.quaternion.copy(q); it.updateMatrixWorld(true);
-    u.dims = [sz.x, sz.y, sz.z].sort((a, b) => a - b); }
-  if (isGauze(it)) return 0.35;
-  const [a, b] = u.dims;
-  if (a < 0.008) return 0.5;                               // plano (sachê, etiqueta, campo): dedos meio fechados
-  return THREE.MathUtils.clamp(1.0 - (b - 0.012) * 8, 0.45, 0.92);   // Ø2 cm (frasco) ≈ 0.92 … Ø6 cm ≈ 0.6
 }
 function triggerWhileHolding(i) {                     // pinça com algo na mão fechada: dica do que fazer
   const h = held[i];
@@ -2224,7 +2289,7 @@ function updatePhysHand(i, left, dt) {
   for (const [lp, r] of probes) lift = Math.max(lift, surfaceLift(ph.localToWorld(_pw.copy(lp)), r));
   const h = held[i];
   if (h && h.parent && !(h === P.vial && P.syrOn)) {
-    const b = _box.setFromObject(h), c = b.getCenter(_pw);
+    const b = itemBox(h), c = b.getCenter(_pw);
     lift = Math.max(lift, surfaceLift(new THREE.Vector3(c.x, b.min.y, c.z), 0));
   }
   lift = Math.min(lift, 0.15);
@@ -2244,7 +2309,7 @@ function capelaWalls(i, ph, sx) {
   const D = new THREE.Vector3();
   const probes = [[ph.localToWorld(mir3(PALM_C, sx)), new THREE.Vector3(0.03, 0.03, 0.03)]];
   const h = held[i];
-  if (h && h.parent && !(h === P.vial && P.syrOn)) { const b = _box.setFromObject(h); probes.push([b.getCenter(new THREE.Vector3()), b.getSize(new THREE.Vector3()).multiplyScalar(0.5)]); }
+  if (h && h.parent && !(h === P.vial && P.syrOn)) { const b = itemBox(h); probes.push([b.getCenter(new THREE.Vector3()), b.getSize(new THREE.Vector3()).multiplyScalar(0.5)]); }
   const inside0 = lastSideIn[i];
   for (const [c, r] of probes) {
     const inDepth = c.z < zg && c.z > zb - 0.15, inHeight = c.y > CAP_IN.y0 && c.y < 1.45;
@@ -2269,7 +2334,7 @@ const mir3 = (v, sx) => V(v.x * sx, v.y, v.z);
 // [DEDOS] a pinça só fecha com o polegar (A/X) E o indicador (gatilho) juntos; soltar qualquer um dos dois abre
 function pinchTarget(i) {                              // há algo de pinça ao alcance da ponta dos dedos?
   const p = ctrlPinch[i].getWorldPosition(new THREE.Vector3());
-  return PINCH_OK(nearestItem(p, 0.04, null, i)) || syringeZone(i, p) === 'plunger' ||
+  return !!pickFor(i, true) || syringeZone(i, p) === 'plunger' ||
     (isSache(held[1 - i]) && nearestTab(held[1 - i], p).d < 0.04) || (!!P.swabVis && P.swabVis.m.getWorldPosition(new THREE.Vector3()).distanceTo(p) < 0.045);
 }
 function updatePinch(i, trig, axDown, dt) {
@@ -2287,20 +2352,20 @@ function updatePinch(i, trig, axDown, dt) {
 }
 function updateControllerHand(i, src, left, dt) {
   updatePhysHand(i, left, dt);
-  ctrlPinch[i].position.copy(pinchLocal(left));
+  ctrlPinch[i].position.copy(pinchLocal(left)); ctrlPalm[i].position.copy(mir3(PALM_GRIP, left ? -1 : 1));   // [PEGA] pega no meio do punho, não no pulso
   const b = src.gamepad?.buttons || [];
   const trig = b[0]?.value || 0, gripV = b[1]?.value || 0;
   // [DEDOS] cada botão move só os seus dedos: A (direita) / X (esquerda) = POLEGAR (encostar já aproxima um pouco)
   const ax = b[4] || {}, axDown = !!ax.pressed, thumbV = axDown ? 1 : ax.touched ? 0.5 : 0.2;
   updatePinch(i, trig, axDown, dt);
   const h = held[i], fine = grabMode[i] === 'pinch' || P.plunger?.hand === i || P.tear?.hand === i, holding = !fine && !!(h || sashHeldBy === i || P.twist?.hand === i || P.adTw?.hand === i);
-  const wr = h ? wrapFor(h) : holding ? 0.8 : 1, g3 = holding ? 1 : gripV;   // com um objeto na mão, os dedos param na superfície dele
+  const fit = holding ? h?.userData.fit : null, wr = f => fit ? fit[f] : holding ? 0.8 : 1, g3 = holding ? 1 : gripV;   // [PEGA] com um objeto na mão, cada dedo para na superfície dele
   // polegar + indicador se encontram na pinça; com o grip também fechado e a mão vazia, vira punho
   const meet = axDown && (fine || h || gripV < 0.5) ? THREE.MathUtils.clamp((trig - 0.15) / 0.4, 0, 1) : 0;
-  const mix = THREE.MathUtils.lerp, tgt = [mix(mix(0.12, 0.97 * wr, trig), PINCH_CURL, meet), mix(0.18, 0.98 * wr, g3), mix(0.2, wr, g3), mix(0.22, wr, g3), thumbV];
+  const mix = THREE.MathUtils.lerp, tgt = [mix(mix(fit ? 0.8 * fit[0] : 0.12, fit ? fit[0] : 0.97 * wr(0), trig), PINCH_CURL, fit ? 0 : meet), mix(0.18, 0.98 * wr(1), g3), mix(0.2, wr(2), g3), mix(0.22, wr(3), g3), fit ? fit[4] : thumbV];
   const k = Math.min(1, dt * 18), fc = fingerCurl[i];
   for (let f = 0; f < 5; f++) fc[f] += (tgt[f] - fc[f]) * k;
-  pinchAmt[i] += (meet - pinchAmt[i]) * k;
+  pinchAmt[i] += ((fit ? 0 : meet) - pinchAmt[i]) * k;
   curls[i] = 0.25 + 0.75 * Math.max(gripV, axDown ? trig : trig * 0.5);   // quanto falta para pegar: só o gatilho é meia pinça
   drawControllerGlove2(glovesCtrl[i], fc, pinchAmt[i], left);
 }
@@ -2310,30 +2375,44 @@ function release(i) {
   if (sashHeldBy === i) { sashHeldBy = null; fx('release', null, [i]); }
   const item = held[i]; if (!item) return;
   scene.attach(item);
-  const u = item.userData; u.heldBy = null;
+  const u = item.userData; u.heldBy = null; u.fit = null; u.attachAnim = null;
   setHeldPhysics(item, false);
+  const resting = handPress[i] > 0.002, placed = settleUpright(i, item);   // [PEGA] apoiado na bancada
   syncBodyFromItem(item);
   // velocidade de arremesso (linear e de giro) a partir dos últimos quadros da mão
   const h = history[i];
-  if (h.length >= 2 && u.body) {
+  if (h.length >= 2 && u.body && !placed) {
     const a = h[0], b = h[h.length - 1], dt = Math.max(1e-3, b.t - a.t);
     // [REVISÃO] mediana das velocidades quadro a quadro: um pico isolado (tremor/rastreamento) não vira arremesso
     const vs = [];
     for (let k = 1; k < h.length; k++) vs.push(h[k].p.clone().sub(h[k - 1].p).divideScalar(Math.max(1e-3, h[k].t - h[k - 1].t)));
     const med = ax => { const arr = vs.map(q => q[ax]).sort((x, y) => x - y); return arr[arr.length >> 1]; };
     const v = new THREE.Vector3(med('x'), med('y'), med('z'));
-    if (handPress[i] > 0.002) v.y = Math.min(v.y, 0);   // mão apoiada na bancada: a correção da "mão física" não vira pulo
+    if (resting) { v.y = Math.min(v.y, 0); v.multiplyScalar(0.5); }   // mão apoiada na bancada: a correção da "mão física" não vira pulo, e o atrito segura
     if (v.length() > 8) v.setLength(8);
     u.body.velocity.set(v.x, v.y, v.z);
     const dq = b.q.clone().multiply(a.q.clone().invert());
     if (dq.w < 0) { dq.x *= -1; dq.y *= -1; dq.z *= -1; dq.w *= -1; }
     const ang = 2 * Math.acos(Math.min(1, dq.w)), sn = Math.sqrt(Math.max(1e-9, 1 - dq.w * dq.w));
     const w = new THREE.Vector3(dq.x / sn, dq.y / sn, dq.z / sn).multiplyScalar(Math.min(ang / dt, 20));
-    if (ang > 1e-3) u.body.angularVelocity.set(w.x, w.y, w.z);
+    if (resting) w.multiplyScalar(0.2);
+    if (ang > 1e-3) { u.body.angularVelocity.set(w.x, w.y, w.z);
+      const t = w.clone().cross(u.com.clone().applyQuaternion(b.q)); u.body.velocity.x += t.x; u.body.velocity.y += t.y; u.body.velocity.z += t.z; }   // [PEGA] o centro de massa sai com a velocidade dele, não a da origem do modelo
   }
   held[i] = null; u.solta = { m: i, t: performance.now() };
   wakeAll();
   SFX.soltar(item.getWorldPosition(new THREE.Vector3()), u.phys); fx('release', null, [i]);
+}
+// [PEGA] frasco e almotolia pousados devagar e quase em pé ficam em pé, como quem apoia com cuidado (antes tombavam por poucos graus)
+function settleUpright(i, item) {
+  if (item !== P.bottle && !(item === P.vial && !P.syrOn)) return false;
+  const h = history[i]; if (h.length < 2) return false;
+  const a = h[0], b = h[h.length - 1]; if (a.p.distanceTo(b.p) / Math.max(1e-3, b.t - a.t) > 0.3) return false;
+  const up = _v3.set(0, 1, 0).applyQuaternion(item.quaternion); if (up.y < 0.82) return false;       // até ~35°
+  const p = item.position, s = surfaces.filter(s => !s.off && p.x > s.minX && p.x < s.maxX && p.z > s.minZ && p.z < s.maxZ && Math.abs(p.y - s.top) < 0.03).sort((a, b) => b.top - a.top)[0];
+  if (!s) return false;
+  item.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(up.clone(), _UP)); p.y = s.top + 0.001;
+  return true;
 }
 function vibra(i, strength, ms) {
   try { sources[i]?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch (e) {}
@@ -6582,6 +6661,8 @@ function updateProcedure(dt) {
   updateContact(dt);                                   // [CONTATO]
 
   // [BAGGY] Baggy access na porta de medicação; equipo Chemoset na porta de infusão (com a mão ou arrastando)
+  for (const [it, on, tip, port] of [[P.baggy, P.baggyOn, baggyTipWorld, medPortWorld], [P.equipo, P.equipoOn, equipoTipWorld, infPortWorld]])
+    if (it && !on && it.userData.body) it.userData.body.collisionResponse = !(heldOrMouse(it) && tip().distanceTo(port()) < 0.12);   // [PEGA] chegando na porta: não empurra a bolsa
   if (P.baggy && !P.baggyOn && heldOrMouse(P.baggy) && baggyTipWorld().distanceTo(medPortWorld()) < 0.03) {
     if (curStep() === 'baggy') attachBaggy(); else if (!reached('baggy')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.baggy);
   }
@@ -7699,9 +7780,29 @@ function grabVisualBegin(dt) {
     u.vis.lastA = _gvA.length();
     grabSwap.push([it, it.position.clone(), it.quaternion.clone(), it.scale.clone()]);
     setWorldPose(it, u.vis.p, u.vis.q);
+    swayInHand(i, it, u, dt);                          // [PEGA] peso: pende e atrasa em torno da mão
     if (u.compress) it.scale.y *= 1 - u.compress;      // lenço amassando contra a tampa
   }
   updateSlosh(dt);
+}
+// peças pesadas ou moles (bolsa, equipo, almotolia, etiqueta, campo) pendem um pouco e balançam em torno do ponto de pega
+const SWAY = { w: 26, wPinch: 13, damp: 0.42, lever: 29, max: 0.2 }, _swL = new THREE.Vector3(), _swF = new THREE.Vector3(), _swQ = new THREE.Quaternion();
+function swayInHand(i, it, u, dt) {
+  if (![P.bag, P.equipo, P.bottle, P.label, P.pad].includes(it)) return;
+  const v = u.vis, piv = handWorld(i).p, r = v.r ||= new THREE.Vector3(), rv = v.rv ||= new THREE.Vector3(), acc = v.acc ||= new THREE.Vector3();
+  const w = grabMode[i] === 'pinch' ? SWAY.wPinch : SWAY.w, C = SWAY.lever * THREE.MathUtils.clamp(Math.sqrt((u.mass || 0.02) / 0.02), 0.6, 1.6);
+  acc.lerp(_swF.copy(_gvA).clampLength(0, 25), Math.min(1, dt * 40));
+  const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+  for (let k = 0; k < n; k++) {
+    _swL.copy(u.com).applyQuaternion(v.q).add(v.p).sub(piv);                       // braço da mão ao centro de massa
+    _swF.set(0, handPress[i] > 0.002 ? 0 : -GRAVITY, 0).addScaledVector(acc, -0.6);   // apoiado na bancada: não pende
+    _swL.cross(_swF).multiplyScalar(C).addScaledVector(r, -w * w).addScaledVector(rv, -2 * SWAY.damp * w);
+    rv.addScaledVector(_swL, h); r.addScaledVector(rv, h);
+    if (r.length() > SWAY.max) { r.setLength(SWAY.max); rv.multiplyScalar(0.5); }
+  }
+  const a = r.length(); if (a < 1e-4) return;
+  _swQ.setFromAxisAngle(_swL.copy(r).divideScalar(a), a);
+  setWorldPose(it, _swL.copy(v.p).sub(piv).applyQuaternion(_swQ).add(piv), _swQ.multiply(v.q));
 }
 function grabVisualEnd() {
   for (const [it, p, q, sc] of grabSwap) { it.position.copy(p); it.quaternion.copy(q); it.scale.copy(sc); }
@@ -8234,7 +8335,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, holdVialPose, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, snapToPalm, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, sinal, foraDeHora, sinalMao, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
+window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, trackHistory, holdVialPose, handPose, pickFor, itemDist, pickWait, updatePickWait, holdItem, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, sinal, foraDeHora, sinalMao, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
 // ===================== [INÍCIO] tela inicial BMR: logo animado, sala girando ao fundo e música suave =====================
 // A música é sintetizada (WebAudio, sem arquivos): pad em acordes lentos (Cmaj9–Am9–Fmaj9–G6), baixo suave e
 // sininhos pentatônicos com eco e reverberação. O navegador só libera áudio após um toque: o 1º toque abre o menu e
@@ -8485,7 +8586,6 @@ function perfTick(raw) {
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
-const hoverPrev = [null, null];                        // [POLIMENTO]
 scheduleRoomEnv(1500);                                  // [REALISMO] primeira captura dos reflexos da sala
 renderer.setAnimationLoop(() => {
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
@@ -8493,7 +8593,7 @@ renderer.setAnimationLoop(() => {
   if (SPLASH.on && !renderer.xr.isPresenting) splashCamera(time);   // [INÍCIO]
   if (renderer.xr.isPresenting) {
     updateSeat();                                      // [ERGONOMIA]
-    updateHands(dt);
+    updateHands(dt); updatePickWait(dt);                // [PEGA]
     updateLocomotion(dt);
     trackHistory(time);
     const next = new Set();
@@ -8504,7 +8604,7 @@ renderer.setAnimationLoop(() => {
       gloveFlash[i] = Math.max(0, gloveFlash[i] - dt * 3);
       if (held[i] || sashHeldBy === i || P.plunger?.hand === i || P.twist?.hand === i) { glove.feedback('segurando', 1, gloveFlash[i], dt); continue; }
       anchorFor(i).getWorldPosition(_p);
-      const it = nearestItem(_p, isHand[i] ? HAND_REACH : 0.07, null, i);
+      const it = pickFor(i);
       if (it) next.add(it);
       if (it && it !== hoverPrev[i]) tiqueItem(i, it);   // [POLIMENTO] "tique" ao chegar numa peça
       hoverPrev[i] = it;
