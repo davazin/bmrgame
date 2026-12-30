@@ -10,6 +10,7 @@ const SAFE_K = 2;                                          // o OncoSafe tem 5 c
 const TOP = 0.8;                                           // altura do tampo dos pedestais
 const CARD_GAP = 0.13;                                     // folga, no ângulo de visão, entre o produto na mão e o cartão de texto (rad)
 const FLY = 0.32;                                          // segundos para ir até a mão ou voltar
+const GIRO = 11;                                          // modo demonstração: segundos de uma volta
 const ENCAIXE = 0x35e08a, OK_T = 0.38, BRANCO = new THREE.Color(0xffffff), VERDE = new THREE.Color(ENCAIXE);   // verde e duração do sinal de "encaixe certo", iguais aos dos jogos
 
 // junta as peças de um modelo: uma malha por textura e, no resto, uma opaca lisa, uma fosca (tecido, borracha, espuma), uma metálica e uma transparente (cor por vértice)
@@ -84,23 +85,23 @@ function loft(w, d, profile, flutes = 0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
 }
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
-const stoneTex = () => canvasTex(1024, 768, (g, w, h) => {   // pedra clara com veios suaves
-  let seed = 11; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647; g.fillStyle = '#f6f3ee'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h, R = 90 + r() * 200, l = g.createRadialGradient(x, y, 0, x, y, R); l.addColorStop(0, 'rgba(196,190,182,.16)'); l.addColorStop(1, 'rgba(196,190,182,0)'); g.fillStyle = l; g.fillRect(x - R, y - R, R * 2, R * 2); }
-  for (let i = 0; i < 9; i++) { let x = r() * w * 1.2 - w * 0.2, y = -20, a = 0.9 + r() * 0.4; const gold = i % 3 === 0; while (y < h + 20) { const nx = x + Math.cos(a) * 26, ny = y + Math.sin(a) * 26; g.strokeStyle = gold ? 'rgba(190,158,108,.42)' : 'rgba(128,132,138,.3)'; g.lineWidth = 0.8 + r() * (gold ? 2 : 3); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a = Math.min(1.45, Math.max(0.45, a + (r() - 0.5) * 0.5)); } }
+const stoneTex = () => canvasTex(1024, 768, (g, w, h) => {   // pedra grafite com veios suaves: escura, para o produto aparecer
+  let seed = 11; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647; g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h, R = 90 + r() * 200, l = g.createRadialGradient(x, y, 0, x, y, R); l.addColorStop(0, 'rgba(120,140,156,.16)'); l.addColorStop(1, 'rgba(120,140,156,0)'); g.fillStyle = l; g.fillRect(x - R, y - R, R * 2, R * 2); }
+  for (let i = 0; i < 9; i++) { let x = r() * w * 1.2 - w * 0.2, y = -20, a = 0.9 + r() * 0.4; const gold = i % 3 === 0; while (y < h + 20) { const nx = x + Math.cos(a) * 26, ny = y + Math.sin(a) * 26; g.strokeStyle = gold ? 'rgba(190,158,108,.42)' : 'rgba(176,192,204,.2)'; g.lineWidth = 0.8 + r() * (gold ? 2 : 3); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a = Math.min(1.45, Math.max(0.45, a + (r() - 0.5) * 0.5)); } }
 });
 
 /** Monta os pedestais e devolve o controle da exposição. `ui` traz o que a sala já tem (modelagem, painéis, textos, som). */
-export function exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap }) {
+export function exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap, luzTex }) {
   const prods = {}, stone = mat(0xffffff, { map: stoneTex(), roughness: 0.2 });
   const haloTex = canvasTex(128, 128, g => { const l = g.createRadialGradient(64, 64, 14, 64, 64, 64); l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(0.5, 'rgba(255,255,255,.35)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); });
   // pedestais e o que cada um expõe; "pega" (se houver) é a parte do produto que a mão e o raio alcançam
-  const inst = (lc, espelho, letra, x, y, z, ry, box) => ({ build: () => buildInstrumento(lc, espelho, letra, FT), fala: lc, nota: () => `${MENU.t(lc)} · ${letra}`, at: V(x, y, z), ry, box, pega: [V(-0.026, 0, -0.026), V(0.026, 0.2, 0.026)], mid: V(0, 0.1, 0), centro: V(box[0].x / 2 + box[1].x / 2, 0.13, 0), punho: true, cabo: 0.0675, flat: 0.52, fx: -0.17 });
+  const inst = (lc, espelho, letra, x, y, z, ry, box) => ({ build: () => buildInstrumento(lc, espelho, letra, FT), fala: lc, demo: lc === 'heli' ? { sobe: 0.09, frente: 0.03 } : { sobe: 0.11, frente: 0.13 }, nota: () => `${MENU.t(lc)} · ${letra}`, at: V(x, y, z), ry, box, pega: [V(-0.026, 0, -0.026), V(0.026, 0.2, 0.026)], mid: V(0, 0.1, 0), centro: V(box[0].x / 2 + box[1].x / 2, 0.13, 0), punho: true, cabo: 0.0675, flat: 0.52, fx: -0.17 });
   const HELI = [V(-0.034, 0, -0.016), V(0.034, 0.215, 0.066)], CURVA = [V(-0.128, 0, -0.016), V(0.016, 0.29, 0.016)], CURVA_E = [V(-0.016, 0, -0.016), V(0.128, 0.29, 0.016)], SUP = 0.034;
   const defs = {
-    safe: { x: -0.82, z: -0.74, ry: 0.5, anel: 0.1, itens: { safe: { build: buildSafe, nota: () => MENU.t('scaled'), at: V(0, 0.012, 0), box: [V(-0.055, 0, -0.055), V(0.115, 0.205, 0.055)], mid: V(0.02, 0.1, 0), punho: true, cabo: 0.045, flat: 0.5, fx: -0.17, yaw: -0.35 } } },
-    kit: { x: 0, z: -0.9, ry: 0, dock: 0.42, anel: 0.24, itens: { kit: { build: buildKit, at: V(0, 0.055, -0.02), rx: 0.42, box: [V(-0.21, 0, -0.15), V(0.21, 0.035, 0.15)], mid: V(0, 0.01, 0), bandeja: true, flat: 0.85, fx: -0.27, pitch: 0.85 } } },
-    sling: { x: 0.82, z: -0.74, ry: -0.5, suporte: true, anel: 0.2, itens: {   // os quatro do jogo: as curvas atrás, em arco, e as helicoidais na frente
+    safe: { x: 0, z: -0.9, ry: 0, anel: 0.1, itens: { safe: { build: buildSafe, demo: { sobe: 0.05 }, nota: () => MENU.t('scaled'), at: V(0, 0.012, 0), box: [V(-0.055, 0, -0.055), V(0.115, 0.205, 0.055)], mid: V(0.02, 0.1, 0), punho: true, cabo: 0.045, flat: 0.5, fx: -0.17, yaw: -0.35 } } },
+    kit: { x: 0.82, z: -0.74, ry: -0.5, dock: 0.42, anel: 0.24, itens: { kit: { build: buildKit, demo: { sobe: 0.08, balanco: 0.6 }, at: V(0, 0.055, -0.02), rx: 0.42, box: [V(-0.21, 0, -0.15), V(0.21, 0.035, 0.15)], mid: V(0, 0.01, 0), bandeja: true, flat: 0.85, fx: -0.27, pitch: 0.85 } } },
+    sling: { x: -0.82, z: -0.74, ry: 0.5, suporte: true, anel: 0.2, itens: {   // os quatro do jogo: as curvas atrás, em arco, e as helicoidais na frente
       curva1: inst('curva', false, '1', 0.165, SUP, -0.07, 0, CURVA), curva2: inst('curva', true, '2', -0.165, SUP, -0.07, 0, CURVA_E),
       heliL: inst('heli', true, 'L', -0.062, SUP, 0.035, 0, HELI), heliR: inst('heli', false, 'R', 0.062, SUP, 0.035, 0, HELI) } },
   };
@@ -117,6 +118,7 @@ export function exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat,
     piece(loft(0.5, 0.385, [[TOP - 0.046, 0.008], [TOP - 0.042, 0.002], [TOP - 0.036, 0.002]]), gold);
     piece(loft(0.5, 0.385, [[TOP - 0.036, 0.004], [TOP - 0.033, 0], [TOP - 0.006, 0], [TOP - 0.0018, 0.0018], [TOP, 0.006]]), stone);   // tampo de pedra clara
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: haloTex, color: COL[id][2], transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false })); halo.position.y = 0.007; stand.add(halo);
+    const luz = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: luzTex, color: 0xffecd2, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); luz.position.y = TOP + 0.0015; luz.scale.set(0.78, 1, 0.78); luz.renderOrder = 1; stand.add(luz);   // luz suave sobre o tampo, sem custo de luz dinâmica
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ENCAIXE, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); ring.position.y = TOP + 0.003; ring.visible = false; ring.renderOrder = 4; stand.add(ring);
     if (d.dock) {                                          // apoio inclinado da bandeja
       const w = rbox(0.34, 0.008, 0.22, 0.0035, gold, 0, TOP + 0.047, -0.02, stand); w.rotation.x = d.dock;
@@ -152,8 +154,8 @@ export function exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat,
 
   // cartão com o texto da fala, acima do produto que está na mão
   const card = canvasPanel(0.4, 0.27, 800, 540, scene, { transparent: true }); card.visible = false; card.renderOrder = 8;
-  const dim = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ color: 0x0b2d4a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); dim.renderOrder = 1; dim.visible = false; scene.add(dim);   // na tela plana, escurece a sala atrás do produto
-  let shown = null, flat = null;
+  const dim = new THREE.Mesh(new THREE.PlaneGeometry(6, 9), new THREE.MeshBasicMaterial({ color: 0x0b2d4a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); dim.renderOrder = 1; dim.visible = false; scene.add(dim);   // na tela plana, escurece a sala atrás do produto
+  let shown = null, flat = null, demoK = 0, demoT = 0; const _g = new THREE.Matrix4();
   const falaDe = p => p.d.fala || p.id;
   function drawCard() {
     if (!shown) return; const id = shown.ped.id, g = card.userData.g, W = 800, H = 540; g.clearRect(0, 0, W, H); g.save(); rr(g, 0, 0, W, H, 34); g.clip(); g.fillStyle = '#fbfdfe'; g.fillRect(0, 0, W, H);
@@ -192,12 +194,20 @@ export function exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat,
   /** produto encostado na mão (ponto no mundo), ou null */
   function near(point, reach = 0.05) { let best = null, bd = reach; for (const p of Object.values(prods)) { p.root.updateMatrixWorld(true); const d = p.bounds.distanceToPoint(p.root.worldToLocal(_p.copy(point))); if (d < bd) { bd = d; best = p; } } return best; }
 
-  function update(t, dt, camera, vr, tall) {
+  /** Modo demonstração: o produto sobe do pedestal e dá uma volta. No totem com vários, um de cada vez. */
+  function vitrine(p) {
+    const n = p.ped.itens.length, u = demoT / GIRO; if (Math.floor(u) % n !== p.ped.itens.indexOf(p)) return _m.copy(p.home);
+    const f = u % 1, k = demoK * (n > 1 ? Math.min(1, Math.sin(Math.PI * f) * 2.2) : 1), s = f * f * (3 - 2 * f), { sobe, frente = 0, balanco } = p.d.demo, a = balanco ? Math.sin(Math.PI * 2 * f) * balanco : (n > 1 ? s : f) * Math.PI * 2;   // a bandeja só balança: numa volta inteira ela mostraria o fundo
+    _p.setFromMatrixPosition(p.home); _g.makeRotationY((a > Math.PI ? a - Math.PI * 2 : a) * demoK); _m.copy(p.home).setPosition(0, 0, 0).premultiply(_g);
+    return _m.setPosition(_p.x + Math.sin(p.ped.d.ry) * frente * k, _p.y + sobe * k, _p.z + Math.cos(p.ped.d.ry) * frente * k);
+  }
+  function update(t, dt, camera, vr, tall, demo) {
+    demoK += Math.sign(+demo - demoK) * Math.min(Math.abs(+demo - demoK), dt * 1.2); if (demo) demoT += dt; else if (!demoK) demoT = 0;
     camera.getWorldPosition(_h); camera.getWorldQuaternion(_q); const cq = _q.clone();
     for (const p of Object.values(prods)) {
       const h = p.hold; if (h?.pad) { h.frame.updateWorldMatrix(true, false); _m.multiplyMatrices(h.frame.matrixWorld, h.rel); }
       else if (h) { _tq.setFromEuler(_e.set(h.pitch, h.yaw, 0, 'XYZ')); _tp.set(tall ? 0 : p.d.fx, tall ? -0.28 * p.d.flat : 0, -p.d.flat).sub((p.d.centro || p.d.mid).clone().applyQuaternion(_tq)).applyQuaternion(cq).add(_h); _m.compose(_tp, _tq.premultiply(cq), ONE); _e.order = 'YXZ'; }
-      else _m.copy(p.home);
+      else if (demoK) vitrine(p); else _m.copy(p.home);
       _m.decompose(_tp, _tq, _s); p.k = Math.min(1, p.k + dt / FLY);
       if (p.k < 1) { const e = 1 - (1 - p.k) ** 3, q0 = new THREE.Quaternion(), p0 = V(0, 0, 0); p.from.decompose(p0, q0, _s); _tp.lerpVectors(p0, _tp, e); _tq.slerpQuaternions(q0, _tq, e); }
       p.root.position.copy(_tp); p.root.quaternion.copy(_tq); p.root.scale.setScalar(1 + (!h && p.hover ? 0.05 : 0));

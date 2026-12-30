@@ -78,31 +78,22 @@
   .gcard[data-g="sling"]:hover, .gcard[data-g="sling"]:focus-visible { border-color: #d81b7e; box-shadow: 0 0 0 6px rgba(216,27,126,.3), 0 22px 44px rgba(16,44,70,.28); }
   .gcard:hover .gGo, .gcard:focus-visible .gGo { filter: brightness(1.15); transform: scale(1.02); }
   .gGo { transition: transform .15s, filter .15s; }
-  .gMeta { display: flex; gap: 16px; margin-top: 12px; font-size: 14px; font-weight: 700; color: #4a6175; }
+  .gMeta { display: flex; gap: 16px; margin-top: 14px; font-size: 17px; font-weight: 700; color: #4a6175; }
   .gMeta span { display: inline-flex; align-items: center; gap: 6px; }
   .gMeta svg { width: 18px; height: 18px; }
   .gcard:active { transform: scale(.985); }
   .gArt { display: flex; align-items: center; gap: 14px; padding: 22px 20px; min-height: 116px; box-sizing: border-box; color: #fff; }
   .gArt svg { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
-  .gArt b { display: block; font-size: 29px; font-weight: 800; line-height: 1.05; white-space: nowrap; }
-  .gArt em { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; opacity: .9; margin-top: 5px; }
+  .gArt b { display: block; font-size: 32px; font-weight: 800; line-height: 1.05; white-space: nowrap; }
   [data-g="safe"] .gArt { background: linear-gradient(120deg, #0a5fa8 0%, #0b86b8 100%); }
   [data-g="kit"] .gArt { background: linear-gradient(120deg, #0a7f74 0%, #13ad94 100%); }
-  .gTx { display: block; padding: 16px 24px 14px; font-size: 16px; line-height: 1.45; color: #34506a; flex: 1; }
-  .gChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .gChips i { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #e7f0f6; color: #2d5674; }
-  [data-g="kit"] .gChips i { background: #e2f4f0; color: #1d6b5f; }
+  .gTx { display: block; padding: 18px 22px 16px; font-size: 19px; line-height: 1.4; color: #34506a; flex: 1; }
   .gGo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 18px 18px; padding: 18px; min-height: 60px; border-radius: 14px; font-weight: 800; font-size: 20px; color: #fff;
     background: linear-gradient(180deg, #1478c2, #005b9a); box-shadow: 0 8px 18px rgba(0,91,154,.3); }
   [data-g="kit"] .gGo { background: linear-gradient(180deg, #17a58e, #0a7f74); box-shadow: 0 8px 18px rgba(10,127,116,.3); }
   [data-g="sling"] .gArt { background: linear-gradient(120deg, #a3155f 0%, #d81b7e 100%); }
-  [data-g="sling"] .gChips i { background: #fbe3ef; color: #8c1553; }
   [data-g="sling"] .gGo { background: linear-gradient(180deg, #d81b7e, #a3155f); box-shadow: 0 8px 18px rgba(163,21,95,.3); }
 
-  .soon { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; border-radius: 12px; border: 1px dashed #b4c5d0; color: #56707f; font-size: 14px; }
-  .soon { cursor: default; transition: transform .15s, box-shadow .15s, border-color .15s, background .15s; }
-  .soon:hover { transform: translateY(-3px) scale(1.012); border: 1px solid #7f9bb0; background: #fff; box-shadow: 0 0 0 4px rgba(75,96,114,.18), 0 10px 22px rgba(16,44,70,.16); }
-  .soon b { flex: none; color: #4b6072; } .soon span { font-weight: 600; }
 
   .row { display: flex; flex-wrap: wrap; gap: 12px 18px; justify-content: center; align-items: center; margin: 20px 0 4px; font-size: 16px; color: #3b5266; font-weight: 600; animation: up .8s ease 2.1s both; }
   .seg { display: inline-flex; border-radius: 12px; overflow: hidden; border: 2px solid #b8cad8; background: rgba(255,255,255,.7); }
@@ -118,7 +109,9 @@
   #music.on .eq i { animation: eq .9s ease-in-out infinite; } #music.on .eq i:nth-child(2) { animation-delay: .2s; } #music.on .eq i:nth-child(3) { animation-delay: .45s; }
   #music:not(.on) { opacity: .7; } #music:not(.on) .eq i { background: #8aa0b2; }
   @keyframes eq { 50% { height: 16px; } }
-  footer { margin-top: 16px; display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #6d8293; }
+  #demo { display: none; padding: 8px 14px; border: 1px solid #b8cad8; border-radius: 999px; background: transparent; font: inherit; font-weight: 700; color: #4a6175; cursor: pointer; }
+  #demo:hover, #demo:focus-visible { border-color: #1478c2; box-shadow: 0 0 0 4px rgba(20,120,194,.2); outline: none; } #demo.on { background: #005b9a; border-color: #005b9a; color: #fff; } body.sala #demo { display: inline-block; }
+  footer { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #6d8293; }
 
   /* transição: depois da escolha aparece só o nome do jogo escolhido enquanto ele carrega */
   #go { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff;
@@ -155,33 +148,29 @@
   <div id="roomMsg" role="status"></div>
   <div id="pickT" data-t="pickT">Escolha o treinamento</div>
   <div id="pick">
+    <button class="gcard" data-g="sling" data-href="sling.html?menu">
+      <span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="39" width="25" height="10" rx="5" transform="rotate(-38 18 44)"/><path d="M28 34l7-6c9-8 21-5 22 5 1 8-6 13-13 11"/><path d="M12 13c9 12 22 14 34 4" stroke-dasharray="3 4"/><path d="M9 18c11 13 27 15 40 4" stroke-dasharray="3 4"/></svg><span><b>EZmesh Sling</b></span></span>
+      <span class="gTx"><span data-t="slingTx">Cirurgia de sling feminino com o instrumento de inserção EZmesh</span>
+        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
+      <span class="gGo" data-t="slingGo">Jogar EZmesh Sling →</span>
+    </button>
     <button class="gcard" data-g="safe" data-href="oncosafe.html?menu">
-      <span class="gArt">__SVG_SAFE__<span><b>OncoSafe</b><em data-t="safeSub">Farmácia · Capela</em></span></span>
+      <span class="gArt">__SVG_SAFE__<span><b>OncoSafe</b></span></span>
       <span class="gTx"><span data-t="safeTx">Manipulação segura de quimioterápicos em capela de fluxo laminar</span>
-        <span class="gChips"><i data-t="safeC1">Sistema fechado</i><i data-t="safeC2">Sistema aberto</i></span>
         <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 15 min</span></span></span>
       <span class="gGo" data-t="safeGo">Jogar OncoSafe →</span>
     </button>
     <button class="gcard" data-g="kit" data-href="oncokit.html?menu">
-      <span class="gArt">__SVG_KIT__<span><b>OncoKit</b><em data-t="kitSub">Enfermagem · Internação</em></span></span>
+      <span class="gArt">__SVG_KIT__<span><b>OncoKit</b></span></span>
       <span class="gTx"><span data-t="kitTx">Punção do cateter totalmente implantado com o kit estéril OncoKit</span>
-        <span class="gChips"><i data-t="kitC1">Cateter totalmente implantado</i><i data-t="kitC2">Kit estéril</i></span>
         <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
       <span class="gGo" data-t="kitGo">Jogar OncoKit →</span>
     </button>
-    <button class="gcard" data-g="sling" data-href="sling.html?menu">
-      <span class="gArt"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="39" width="25" height="10" rx="5" transform="rotate(-38 18 44)"/><path d="M28 34l7-6c9-8 21-5 22 5 1 8-6 13-13 11"/><path d="M12 13c9 12 22 14 34 4" stroke-dasharray="3 4"/><path d="M9 18c11 13 27 15 40 4" stroke-dasharray="3 4"/></svg><span><b>EZmesh Sling</b><em data-t="slingSub">Cirurgia · Centro cirúrgico</em></span></span>
-      <span class="gTx"><span data-t="slingTx">Cirurgia de sling feminino com o instrumento de inserção EZmesh</span>
-        <span class="gChips"><i data-t="slingC1">Via transobturatória</i><i data-t="slingC2">Via retropúbica</i></span>
-        <span class="gMeta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>≈ 10 min</span></span></span>
-      <span class="gGo" data-t="slingGo">Jogar EZmesh Sling →</span>
-    </button>
-    <div class="soon"><b data-t="soon">Em breve</b><span data-t="soonT">Novos treinamentos</span></div>
   </div>
   <div class="row"><span data-t="lang">Idioma</span><span class="seg" id="lang"><button data-v="pt">PT</button><button data-v="en">EN</button><button data-v="es">ES</button></span>
     <button id="music" aria-pressed="false"><span class="eq"><i></i><i></i><i></i></span><span data-t="music">Música</span></button>
     <button id="exploreRoom"><span data-t="exploreRoom">Explorar a sala em 3D</span></button></div>
-  <footer><span>BMR Medical · BMR VR Games</span><span data-t="foot">Meta Quest · computador · celular</span></footer>
+  <footer><span>BMR Medical · BMR VR Games</span><button id="demo" aria-pressed="false" data-t="demoOff">Modo demonstração: desligado</button><span data-t="foot">Meta Quest · computador · celular</span></footer>
 </main>
 <button id="leave" data-t="leave">← Voltar ao menu</button>
 <div id="go" aria-live="polite"><div class="ic"></div><div class="k" data-t="loadK">Treinamento</div><div class="n"></div><div class="bar"><i></i></div><div class="pct"></div><div class="l" data-t="loadL">Carregando o jogo…</div></div>
@@ -189,28 +178,22 @@
 const TX = {
   sub: ['Treinamentos em realidade virtual da BMR Medical', 'Virtual reality training by BMR Medical', 'Entrenamientos en realidad virtual de BMR Medical'],
   pickT: ['Escolha o treinamento', 'Choose your training', 'Elige el entrenamiento'],
-  safeSub: ['Farmácia · Capela', 'Pharmacy · Hood', 'Farmacia · Cabina'],
   safeTx: ['Manipulação segura de quimioterápicos em capela de fluxo laminar', 'Safe handling of chemotherapy drugs in a laminar flow hood', 'Manipulación segura de quimioterápicos en cabina de flujo laminar'],
-  safeC1: ['Sistema fechado', 'Closed system', 'Sistema cerrado'], safeC2: ['Sistema aberto', 'Open system', 'Sistema abierto'],
   safeGo: ['Jogar OncoSafe →', 'Play OncoSafe →', 'Jugar OncoSafe →'],
-  kitSub: ['Enfermagem · Internação', 'Nursing · Ward', 'Enfermería · Internación'],
   kitTx: ['Punção do cateter totalmente implantado com o kit estéril OncoKit', 'Accessing a totally implanted catheter with the sterile OncoKit kit', 'Punción del catéter totalmente implantado con el kit estéril OncoKit'],
-  kitC1: ['Cateter totalmente implantado', 'Totally implanted catheter', 'Catéter totalmente implantado'], kitC2: ['Kit estéril', 'Sterile kit', 'Kit estéril'],
   kitGo: ['Jogar OncoKit →', 'Play OncoKit →', 'Jugar OncoKit →'],
-  slingSub: ['Cirurgia · Centro cirúrgico', 'Surgery · Operating room', 'Cirugía · Quirófano'],
   slingTx: ['Cirurgia de sling feminino com o instrumento de inserção EZmesh', 'Female sling surgery with the EZmesh insertion instrument', 'Cirugía de sling femenino con el instrumento de inserción EZmesh'],
-  slingC1: ['Via transobturatória', 'Transobturator route', 'Vía transobturatriz'], slingC2: ['Via retropúbica', 'Retropubic route', 'Vía retropúbica'],
   slingGo: ['Jogar EZmesh Sling →', 'Play EZmesh Sling →', 'Jugar EZmesh Sling →'],
   lang: ['Idioma', 'Language', 'Idioma'], foot: ['Meta Quest · computador · celular', 'Meta Quest · computer · phone', 'Meta Quest · computadora · celular'],
   music: ['Música', 'Music', 'Música'],
   enterRoom: ['Entrar na sala em VR', 'Enter the VR room', 'Entrar a la sala en VR'], exploreRoom: ['Explorar a sala em 3D', 'Explore the 3D room', 'Explorar la sala en 3D'],
   leave: ['← Voltar ao menu', '← Back to menu', '← Volver al menú'], exitVr: ['Sair do VR', 'Exit VR', 'Salir del VR'],
   vrFail: ['Não foi possível abrir o VR. Tente de novo ou escolha o treinamento abaixo.', 'Could not open VR. Try again or choose a training below.', 'No se pudo abrir el VR. Inténtalo de nuevo o elige el entrenamiento abajo.'],
-  soon: ['Em breve', 'Coming soon', 'Próximamente'], soonT: ['Novos treinamentos', 'New trainings', 'Nuevos entrenamientos'],
   takeIt: ['Pegue na mão e ouça', 'Pick it up and listen', 'Tómalo y escucha'], scaled: ['modelo ampliado 2×', 'model at 2× scale', 'modelo ampliado 2×'],
   heli: ['Agulha helicoidal', 'Helical needle', 'Aguja helicoidal'], curva: ['Agulha curva', 'Curved needle', 'Aguja curva'],
   giveVr: ['Solte para devolver ao pedestal', 'Let go to return it to the stand', 'Suéltalo para devolverlo al pedestal'],
   giveFlat: ['Arraste para girar · clique para devolver', 'Drag to turn · click to return', 'Arrastra para girar · clic para devolver'],
+  demoOff: ['Modo demonstração: desligado', 'Demo mode: off', 'Modo demostración: apagado'], demoOn: ['Modo demonstração: ligado', 'Demo mode: on', 'Modo demostración: encendido'],
   loadK: ['Treinamento', 'Training', 'Entrenamiento'], loadL: ['Carregando o jogo…', 'Loading the game…', 'Cargando el juego…'],
 };
 const LANGS = ['pt', 'en', 'es'];
@@ -244,7 +227,6 @@ const SFX = (() => {
     click() { blip(900, 520, 0.09, 0.11, 'triangle'); setTimeout(() => blip(1400, 1100, 0.06, 0.05), 35); },
   };
 })();
-document.querySelector('.soon').addEventListener('pointerenter', () => SFX.hover());
 document.querySelectorAll('button').forEach(b => {
   b.addEventListener('pointerenter', () => SFX.hover());
   b.addEventListener('pointerdown', () => SFX.click());
@@ -374,7 +356,14 @@ if (BACK) history.replaceState(null, '', location.pathname); else checkVersion()
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 const HREF = { safe: 'oncosafe.html', kit: 'oncokit.html', sling: 'sling.html' }, MINUTES = { safe: 15, kit: 10, sling: 10 };
 const roomMsg = document.getElementById('roomMsg');
-function explore(on) { document.body.classList.toggle('explore', on); SALA.explore(on); if (on) welcome(); else hush(); }
+function explore(on, quieto) { document.body.classList.toggle('explore', on); SALA.explore(on); if (!on) hush(); else if (!quieto) welcome(); }
+// Modo demonstração, para feiras: fica ligado neste aparelho até desligar. O endereço com ?demo também liga.
+const demoB = document.getElementById('demo');
+let DEMO = new URLSearchParams(location.search).has('demo');
+try { DEMO ||= localStorage.getItem('bmr_demo') === '1'; } catch (e) {}
+function setDemo(on) { DEMO = on; try { localStorage.setItem('bmr_demo', on ? '1' : '0'); } catch (e) {} demoB.dataset.t = on ? 'demoOn' : 'demoOff'; demoB.classList.toggle('on', on); demoB.setAttribute('aria-pressed', on); texts(); }
+setDemo(DEMO); demoB.onclick = () => setDemo(!DEMO);
+for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => window.SALA?.touch(), { passive: true });
 // Boas-vindas: uma vez por visita, com a música mais baixa; respeita a chave "Narração" dos jogos
 let voice = null;
 function hush() { try { voice?.pause(); } catch (e) {} voice = null; MENU_MUSIC.duck(false); }
@@ -393,7 +382,7 @@ window.MENU = {
   logo: getComputedStyle(document.querySelector('#logo .ico')).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''),
   sfx: SFX, music: MENU_MUSIC, setLang, explore, get lang() { return LANG; },
   t: k => TX[k][LANGS.indexOf(LANG)],
-  meta: id => `≈ ${MINUTES[id]} min`,
+  meta: id => `≈ ${MINUTES[id]} min`, get demo() { return DEMO; },
   preload: (id, onP) => preloadGame(HREF[id], (p, got, size) => onP(p, size ? `${Math.round(p * 100)}%` : '')),
   open: (id, vr) => { location.href = HREF[id] + (vr ? '?menu&vr' : '?menu'); },
   hush, say,
