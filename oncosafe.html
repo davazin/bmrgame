@@ -389,8 +389,15 @@ const GRAB = {
   stabilize: 0.5,        // filtro de microestabilização bimanual (menor = mais estável)
   stabilizeDist: 0.15,   // distância entre as peças das duas mãos que liga a estabilização (m)
   scrubThreshold: 0.12,  // percurso de esfregação no septo para concluir a assepsia (m)
-  slosh: { k: 140, c: 7, gain: 0.09, max: 0.35 },   // balanço do líquido no frasco
 };   // [PASSOS] / [UV] / [RELATÓRIO]   // [MENU] ?dev no endereço mostra as opções de desenvolvedor
+// ===================== [MANUSEIO] ajustes do êmbolo, dos encaixes e do líquido (metros, segundos) =====================
+const MANUSEIO = {
+  embolo: { solta: 0.0012, ar: 0.16, liquido: 0.045, folga: 0.01 },   // força para soltar a borracha · velocidade máxima com ar e com líquido · folga no batente
+  encaixe: { conector: 0.013, agulha: 0.016 },                        // quanto a mão empurra até travar
+  puxar: { curso: 0.018, cede: 0.0025 },                              // quanto a mão puxa até soltar · quanto a peça cede antes
+  luvaMax: 0.05,                                                      // até onde a luva fica na peça que resiste
+  liquido: { frasco: { k: 170, c: 6, g: 0.7, max: 0.5 }, seringa: { k: 420, c: 18, g: 0.45, max: 0.3 } },   // mola, amortecimento, ganho e inclinação máxima
+};
 const GRAVITY = 9.81;
 
 // ---------- Renderer / cena ----------
@@ -1698,7 +1705,7 @@ function updateCount() { /* o painel do procedimento (drawProcPanel) mostra o pr
 
 function resetItems() {
   if (P.twist) cancelTwist();
-  P.plunger = null;
+  P.plunger = null; P.puxa = null; P.syrIns = null;
   if (dragging) { dragging = null; controls.enabled = true; }
   for (const it of [...items]) {
     if (P.objs.includes(it)) continue;
@@ -2070,7 +2077,7 @@ function updatePickWait(dt) {
     if (!(pickWait[i] > 0)) continue;
     pickWait[i] -= dt;
     const mode = isHand[i] ? grabMode[i] : ctrlFirm[i] ? 'pinch' : ctrlBtn[i].grip ? 'grip' : null;
-    const busy = held[i] || sashHeldBy === i || [P.plunger, P.twist, P.adTw, P.tear].some(m => m?.hand === i) || P.padTwo?.b === i || (P.capPull && (P.capPull.capHand === i || P.capPull.conHand === i));
+    const busy = held[i] || sashHeldBy === i || [P.plunger, P.twist, P.adTw, P.tear, P.puxa].some(m => m?.hand === i) || P.padTwo?.b === i || (P.capPull && (P.capPull.capHand === i || P.capPull.conHand === i));
     if (!mode || busy || (isHand[i] && mode !== 'fist')) { pickWait[i] = 0; continue; }
     const it = pickFor(i, mode === 'pinch', pickWait[i] > 0.1 ? 0.6 : 1); if (!it) continue;   // de perto: descendo a mão, não leva o vizinho que entrou no alcance antes
     pickWait[i] = 0; if (!isHand[i]) grabMode[i] = mode;
@@ -2124,7 +2131,7 @@ function holdItem(i, item) {
   held[i] = item; history[i].length = 0;
   czGrab(i, item);                         // [CONTATO] luva ↔ objeto
   wakeAll();
-  const m = u.mass || 0.02;                // [REVISÃO] "peso" na pega: vibração proporcional à massa
+  const m = massaReal(item);               // [REVISÃO] "peso" na pega: vibração proporcional à massa
   fx('grab', null, [i], m);
   return true;
 }
@@ -2295,6 +2302,9 @@ function updatePhysHand(i, left, dt) {
   ph.position.copy(g.position); ph.quaternion.copy(g.quaternion);
   filterHand(i, ph.position, ph.quaternion, dt);
   if (P.tear && P.tear.hand === i && P.tear.lag) ph.position.add(P.tear.lag.clone().applyQuaternion(rig.quaternion.clone().invert()));   // [REVISÃO] resistência visual do rasgo
+  if (luvaLag[i].lengthSq() > 1e-8) {                  // [MANUSEIO] soltou a peça que resistia: a luva volta para a mão sem pular
+    if (P.plunger?.hand !== i && P.syrIns?.hand !== i && P.puxa?.hand !== i) ph.position.add(luvaLag[i].multiplyScalar(Math.exp(-dt * 16)));
+  }
   ph.updateMatrixWorld(true);
   const sx = left ? -1 : 1, glove = glovesCtrl[i];
   let lift = 0;
@@ -2308,6 +2318,10 @@ function updatePhysHand(i, left, dt) {
   lift = Math.min(lift, 0.15);
   if (lift > 0) { ph.position.y += lift; ph.updateMatrixWorld(true); }
   swabOnSeptum(i, ph);                                 // [PEGADA2] lenço desliza sobre a tampa do frasco
+  if (h && lift > 0.0015 && !(handPress[i] > 0) && performance.now() - (h.userData.apoioT || 0) > 250) {   // [MANUSEIO] a peça na mão encostou na bancada
+    h.userData.apoioT = performance.now(); const v = Math.min(1, Math.abs(oeF[i].v.y) / 0.5);
+    SFX.apoiar(h.getWorldPosition(new THREE.Vector3()), h.userData.phys, v); pulse(i, (0.12 + 0.5 * v) * GRAB.hapticIntensity, 18 + 20 * v);
+  }
   handPress[i] = lift;
   const wall = capelaWalls(i, ph, sx);                // [REVISÃO] paredes, teto e vidro da capela também são sólidos
   hapT[i] -= dt;
@@ -2371,7 +2385,7 @@ function updateControllerHand(i, src, left, dt) {
   // [DEDOS] cada botão move só os seus dedos: A (direita) / X (esquerda) = POLEGAR (encostar já aproxima um pouco)
   const ax = b[4] || {}, axDown = !!ax.pressed, thumbV = axDown ? 1 : ax.touched ? 0.5 : 0.2;
   updatePinch(i, trig, axDown, dt);
-  const h = held[i], fine = grabMode[i] === 'pinch' || P.plunger?.hand === i || P.tear?.hand === i, holding = !fine && !!(h || sashHeldBy === i || P.twist?.hand === i || P.adTw?.hand === i);
+  const h = held[i], fine = grabMode[i] === 'pinch' || P.plunger?.hand === i || P.tear?.hand === i, holding = !fine && !!(h || sashHeldBy === i || P.twist?.hand === i || P.adTw?.hand === i || P.puxa?.hand === i);
   const fit = holding ? h?.userData.fit : null, wr = f => fit ? fit[f] : holding ? 0.8 : 1, g3 = holding ? 1 : gripV;   // [PEGA] com um objeto na mão, cada dedo para na superfície dele
   // polegar + indicador se encontram na pinça; com o grip também fechado e a mão vazia, vira punho
   const meet = axDown && (fine || h || gripV < 0.5) ? THREE.MathUtils.clamp((trig - 0.15) / 0.4, 0, 1) : 0;
@@ -2390,6 +2404,7 @@ function release(i) {
   scene.attach(item);
   const u = item.userData; u.heldBy = null; u.fit = null; u.attachAnim = null;
   setHeldPhysics(item, false);
+  if (u.body) { u.body.mass = massaReal(item); u.body.updateMassProperties(); }   // [MANUSEIO] cai com o peso do conteúdo
   const resting = handPress[i] > 0.002, placed = settleUpright(i, item);   // [PEGA] apoiado na bancada
   syncBodyFromItem(item);
   // velocidade de arremesso (linear e de giro) a partir dos últimos quadros da mão
@@ -3252,6 +3267,7 @@ const SFX = {
   clique: pos => sfxAt(pos, (o, t) => noiseHit(o, t, 4200, 6, 0.012, 0.12)),
   // [FEEDBACK] mat = userData.phys: cada material tem o seu toque ao pegar e, mais baixo, ao soltar
   pegar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 1)),
+  apoiar: (pos, mat, v) => sfxAt(pos, (o, t) => { toqueMat(o, t, mat, 0.5 + 1.1 * v); if (mat !== 'tecido') tone(o, t, 150, 0.06, 0.03 + 0.09 * v, 'triangle'); }),   // [MANUSEIO] peça na mão encosta no inox
   soltar: (pos, mat) => sfxAt(pos, (o, t) => toqueMat(o, t, mat, 0.55)),
   confirma: () => sfxAt(null, (o, t) => { t += esperaSinal(); tone(o, t, 880, 0.18, 0.1); tone(o, t, 1320, 0.3, 0.1, 'sine', 0.11); }),   // espera o som do encaixe terminar
   completo: () => sfxAt(null, (o, t) => { t += esperaSinal(); [784, 988, 1175, 1568].forEach((f, i) => tone(o, t, f, 0.35, 0.1, 'sine', i * 0.12)); }),
@@ -3925,6 +3941,9 @@ const FX = {
   rip:     { snd: (o, t) => { for (let g = 0; g < 14; g++) noiseHit(o, t + g * 0.016 + Math.random() * 0.008, 3000 + Math.random() * 6000, 2.5, 0.02, 0.12); noiseHit(o, t, 900, 1, 0.08, 0.08); }, hap: [0.95, 80] },
   press:   { snd: (o, t, k) => { noiseHit(o, t, 500 + 400 * k, 4, 0.03, 0.015 + 0.03 * k); },          hap: k => [0.12 + 0.55 * k, 22] },
   pop:     { snd: (o, t) => { noiseHit(o, t, 700, 2, 0.04, 0.18); tone(o, t, 300, 0.05, 0.06, 'triangle'); }, hap: [0.6, 40] },
+  solta:   { snd: (o, t) => { noiseHit(o, t, 1100, 2, 0.025, 0.1); tone(o, t, 240, 0.03, 0.05, 'triangle'); }, hap: [0.5, 22] },      // [MANUSEIO] a borracha do êmbolo desgruda
+  batente: { snd: (o, t) => { noiseHit(o, t, 1700, 2.5, 0.02, 0.2); tone(o, t, 310, 0.05, 0.1, 'triangle'); }, hap: [0.8, 35] },     // êmbolo no fim do curso
+  fura:    { snd: (o, t) => { noiseHit(o, t, 2100, 3, 0.018, 0.16); noiseHit(o, t + 0.02, 900, 1.5, 0.04, 0.08); }, hap: [0.7, 28] },   // agulha vence o septo
   ratchet: { snd: (o, t) => { noiseHit(o, t, 5200, 8, 0.008, 0.16); tone(o, t, 2600, 0.012, 0.05, 'square'); }, hap: [0.35, 14] },
   wall:    { snd: () => {}, hap: k => [0.2 + 0.5 * k, 18] },
   button:  { snd: () => {}, hap: [0.7, 50] },                                   // botões físicos (capela, mesa)
@@ -4784,7 +4803,7 @@ const equipoTipWorld = () => P.equipo.localToWorld(P.equipo.children[0].userData
 const medPortWorld = () => P.bag.localToWorld(bagParts().medPort.clone().add(new THREE.Vector3(0.008, 0, 0)));
 const infPortWorld = () => P.bag.localToWorld(bagParts().infPort.clone().add(new THREE.Vector3(0.008, 0, 0)));
 function attachBaggy() {
-  const it = P.baggy;
+  const it = P.baggy, de = poseMundo(it);
   detachFromPlay(it); P.bag.add(it);
   // spike entra todo na porta de medicação; o conector lateral fica para cima (a seringa desce na vertical)
   const bp = bagParts();
@@ -4797,6 +4816,7 @@ function attachBaggy() {
   rebuildBody(P.bag, bagDef());
   czSpread?.(it, P.bag, medPortWorld());                // [CONTATO]
   sinal('encaixe', medPortWorld(), maosDe(it), it);
+  assenta(it, de, 0.16);                                // [MANUSEIO] o spike entra correndo na porta
 }
 function attachEquipo() {
   const it = P.equipo;
@@ -4805,6 +4825,7 @@ function attachEquipo() {
   P.equipoOn = true; P.primeT = 0;
   rebuildBody(P.bag, bagDef());
   sinal('encaixe', infPortWorld(), maosDe(it), m);
+  { const de = poseMundo(m); de.p.add(new THREE.Vector3(0.016, 0, 0).applyQuaternion(frameOf(P.bag).q)); assenta(m, de, 0.16); }   // [MANUSEIO]
 }
 function updatePrime(dt) {                                // purga do equipo com soro (gravidade): o líquido corre pelo tubo
   const m = P.equipoMounted; if (!m || P.primeT >= 1) return;
@@ -5931,7 +5952,7 @@ function spawnProcedure() {
     adapterOn: false, sadOn: false, syrOn: null, stroke: 0, syr: { liq: 0, air: 0 }, vialLiq: VIAL_ML, balloon: 0,
     bubbleLeft: 0, bagMl: BOLSA_ML, purgeLeft: PURGA_S, waitLeft: AGUARDA_S, septoT: 0, invT: 0, vidroT: 0,
     padSheet: null, labelOn: false, discarded: new Set(), stand: false, cleanPass: 1, adapter: null, sad: null, needle: isOpen(),
-    sadCap: false, capPull: null, asepTouch: false,
+    sadCap: false, capPull: null, asepTouch: false, syrIns: null, puxa: null, bolhaMl: 0,   // [MANUSEIO]
     baggy: null, equipo: null, baggyOn: false, equipoOn: false, equipoMounted: null, primeT: 0 });   // [BAGGY]   // [AGULHA] a tampa do conector do modo fechado não pode "vazar" para o sistema aberto
   STEPS = isOpen() ? STEPS_A : STEPS_F;
   clearAerosol();
@@ -6024,7 +6045,7 @@ function setStroke(s) {
     return;
   }
   s = THREE.MathUtils.clamp(s, 0, STROKE_MAX);
-  let d = (s - P.stroke) * ML_PER_M; const stroke0 = P.stroke;
+  let d = (s - P.stroke) * ML_PER_M;
   const liq0 = P.syr.liq, air0 = P.syr.air;                 // [SOM] para o som do líquido e do ar passando pelo bico
   const ctx = P.syrOn, inv = ctx === 'vial' && vialInverted();
   if (d > 0) {                                        // puxando o êmbolo
@@ -6033,6 +6054,7 @@ function setStroke(s) {
       if (inv) {
         const a = Math.min(d, P.bubbleLeft); P.bubbleLeft -= a; P.syr.air += a;
         const l = Math.min(d - a, P.vialLiq); P.vialLiq -= l; P.syr.liq += l; P.syr.air += d - a - l;
+        if (!isOpen()) P.bolhaMl = (P.bolhaMl || 0) + l * 0.35;   // [MANUSEIO] o ar do balão entra no lugar do líquido e sobe em bolhas
       } else P.syr.air += d;                          // frasco em pé: puxa ar do frasco
       P.balloon = isOpen() ? P.balloon - d : Math.max(0, P.balloon - d);   // aberto: pressão negativa; fechado: o balão só murcha até vazio
     } else P.syr.air += d;                            // fora do sistema: ar filtrado da capela
@@ -6042,7 +6064,7 @@ function setStroke(s) {
     const order = inv ? ['air', 'liq'] : ['liq', 'air'];
     for (const k of order) {
       const m = Math.min(r, P.syr[k]); P.syr[k] -= m; r -= m;
-      if (ctx === 'vial') { if (k === 'liq') P.vialLiq += m; P.balloon += m; }   // o que entra no frasco empurra ar para o balão: enche
+      if (ctx === 'vial') { if (k === 'liq') P.vialLiq += m; else P.bolhaMl = (P.bolhaMl || 0) + m; P.balloon += m; }   // o que entra no frasco empurra ar para o balão: enche
       else if (ctx === 'bag' && k === 'liq') P.bagMl += m;
       else if (!ctx && isOpen() && m > 0) {             // agulha no ar: o que sai vira aerossol/gotículas
         P.syrDirty = P.syrDirty || P.syr.liq > 0.01 || k === 'liq';
@@ -6055,7 +6077,6 @@ function setStroke(s) {
   P.stroke = syringeML() / ML_PER_M;
   updateVolumes();
   strokeSfx(Math.abs(P.syr.liq - liq0), Math.abs(P.syr.air - air0));
-  if (typeof P.plunger?.hand === 'number') arrasto('embolo', Math.abs(P.stroke - stroke0), [P.plunger.hand], 0.0015, 0.08);   // [FEEDBACK]
 }
 // [SOM] líquido entrando/saindo da seringa: bolhinhas; ar: sopro curto. Volume pelo ritmo do êmbolo.
 function strokeSfx(dl, da) {
@@ -6071,22 +6092,219 @@ function updateVolumes() {
   if (!P.syringe) return;
   const sp = P.syringe.children[0].userData.parts;
   sp.rod.position.y = P.stroke;
-  // líquido na seringa: com o bico para cima o ar fica no bico (embaixo, no espaço da seringa)
-  P.syringe.updateMatrixWorld(true);
-  const tipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(P.syringe.getWorldQuaternion(new THREE.Quaternion())).y < 0;
-  const lh = P.syr.liq / ML_PER_M, ah = P.syr.air / ML_PER_M;
-  sp.liquid.scale.y = Math.max(1e-4, lh);
-  sp.liquid.position.y = sp.B0 + (tipUp ? ah : 0);
-  sp.liquid.visible = P.syr.liq > 0.01;
-  // frasco: o líquido escorre para o lado de baixo
-  const vp = P.vial.children[0].userData.parts, vh = (0.035 - 0.0012) * Math.max(0, P.vialLiq) / VIAL_ML;
-  vp.liquid.scale.y = Math.max(1e-4, vh);
-  vp.liquid.position.y = vialInverted() ? 0.044 - vh : 0.0012;
+  // o nível do líquido no frasco e na seringa é desenhado em updateLiquidos ([MANUSEIO]), a cada quadro
   // balão: vazio no início, enche quando entra ar/volume no frasco e murcha quando sai
   const b = THREE.MathUtils.clamp(P.balloon / ALVO_ML, 0, 1.3), balao = P.adapter?.children[0].userData.parts.balao;
   if (balao) balao.scale.set(0.22 + 0.9 * b, 0.82 + 0.18 * Math.min(1, b), 0.82 + 0.18 * Math.min(1, b));
   // bolsa
   const bl = P.bag?.children[0]?.userData.parts?.liquid; if (bl) bl.scale.y = 1 + (P.bagMl - BOLSA_ML) * 0.012;
+}
+
+// ===================== [MANUSEIO] êmbolo com atrito, encaixes com resistência, líquido nivelado e peso do conteúdo =====================
+// Ajustes em MANUSEIO (no topo do arquivo). A regra dos volumes continua em setStroke; aqui fica só COMO a mão chega lá.
+const maoSeringa = () => { const it = P.syrOn === 'vial' ? P.vial : P.syrOn === 'bag' ? P.bag : P.syringe, h = it?.userData.heldBy; return typeof h === 'number' ? h : null; };
+// leva o êmbolo até onde a mão quer: a borracha gruda parada, solta com um tranco e depois corre na velocidade que o fluido deixa
+function embolo(alvo, dt) {
+  const p = P.plunger, E = MANUSEIO.embolo, mao = typeof p.hand === 'number', s0 = P.stroke; dt = Math.max(dt, 1e-3);
+  if (pressureLocked()) { setStroke(alvo); somEmbolo(0); return; }      // conector fechado: só cede e volta
+  const sobra = alvo > STROKE_MAX + E.folga ? alvo - STROKE_MAX - E.folga : alvo < -E.folga ? alvo + E.folga : 0;
+  if (sobra) { p.start -= sobra; alvo -= sobra; }                        // passou do batente: a volta responde na hora
+  let e = THREE.MathUtils.clamp(alvo, 0, STROKE_MAX) - s0;
+  if (p.livre === undefined) { p.livre = !mao; p.v = p.parado = p.hap = 0; p.hapT = 0; }
+  p.hapT -= dt;
+  const naBolsa = P.syrOn === 'bag' && e > 0;                            // não aspira da bolsa: a mão sente que está preso
+  if (!p.livre || naBolsa) {
+    const k = Math.min(1, Math.abs(e) / E.solta);
+    if (k < 1 || naBolsa) { if (mao && k > 0.35 && p.hapT <= 0) { pulse(p.hand, (0.06 + 0.24 * k) * GRAB.hapticIntensity, 14); p.hapT = 0.06; } p.v = 0; somEmbolo(0); return; }
+    p.livre = true; const r = Math.sign(e) * E.solta; p.start -= r; e -= r;   // soltou sem pular volume
+    fx('solta', syrTipWorld(), [p.hand]);
+  }
+  const inv = P.syrOn === 'vial' && vialInverted();
+  const liquido = e > 0 ? inv && P.bubbleLeft < 0.01 && P.vialLiq > 0 : inv ? P.syr.air < 0.01 : P.syr.liq > 0.01;
+  const vmax = liquido ? E.liquido : E.ar;
+  p.v += (THREE.MathUtils.clamp(e * 16, -vmax, vmax) - p.v) * Math.min(1, dt * 22);
+  setStroke(s0 + (Math.abs(p.v * dt) > Math.abs(e) ? e : p.v * dt));
+  const real = P.stroke - s0, vel = Math.abs(real) / dt, k = Math.min(1, vel / vmax), hs = maoSeringa();
+  if ((real > 0 && P.stroke >= STROKE_MAX - 1e-6) || (real < 0 && P.stroke <= 1e-6)) fx('batente', syrTipWorld(), [p.hand, hs]);
+  p.parado = vel < 0.0015 && Math.abs(e) < 0.0003 ? p.parado + dt : 0;
+  if (mao && p.parado > 0.4) { p.livre = false; p.parado = 0; }          // parou: a borracha gruda de novo
+  p.hap += Math.abs(real);
+  if (mao && p.hap > 0.0011 && p.hapT <= 0) {                           // líquido pesa mais que ar; a mão que segura a seringa sente de leve
+    const f = (liquido ? 0.2 + 0.4 * k : 0.08 + 0.17 * k) * GRAB.hapticIntensity;
+    pulse(p.hand, f, liquido ? 22 : 14); if (hs !== null) pulse(hs, f * 0.4, 14); p.hap = 0; p.hapT = 0.045;
+  }
+  somEmbolo(k, liquido);
+}
+// a luva fica no apoio do polegar enquanto o êmbolo resiste (só no desenho: a mão de verdade é relida a cada quadro)
+const luvaLag = [new THREE.Vector3(), new THREE.Vector3()], _lg = new THREE.Vector3();
+function moveLuva(i, d) {                                                // d: deslocamento no mundo
+  if (isHand[i]) return;
+  luvaLag[i].copy(d).clampLength(0, MANUSEIO.luvaMax).applyQuaternion(rig.quaternion.clone().invert());
+  physHand[i].position.add(luvaLag[i]); physHand[i].updateMatrixWorld(true);
+}
+function prendeLuva(i, dt) {
+  const p = P.plunger; if (!p?.loc || isHand[i]) return;
+  p.k = Math.min(1, (p.k || 0) + dt / 0.15); const e = p.k * p.k * (3 - 2 * p.k);
+  _lg.set(0, P.syringe.children[0].userData.parts.thumbY, 0).lerp(p.loc, 1 - e); _lg.y += P.stroke;
+  P.syringe.updateMatrixWorld(true);
+  moveLuva(i, P.syringe.localToWorld(_lg).sub(handWorld(i).p));
+}
+// deslizar da borracha no corpo: ruído contínuo que segue a velocidade
+let somEmb = null;
+function somEmbolo(k, liquido = false) {
+  if (actx.state !== 'running' || (!somEmb && !k)) return;
+  if (!somEmb) {
+    const s = actx.createBufferSource(); s.buffer = whiteBuf || (whiteBuf = noiseBuffer(false)); s.loop = true;
+    const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
+    const g = actx.createGain(); g.gain.value = 0;
+    const p = actx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 0.6;
+    s.connect(bp).connect(g).connect(p); p.connect(listener.getInput()); s.start(); somEmb = { bp, g, p, on: false };
+  }
+  if (!k && !somEmb.on) return; somEmb.on = k > 0;
+  const t = actx.currentTime;
+  if (k) { const w = syrTipWorld(); somEmb.p.positionX.value = w.x; somEmb.p.positionY.value = w.y; somEmb.p.positionZ.value = w.z; somEmb.bp.frequency.setTargetAtTime(liquido ? 620 + 520 * k : 1500 + 1500 * k, t, 0.03); }
+  somEmb.g.gain.setTargetAtTime(k * (liquido ? 0.075 : 0.05), t, k ? 0.02 : 0.05);
+}
+
+// ---------- encaixe da seringa: o eixo se alinha sozinho, a peça desce menos que a mão e só trava no fim do curso ----------
+function encaixaSeringa(i, alvo, eixo, conecta, maos, dt) {
+  const s = P.syringe, u = s.userData; if (u.attachAnim) return false;
+  const caneta = isHand[i] && grabMode[i] === 'pinch';                   // pinça da mão rastreada: a pose já é refeita a cada quadro
+  if (u.natS && !caneta) { s.position.copy(u.natS.p); s.quaternion.copy(u.natS.q); }
+  const al = alignTo(alvo, eixo), aberto = isOpen(), I0 = P.syrIns;
+  if (!(I0 ? al.cos > 0.72 && al.lateral < 0.035 && al.axial > -0.06 && al.axial < 0.045 : al.ok)) { soltaEncaixe(); return false; }
+  if (!u.natS) u.natS = { p: s.position.clone(), q: s.quaternion.clone() };
+  const I = P.syrIns ||= { hand: i, toque: false, furou: false, hapT: 0 };
+  const curso = aberto ? MANUSEIO.encaixe.agulha : MANUSEIO.encaixe.conector, fim = aberto ? NEEDLE_IN : CON_IN;
+  const x = THREE.MathUtils.clamp(-al.axial / curso, 0, 1);
+  if (aberto && x > 0.35 && !I.furou) { I.furou = true; fx('fura', alvo, maos); }   // a ponta vence o septo
+  const prof = aberto ? fim * (I.furou ? 0.1 + 0.8 * Math.max(0, x - 0.35) / 0.65 : 0.1 * x / 0.35) : fim * 0.85 * Math.pow(x, 1.4);
+  const fora = al.axial > 0, k = fora ? THREE.MathUtils.smoothstep(0.03 - al.axial, 0, 0.022) : 1;
+  const p0 = s.getWorldPosition(new THREE.Vector3()), q0 = s.getWorldQuaternion(new THREE.Quaternion()), up0 = new THREE.Vector3(0, 1, 0).applyQuaternion(q0);
+  const lado = syrTipWorld().sub(alvo).addScaledVector(eixo, -al.axial);
+  const q = q0.clone().slerp(new THREE.Quaternion().setFromUnitVectors(up0, eixo).multiply(q0), k);
+  const p = alvo.clone().addScaledVector(eixo, fora ? al.axial : -prof).addScaledVector(lado, 1 - k).sub(new THREE.Vector3(0, tipLocalY(), 0).applyQuaternion(q));
+  if (x >= 1) { u.natS = null; P.syrIns = null; setWorldPose(s, p, q); s.updateMatrixWorld(true); conecta(); return true; }
+  moveLuva(i, p.clone().sub(p0));                                        // a luva acompanha a peça que resiste
+  setWorldPose(s, p, q); s.updateMatrixWorld(true); I.mundo = { p, q };
+  I.hapT -= dt;
+  if (fora) I.toque = false;
+  else if (!I.toque) { I.toque = true; fx('align', alvo, maos); I.hapT = 0.06; }
+  else if (I.hapT <= 0) { I.hapT = 0.05; fx('press', alvo, maos, aberto && I.furou ? 0.15 : x); }
+  return true;
+}
+function soltaEncaixe() {
+  const u = P.syringe?.userData; if (!u?.natS) { P.syrIns = null; return; }
+  if (typeof u.heldBy === 'number' && !(isHand[u.heldBy] && grabMode[u.heldBy] === 'pinch')) { P.syringe.position.copy(u.natS.p); P.syringe.quaternion.copy(u.natS.q); }
+  u.natS = null; P.syrIns = null;
+}
+// ---------- soltar a seringa puxando: segura, resiste e só então sai na mão ----------
+function comecaPuxar(i, p) {
+  const base = P.syrOn === 'vial' ? P.vial : P.bag; base.updateMatrixWorld(true);
+  P.puxa = { hand: i, on: P.syrOn, p0: base.worldToLocal(p.clone()), pos0: P.syringe.position.clone(), eixo: new THREE.Vector3(0, 1, 0).applyQuaternion(P.syringe.quaternion), hapT: 0 };
+  gloveFlash[i] = 1; fx('engage', null, [i]);
+}
+function updatePuxa(dt) {
+  const z = P.puxa; if (!z) return;
+  if (P.syrOn !== z.on || !syringeBaseOK(z.hand)) { paraPuxar(); return; }
+  const base = z.on === 'vial' ? P.vial : P.bag; base.updateMatrixWorld(true);
+  const p = handWorld(z.hand).p, d = base.worldToLocal(p.clone()).sub(z.p0).dot(z.eixo), x = THREE.MathUtils.clamp(d / MANUSEIO.puxar.curso, 0, 1);
+  const cede = (isOpen() ? NEEDLE_IN * 0.5 : MANUSEIO.puxar.cede) * x * x;
+  P.syringe.position.copy(z.pos0).addScaledVector(z.eixo, cede);
+  if (x >= 1) { const onde = syrTipWorld(), hs = maoSeringa(); P.puxa = null; if (z.on === 'vial') detachFromVial(z.hand); else detachFromBag(z.hand); fx('pop', onde, [z.hand, hs]); return; }
+  moveLuva(z.hand, z.eixo.clone().applyQuaternion(frameOf(base).q).multiplyScalar(cede - Math.max(0, d)));
+  z.hapT -= dt; if (x > 0.12 && z.hapT <= 0) { z.hapT = 0.05; fx('press', syrTipWorld(), [z.hand, maoSeringa()], x); }
+}
+function paraPuxar() { const z = P.puxa; if (!z) return; P.puxa = null; if (P.syrOn === z.on) P.syringe.position.copy(z.pos0); }
+// a peça que acabou de encaixar corre os últimos milímetros em vez de aparecer pronta no lugar
+const poseMundo = it => { it.updateWorldMatrix(true, false); return { p: it.getWorldPosition(new THREE.Vector3()), q: it.getWorldQuaternion(new THREE.Quaternion()) }; };
+function assenta(it, de, T = 0.11) {
+  if (jumping || !de) return;
+  const pai = it.parent, p1 = it.position.clone(), q1 = it.quaternion.clone(); setWorldPose(it, de.p, de.q);
+  const p0 = it.position.clone(), q0 = it.quaternion.clone();
+  addAnim(T, u => { if (it.parent !== pai) return; const e = easeOut3(u); it.position.lerpVectors(p0, p1, e); it.quaternion.slerpQuaternions(q0, q1, e); });
+}
+
+// ---------- peso: o conteúdo conta (frasco esvazia, seringa e bolsa enchem) ----------
+function massaReal(it) {
+  const m = it.userData.mass || 0.02, extra = it === P.vial ? P.vialLiq - VIAL_ML + (P.syrOn === 'vial' ? P.syr.liq : 0) : it === P.syringe ? P.syr.liq : it === P.bag ? P.bagMl - BOLSA_ML + (P.syrOn === 'bag' ? P.syr.liq : 0) : 0;
+  return Math.max(0.002, m + extra / 1000);                             // 1 mL = 1 g
+}
+
+// ---------- líquido: a superfície fica na horizontal em qualquer posição e balança com a mão ----------
+// O desenho enche o recipiente todo e um plano de corte no mundo mostra só o que está abaixo do nível; as faces de trás, mais
+// claras, fazem a superfície. O nível sai do volume, então a leitura na escala continua certa.
+const _lqN = new THREE.Vector3(), _lqA = new THREE.Vector3(), _lqC = new THREE.Vector3(), _lqV = new THREE.Vector3(), _lqQ = new THREE.Quaternion();
+function preparaLiquido(parts, geo) {
+  renderer.localClippingEnabled = true;
+  const f = parts.liquid; if (geo) { f.geometry = geo; f.position.set(0, 0, 0); f.scale.set(1, 1, 1); }
+  const plano = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e3), tras = f.material.clone();
+  f.material = f.material.clone(); tras.side = THREE.BackSide; tras.color.lerp(new THREE.Color(0xffffff), 0.3); tras.opacity = Math.min(1, tras.opacity + 0.16);
+  f.material.clippingPlanes = [plano]; tras.clippingPlanes = [plano];
+  const t = new THREE.Mesh(f.geometry, tras); t.renderOrder = f.renderOrder - 0.5; f.parent.add(t);
+  return parts.nivel = { f, t, plano, s: new THREE.Vector3(), v: new THREE.Vector3(), a: new THREE.Vector3(), p: null, vel: new THREE.Vector3() };
+}
+const segmento = d => d <= -1 ? 0 : d >= 1 ? 1 : (Math.acos(-d) + d * Math.sqrt(1 - d * d)) / Math.PI;   // fração do círculo abaixo da corda
+function cotaLiquido(a, b, r, H, f) {                                   // altura do plano (a partir do centro do cilindro) que deixa a fração f abaixo
+  if (Math.abs(a) > 0.02 && b / Math.abs(a) * r <= Math.min(f, 1 - f) * H) return (f - 0.5) * H * Math.abs(a);   // corta só a parede: conta exata
+  b = Math.max(b, 0.03); let lo = -(H / 2 * Math.abs(a) + r * b), hi = -lo;
+  for (let n = 0; n < 14; n++) {
+    const h = (lo + hi) / 2; let v = 0;
+    for (let j = 0; j < 40; j++) v += segmento((h - ((j + 0.5) / 40 - 0.5) * H * a) / (r * b));
+    if (v / 40 < f) lo = h; else hi = h;
+  }
+  return (lo + hi) / 2;
+}
+function nivelaLiquido(L, obj, r, y0, y1, f, dt, S) {
+  L.f.visible = L.t.visible = f > 0.002 && y1 - y0 > 1e-4; L.t.position.copy(L.f.position); L.t.scale.copy(L.f.scale);
+  obj.updateWorldMatrix(true, false); obj.localToWorld(_lqC.set(0, (y0 + y1) / 2, 0)); obj.getWorldQuaternion(_lqQ);
+  if (!L.p || L.p.distanceTo(_lqC) > 0.25) { L.p = _lqC.clone(); L.vel.set(0, 0, 0); L.a.set(0, 0, 0); }
+  if (dt > 0) {
+    _lqV.subVectors(_lqC, L.p).divideScalar(dt); L.p.copy(_lqC);
+    L.a.lerp(_lqA.subVectors(_lqV, L.vel).divideScalar(dt).clampLength(0, 25), Math.min(1, dt * 40)); L.vel.copy(_lqV);
+    const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    for (let j = 0; j < n; j++) for (const e of ['x', 'z']) { L.v[e] += (S.k * (L.a[e] / GRAVITY * S.g - L.s[e]) - S.c * L.v[e]) * h; L.s[e] += L.v[e] * h; }
+    L.s.clampLength(0, S.max);
+  }
+  _lqN.set(L.s.x, 1, L.s.z).normalize(); _lqA.set(0, 1, 0).applyQuaternion(_lqQ);
+  const a = THREE.MathUtils.clamp(_lqA.dot(_lqN), -1, 1), b = Math.sqrt(1 - a * a);
+  L.plano.normal.copy(_lqN).negate();
+  L.plano.constant = f > 0.995 ? 1e3 : _lqN.dot(_lqC) + cotaLiquido(a, b, r, y1 - y0, f);
+}
+// bolhas dentro do frasco: o ar que entra enquanto o líquido sai (ou o que é devolvido) sobe até a superfície
+const BOLHAS_N = 26, _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bu = new THREE.Vector3();
+function updateBolhas(vp, obj, dt) {
+  let B = vp.bolhas;
+  if (!B) {
+    const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.001, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, transparent: true, opacity: 0.6, depthWrite: false }), BOLHAS_N);
+    m.count = 0; m.frustumCulled = false; m.renderOrder = 1.5; m.raycast = () => {}; obj.add(m); B = vp.bolhas = { m, l: [] };
+  }
+  P.bolhaMl = Math.min(P.bolhaMl || 0, 0.6);
+  while (P.bolhaMl > 0.045) { P.bolhaMl -= 0.045; if (B.l.length < BOLHAS_N) { const w = Math.random() * 6.3; B.l.push({ p: new THREE.Vector3(Math.cos(w) * 0.0025, 0.043 - Math.random() * 0.002, Math.sin(w) * 0.0025), r: 0.35 + Math.random() * 0.65, w }); } }
+  if (!B.l.length) { m0(B.m); return; }
+  _bu.set(0, 1, 0).applyQuaternion(_lqQ.copy(obj.getWorldQuaternion(_lqQ)).invert());
+  for (let k = B.l.length - 1; k >= 0; k--) {
+    const o = B.l[k]; o.w += dt * 14; o.p.addScaledVector(_bu, dt * (0.05 + 0.05 * o.r)); o.p.x += Math.cos(o.w) * dt * 0.004; o.p.z += Math.sin(o.w) * dt * 0.004;
+    const d = Math.hypot(o.p.x, o.p.z); if (d > 0.0082) { o.p.x *= 0.0082 / d; o.p.z *= 0.0082 / d; }
+    if (o.p.y < 0.002 || o.p.y > 0.0475 || vp.nivel.plano.distanceToPoint(obj.localToWorld(_bp.copy(o.p))) < 0.0006) B.l.splice(k, 1);
+  }
+  B.l.forEach((o, k) => B.m.setMatrixAt(k, _bm.makeScale(o.r, o.r, o.r).setPosition(o.p))); B.m.count = B.l.length; B.m.visible = B.l.length > 0; B.m.instanceMatrix.needsUpdate = true;
+}
+const m0 = m => { m.count = 0; };
+function updateLiquidos(dt) {
+  if (!P.vial || !P.syringe) return;
+  const vo = P.vial.children[0], vp = vo?.userData.parts, so = P.syringe.children[0], sp = so?.userData.parts, Q = MANUSEIO.liquido;
+  if (vp?.liquid) {
+    const pt = (r, y) => new THREE.Vector2(r, y);
+    const L = vp.nivel || preparaLiquido(vp, new THREE.LatheGeometry([pt(0, 0.0012), pt(0.0088, 0.0012), pt(0.0092, 0.002), pt(0.0092, 0.044), pt(0.0078, 0.0472), pt(0.006, 0.0482), pt(0, 0.0482)], 28));
+    nivelaLiquido(L, vo, 0.0092, 0.0012, 0.044, Math.max(0, P.vialLiq) / VIAL_ML * 0.0338 / 0.0428, dt, Q.frasco);
+    updateBolhas(vp, vo, dt);
+  }
+  if (sp?.liquid) {
+    const L = sp.nivel || preparaLiquido(sp), ml = syringeML();
+    sp.liquid.position.y = sp.B0; sp.liquid.scale.y = Math.max(1e-4, P.stroke);
+    nivelaLiquido(L, so, SYR_R, sp.B0, sp.B0 + P.stroke, P.syr.liq > 0.01 ? P.syr.liq / Math.max(1e-6, ml) : 0, dt, Q.seringa);
+  }
 }
 
 // ---------- utilidades de pose ----------
@@ -6334,7 +6552,7 @@ function checkAsepsis() {
 }
 // seringa (com adaptador) no OncoSafe: empurra até o clique
 function connectToVial() {
-  const s = P.syringe;
+  const s = P.syringe, de = poseMundo(s), maos = [...maosDe(s), P.vial.userData.heldBy];
   detachFromPlay(s);
   P.vial.add(s); s.position.set(0, syrOnVialY(), 0); s.quaternion.identity();
   rebuildBody(P.vial, shapesFor(vialState(true)));
@@ -6342,7 +6560,8 @@ function connectToVial() {
   czSpread(s, P.vial, luerWorld());                    // [CONTATO] agulha ↔ septo
   P.syrOn = 'vial'; P.twist = null; controls.enabled = true;
   if (!renderer.xr.isPresenting && P.vial.userData.heldBy === null) standVial('up');   // PC: conjunto preso no suporte
-  sinal('encaixe', luerWorld(), maosDe(s), s);               // [REVISÃO] som + vibração sincronizados
+  sinal('encaixe', luerWorld(), maos, s);                    // [REVISÃO] som + vibração sincronizados
+  if (renderer.xr.isPresenting) assenta(s, de);         // [MANUSEIO] nas duas mãos, correndo os últimos milímetros
 }
 function layDownSyringe(nearP) {                     // PC: a seringa solta fica deitada ao lado
   const s = P.syringe;
@@ -6365,7 +6584,7 @@ function detachFromVial(hand) {
 }
 // seringa na bolsa: empurra até o clique; desconecta puxando
 function connectToBag() {
-  const s = P.syringe, bp = P.bag.children[0].userData.parts;
+  const s = P.syringe, bp = P.bag.children[0].userData.parts, de = poseMundo(s);
   detachFromPlay(s);
   P.bag.add(s);
   s.quaternion.setFromUnitVectors(YAXIS, bp.portAxis);
@@ -6375,6 +6594,7 @@ function connectToBag() {
   P.syrOn = 'bag';
   czSpread(s, P.bag, portWorld().p);                   // [CONTATO] agulha ↔ porta da bolsa
   sinal('encaixe', portWorld().p, maosDe(s), s);             // [REVISÃO]
+  if (renderer.xr.isPresenting) assenta(s, de);         // [MANUSEIO]
 }
 function detachFromBag(hand) {
   const s = P.syringe;
@@ -6387,10 +6607,11 @@ function detachFromBag(hand) {
   if (hand === 'mouse') layDownSyringe(P.bag.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.1, 0, 0.1))); else if (typeof hand === 'number') holdItem(hand, s);
 }
 function attachLabel() {
-  const l = P.label;
+  const l = P.label, de = poseMundo(l);
   detachFromPlay(l);
   P.bag.add(l); l.position.set(-0.02, 0.0205, 0); l.quaternion.identity();
   P.labelOn = true; sinal('encaixe', l.getWorldPosition(new THREE.Vector3()), maosDe(l), l);
+  assenta(l, de, 0.16);                                 // [MANUSEIO]
 }
 function discard(item) {
   detachFromPlay(item);
@@ -6425,7 +6646,8 @@ function setPlungerGlow(on) {
 }
 function startPlunger(hand, p) {
   const ax = syrUp();
-  P.plunger = { hand, start: P.stroke, proj0: p.clone().sub(P.syringe.getWorldPosition(new THREE.Vector3())).dot(ax) };
+  P.plunger = { hand, start: P.stroke, proj0: p.clone().sub(P.syringe.getWorldPosition(new THREE.Vector3())).dot(ax), loc: P.syringe.worldToLocal(p.clone()) };
+  P.plunger.loc.y -= P.stroke;                         // [MANUSEIO] onde os dedos pegaram, contado a partir do êmbolo
 }
 // ação do procedimento ao fechar a mão / pinçar (true = usou)
 function procGrab(i, p, mode) {                     // mode: 'grip' | 'pinch' (controle) ou indefinido (mãos rastreadas)
@@ -6451,7 +6673,7 @@ function procGrab(i, p, mode) {                     // mode: 'grip' | 'pinch' (c
     P.twist = { mode: 'disconnect', hand: i, other: o, lastQo: ho?.q, angle: 0, lastQ: h.q, start: h.p, baseQ: P.syringe.quaternion.clone(), lastClick: 0 };
     gloveFlash[i] = 1; fx('engage', null, [i]); return true;
   }
-  if (zone === 'pull') { if (P.syrOn === 'vial') detachFromVial(i); else detachFromBag(i); return true; }
+  if (zone === 'pull') { comecaPuxar(i, p); return true; }   // [MANUSEIO] sai puxando, não ao encostar
   if (P.syrOn === 'vial' && !syringeBaseOK(i)) {
     const lp = P.syringe.worldToLocal(p.clone());
     if (Math.hypot(lp.x, lp.z) < 0.06 && lp.y > -0.02 && lp.y < 0.16) setHint('Segure o frasco com a outra mão primeiro.');
@@ -6465,6 +6687,11 @@ function procRelease(i) {
   if (P.padTwo && (P.padTwo.a === i || P.padTwo.b === i)) endPadTwo(true);   // soltou com o campo aberto: apoia na bancada
   if (P.tear && P.tear.hand === i) { setTearVisual(P.tear.s, 0); P.tear = null; }
   if (P.plunger && P.plunger.hand === i) P.plunger = null;
+  if (P.puxa && P.puxa.hand === i) paraPuxar();        // [MANUSEIO]
+  if (P.syrIns && P.syrIns.hand === i) {               // soltou no meio do encaixe: a seringa fica onde estava sendo vista
+    const w = P.syrIns.mundo; if (w && held[i] === P.syringe) setWorldPose(P.syringe, w.p, w.q);
+    P.syringe.userData.natS = null; P.syrIns = null; history[i].length = 0;
+  }
   if (P.twist && P.twist.hand === i) cancelTwist();
 }
 function cancelTwist() {
@@ -6604,7 +6831,7 @@ function updateProcedure(dt) {
 
   // seringa no adaptador de seringa (gira ¼), conexão no OncoSafe e na bolsa (empurra até o clique)
   const sh = P.syringe.userData.heldBy;
-  const sb = P.syringe.userData.body; if (sb) sb.collisionResponse = !(P.twist && P.twist.mode === 'sadapt');
+  const sb = P.syringe.userData.body; if (sb) sb.collisionResponse = !(P.syrIns || (P.twist && P.twist.mode === 'sadapt'));
   if (!P.sadOn && P.sad && !P.twist && typeof sh === 'number') {
     const { up } = frameOf(P.sad), al = alignTo(sadTopWorld(), up);
     if (al.ok) {
@@ -6616,21 +6843,25 @@ function updateProcedure(dt) {
       }
     }
   }
+  let encaixando = false;                              // [MANUSEIO] seringa com resistência até travar
   if (syrReady() && !P.syrOn && typeof sh === 'number') {
     if ((P.adapterOn || isOpen()) && !reached('desconectar') && !P.discarded.has(P.vial)) {
-      const al = alignTo(luerWorld(), vialFrame().up);
-      if (al.ok) {
+      const pode = reached('conectar') && !(!isOpen() && P.sadCap) && otherHandHolds(P.vial, sh);
+      if (pode) encaixando = encaixaSeringa(sh, luerWorld(), vialFrame().up, connectToVial, [sh, P.vial.userData.heldBy], dt);
+      if (pode ? encaixando : alignTo(luerWorld(), vialFrame().up).ok) {
         if (!reached('conectar')) foraDeHora('Ainda não: siga o passo atual do painel.', 300, P.syringe);
         else if (!isOpen() && P.sadCap) P.hint = 'Retire a tampa protetora do conector antes de conectar ao frasco.';   // [CONECTOR]
         else if (!otherHandHolds(P.vial, sh)) P.hint = isOpen() ? 'Segure o frasco com a outra mão para perfurar.' : 'Segure o frasco com a outra mão para conectar.';
-        else { P.hint = isOpen() ? 'Empurre a agulha através do septo.' : 'Pressione a seringa até o clique.'; if (al.axial < (isOpen() ? 0.006 : 0.002)) connectToVial(); }
+        else { P.hint = isOpen() ? 'Empurre a agulha através do septo.' : 'Pressione a seringa até o clique.'; }
       }
     }
     if (reached('bolsa_con') && !reached('bolsa_desc') && P.syrOn === null) {
-      const pw = portWorld(), al = alignTo(pw.p, pw.axis);
-      if (al.ok) { P.hint = isOpen() ? 'Empurre a agulha na porta da bolsa.' : 'Pressione a seringa no Baggy access até o clique.'; if (al.axial < (isOpen() ? 0.006 : 0.003)) connectToBag(); }
+      const pw = portWorld(); encaixando = encaixaSeringa(sh, pw.p, pw.axis, connectToBag, [sh, P.bag.userData.heldBy], dt);
+      if (encaixando) { P.hint = isOpen() ? 'Empurre a agulha na porta da bolsa.' : 'Pressione a seringa no Baggy access até o clique.'; }
     }
   }
+  if (!encaixando) soltaEncaixe();
+  updatePuxa(dt);
   // giro (VR): relativo entre as duas mãos
   if (P.twist && typeof P.twist.hand === 'number') {
     const tw = P.twist, hw = handWorld(tw.hand);
@@ -6658,12 +6889,13 @@ function updateProcedure(dt) {
   if (P.plunger && typeof P.plunger.hand === 'number' && !syringeBaseOK(P.plunger.hand)) P.plunger = null;
   if (P.plunger) {
     if (id === 'aspirar' && P.syrOn === 'vial' && !vialInverted()) P.hint = 'Inverta o conjunto (frasco por cima) para aspirar o líquido.';
-    if (P.plunger.hand === 'mouse') setStroke(P.plunger.start + (P.plunger.proj - P.plunger.proj0) * 0.7);
+    if (P.plunger.hand === 'mouse') embolo(P.plunger.start + (P.plunger.proj - P.plunger.proj0) * 0.7, dt);
     else {
       const p = handWorld(P.plunger.hand).p, ax = syrUp();
-      setStroke(P.plunger.start + p.sub(P.syringe.getWorldPosition(new THREE.Vector3())).dot(ax) - P.plunger.proj0);
+      embolo(P.plunger.start + p.sub(P.syringe.getWorldPosition(new THREE.Vector3())).dot(ax) - P.plunger.proj0, dt);
+      prendeLuva(P.plunger.hand, dt);
     }
-  } else updateVolumes();
+  } else { updateVolumes(); somEmbolo(0); }
   // sistema aberto: frasco com pressão positiva vaza aerossol em volta da agulha
   if (isOpen() && P.syrOn === 'vial' && P.balloon > 1) {
     P.leakAcc = (P.leakAcc || 0) + dt * (P.balloon - 1) * 0.18;
@@ -7767,7 +7999,7 @@ const _gvP = new THREE.Vector3(), _gvQ = new THREE.Quaternion(), _gvS = new THRE
 const grabSwap = [];
 function grabVisualActive(it, i) {
   if (!it || !it.parent || it.userData.attachAnim) return false;
-  if (P.twist || P.adIns || P.adTw || P.plunger || (P.tear && P.tear.hand === i) || P.padTwo) return false;   // mecânicas de precisão: sem atraso
+  if (P.twist || P.adIns || P.adTw || P.plunger || P.syrIns || P.puxa || (P.tear && P.tear.hand === i) || P.padTwo) return false;   // mecânicas de precisão: sem atraso
   if (it === P.vial && P.syrOn) return false;           // conjunto conectado: rígido
   return true;
 }
@@ -7781,7 +8013,7 @@ function grabVisualBegin(dt) {
     it.updateMatrixWorld(true); it.matrixWorld.decompose(_gvP, _gvQ, _gvS);
     if (!grabVisualActive(it, i)) { u.vis = null; continue; }
     if (!u.vis) u.vis = { p: _gvP.clone(), v: new THREE.Vector3(), q: _gvQ.clone() };
-    const m = Math.max(0.002, u.mass || 0.02), w = THREE.MathUtils.clamp(Math.sqrt(GRAB.stiffness * GRAB.massRef / m), 22, 90);
+    const m = massaReal(it), w = THREE.MathUtils.clamp(Math.sqrt(GRAB.stiffness * GRAB.massRef / m), 22, 90);
     const steps = Math.ceil(dt / 0.004), h = dt / steps;
     for (let k = 0; k < steps; k++) {                   // mola-amortecedor (semi-implícito)
       _gvA.subVectors(_gvP, u.vis.p).multiplyScalar(w * w).addScaledVector(u.vis.v, -2 * GRAB.damping * w);
@@ -7796,14 +8028,13 @@ function grabVisualBegin(dt) {
     swayInHand(i, it, u, dt);                          // [PEGA] peso: pende e atrasa em torno da mão
     if (u.compress) it.scale.y *= 1 - u.compress;      // lenço amassando contra a tampa
   }
-  updateSlosh(dt);
 }
 // peças pesadas ou moles (bolsa, equipo, almotolia, etiqueta, campo) pendem um pouco e balançam em torno do ponto de pega
 const SWAY = { w: 26, wPinch: 13, damp: 0.42, lever: 29, max: 0.2 }, _swL = new THREE.Vector3(), _swF = new THREE.Vector3(), _swQ = new THREE.Quaternion();
 function swayInHand(i, it, u, dt) {
   if (![P.bag, P.equipo, P.bottle, P.label, P.pad].includes(it)) return;
   const v = u.vis, piv = handWorld(i).p, r = v.r ||= new THREE.Vector3(), rv = v.rv ||= new THREE.Vector3(), acc = v.acc ||= new THREE.Vector3();
-  const w = grabMode[i] === 'pinch' ? SWAY.wPinch : SWAY.w, C = SWAY.lever * THREE.MathUtils.clamp(Math.sqrt((u.mass || 0.02) / 0.02), 0.6, 1.6);
+  const w = grabMode[i] === 'pinch' ? SWAY.wPinch : SWAY.w, C = SWAY.lever * THREE.MathUtils.clamp(Math.sqrt(massaReal(it) / 0.02), 0.6, 1.6);
   acc.lerp(_swF.copy(_gvA).clampLength(0, 25), Math.min(1, dt * 40));
   const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
   for (let k = 0; k < n; k++) {
@@ -7861,38 +8092,17 @@ function heldContactHaptics(dt) {
     }
   }
 }
-// líquido do frasco: a superfície balança com a aceleração da mão (proporcional ao volume) e brilha úmido após a assepsia
-const sloshState = { a: new THREE.Vector2(), v: new THREE.Vector2(), lastP: null, lastV: new THREE.Vector3() };
+// brilho úmido no septo após a assepsia (evapora devagar). O balanço do líquido fica em updateLiquidos ([MANUSEIO])
 function updateSlosh(dt) {
-  const v = P.vial; if (!v) return;
-  const vp = v.children[0]?.userData.parts; if (!vp?.liquid) return;
-  if (!vp.surface) {                                    // menisco: disco na superfície do líquido
-    vp.surface = new THREE.Mesh(new THREE.CircleGeometry(0.0089, 28).rotateX(-Math.PI / 2), vp.liquid.material.clone());
-    vp.surface.material.transparent = true; vp.surface.material.opacity = 0.9; vp.surface.renderOrder = 2; v.children[0].add(vp.surface);
+  const v = P.vial, vp = v?.children[0]?.userData.parts; if (!vp) return;
+  if (!vp.wet) {
     vp.wet = new THREE.Mesh(new THREE.CircleGeometry(0.0061, 24).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0.7, transparent: true, opacity: 0, depthWrite: false }));
     vp.wet.position.y = SEAT_Y + 0.0011; vp.wet.renderOrder = 3; v.children[0].add(vp.wet);
   }
-  // brilho úmido no septo (evapora devagar)
   P.vialWet = Math.max(0, (P.vialWet || 0) - dt / 40);
   vp.wet.material.opacity = 0.55 * P.vialWet; vp.wet.visible = P.vialWet > 0.01;
-  const liq = vp.liquid, f = vialFrame(), upright = f.up.y > 0.3, vol = Math.max(0, P.vialLiq) / VIAL_ML;
-  vp.surface.visible = upright && liq.visible !== false && vol > 0.02;
-  if (!vp.surface.visible) { sloshState.lastP = null; return; }
-  const p = v.getWorldPosition(new THREE.Vector3());
-  const vel = sloshState.lastP && dt > 0 ? p.clone().sub(sloshState.lastP).divideScalar(dt) : new THREE.Vector3();
-  const acc = vel.clone().sub(sloshState.lastV).divideScalar(Math.max(dt, 1e-3));
-  sloshState.lastP = p; sloshState.lastV.copy(vel);
-  // aceleração no referencial do frasco (eixos x/z locais)
-  const inv = f.q.clone().invert(), al = acc.applyQuaternion(inv);
-  const S = GRAB.slosh, a = sloshState.a, sv = sloshState.v, g = Math.min(2, 0.4 + vol);
-  const fx_ = -S.k * a.x - S.c * sv.x + al.z * S.gain * g, fz_ = -S.k * a.y - S.c * sv.y - al.x * S.gain * g;
-  sv.x += fx_ * dt; sv.y += fz_ * dt; a.x += sv.x * dt; a.y += sv.y * dt;
-  a.x = THREE.MathUtils.clamp(a.x, -S.max, S.max); a.y = THREE.MathUtils.clamp(a.y, -S.max, S.max);
-  vp.surface.position.y = liq.position.y + liq.scale.y;
-  vp.surface.rotation.set(a.x, 0, a.y);
 }
-
 // ===================== [RELATÓRIO] Registro do treinamento: tempos, dicas e ocorrências =====================
 function resetReport() {
   R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { gaze: 0, chao: 0, vidro: 0, assep: 0 }, errLog: [], stepHints: {},
@@ -8469,7 +8679,7 @@ function updateMenuStatus() {
 setInterval(updateMenuStatus, 500);
 if (innerWidth < 700) { ui.classList.add('min'); document.getElementById('toggle').textContent = '+'; }   // tela estreita: começa recolhido
 syncMenu();
-window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, trackHistory, holdVialPose, handPose, pickFor, itemDist, pickWait, updatePickWait, holdItem, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, sinal, foraDeHora, sinalMao, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
+window.game = { camera, controls, scene, czLvl, czSpots, czSpread, czBench, czObjCount, contamLine, stains, items, pressMode, get P(){return P}, table, removeCap, attachSad, pressureLocked, renderer, grabVisualBegin, grabVisualEnd, bimanualPrecision, swabOnSeptum, updateSlosh, updateLiquidos, massaReal, MANUSEIO, GRAB, panelCanvas, get capelaRef(){return capelaRef}, emitAerosol, HINT_TEXTS, T, jumpTo, get R(){return R}, setUV, get uvOn(){return uvOn}, showReport, setTearConfig, syncMenu, setVoice, get voicePlaying(){return voicePlaying}, hasClip, drawTutPanel, ensureTutPanel, narrationCatalog, voiceKey, setLang, showCtrlGuide, EXTRA_BTNS, get LANG(){return LANG}, lastSideIn, ctrlBtn, ctrlFirm, makeCloth, clothShape, recenterSeated, get rig(){return rig}, xrCam: renderer.xr.getCamera(), get seatedMode(){return seatedMode}, setTearVisual, sources, updateControllerHand, physHand, ctrlPinch, ctrlPalm, grabMode, isHand, release, pinchLocal, padTwoStart, get lidOpen(){return lidOpen}, handPress, pressMode, get MODE(){return MODE}, contamLine, get stainsN(){return stains.length}, get aeroN(){return aero.length}, dbgHit(p){ const d=p.clone().sub(camera.position).normalize(); raycaster.set(camera.position,d); const h=raycaster.intersectObjects(items,true)[0]; return h? itemOf(h.object)?.name+" @"+h.distance.toFixed(3)+" vs "+p.distanceTo(camera.position).toFixed(3) : "nada"; }, get dragging(){return dragging?.name||null}, STEPS, toggleStand, curStep, portWorld, luerWorld, sadTopWorld, grab, trackHistory, holdVialPose, handPose, pickFor, itemDist, pickWait, updatePickWait, holdItem, adapterAlignment, held, grips, procGrab, P, setStroke, lockAdapter, CANNON, world, isTipped, pressReset, items, scene, camera, table, GloveHand, togglePower, get sashOffset() { return sashOffset; }, setSash: v => { sashTarget = v; }, tut, get PERF(){return PERF}, perfSession, logError, sinal, foraDeHora, sinalMao, overallScore, stepScores, snapReport, drawReportOnPanel, exportReport }; // acesso para depuração no console
 // ===================== [INÍCIO] tela inicial BMR: logo animado, sala girando ao fundo e música suave =====================
 // A música é sintetizada (WebAudio, sem arquivos): pad em acordes lentos (Cmaj9–Am9–Fmaj9–G6), baixo suave e
 // sininhos pentatônicos com eco e reverberação. O navegador só libera áudio após um toque: o 1º toque abre o menu e
@@ -8759,7 +8969,7 @@ renderer.setAnimationLoop(() => {
       if (!sources[i]) continue;
       const glove = isHand[i] ? glovesHand[i] : glovesCtrl[i];
       gloveFlash[i] = Math.max(0, gloveFlash[i] - dt * 3);
-      if (held[i] || sashHeldBy === i || P.plunger?.hand === i || P.twist?.hand === i) { glove.feedback('segurando', 1, gloveFlash[i], dt); continue; }
+      if (held[i] || sashHeldBy === i || P.plunger?.hand === i || P.twist?.hand === i || P.puxa?.hand === i) { glove.feedback('segurando', 1, gloveFlash[i], dt); continue; }
       anchorFor(i).getWorldPosition(_p);
       const it = pickFor(i);
       if (it) next.add(it);
@@ -8790,7 +9000,9 @@ renderer.setAnimationLoop(() => {
   updateResetButton(dt); updateModeButton(dt); updateExtraButtons(dt);
   updateSala();                                         // [SALA-VR]
   updateTutorial(Math.min(raw, 0.5));   // tempo real (não desacelera se o quadro atrasar)
+  updateSlosh(dt);
   grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
+  updateLiquidos(dt);                                 // [MANUSEIO] nível do líquido na pose que vai ser desenhada
   czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas
   updateRim(dt); updateSinais();                      // [POLIMENTO] [FEEDBACK]
   perfTick(raw);                                      // [DESEMPENHO]
