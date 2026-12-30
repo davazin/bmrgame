@@ -4793,19 +4793,24 @@ function buildBaggy() {
   g.userData.parts = { spikeCap: cap };
   return g;
 }
+const MOLE = { panoW: 17, panoAmort: 0.3, panoQueda: 0.62, nos: 56, wMin: 12.5, wMax: 34, wApoio: 34, amort: 0.24 };
+const _mI = new THREE.Matrix4(), _m1 = new THREE.Vector3(), _m2 = new THREE.Vector3(), _m3 = new THREE.Vector3(), _mq = new THREE.Quaternion(), _mq2 = new THREE.Quaternion();
 // equipo Chemoset: tubo âmbar enrolado, câmara de gotejamento, pinça rolete laranja, portas em Y azuis e spike.
 // Solto: rolo plano com a câmara e o spike apontando para +X. Montado: spike na porta de infusão da bolsa e o rolo
 // por cima da bolsa (ao lado da etiqueta). parts.liq = líquido dentro do tubo (purga), revelado ao longo do caminho.
 function spiralPts(cx, y, cz, r0, r1, turns, a0 = 0, n = 90) {
   const pts = [];
-  for (let k = 0; k <= n; k++) { const t = k / n, a = a0 + t * turns * Math.PI * 2, r = r0 + (r1 - r0) * t; pts.push(new THREE.Vector3(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r)); }
+  for (let k = 0; k <= n; k++) { const t = k / n, a = a0 + t * turns * Math.PI * 2, r = r0 + (r1 - r0) * t; const m = 1 + 0.03 * Math.sin(2 * a + 1) + 0.022 * Math.sin(3 * a);   // [MOLE] enrolado à mão: as voltas não são um círculo perfeito
+    pts.push(new THREE.Vector3(cx + Math.cos(a) * r * m, y + 0.0004 * t * turns, cz + Math.sin(a) * r * m)); }
+  for (let k = 1; k <= 14; k++) { const t = k / 14, a = a0 + (turns + 0.3 * t) * Math.PI * 2, r = r1 + (r0 * 1.16 - r1) * t * t * (3 - 2 * t), sobe = Math.sin(Math.min(1, t * 1.6) * Math.PI / 2);
+    pts.push(new THREE.Vector3(cx + Math.cos(a) * r, y + 0.0014 + 0.0040 * sobe, cz + Math.sin(a) * r)); }   // ponta solta, por cima das voltas
   return pts;
 }
 function buildEquipo(mounted = false) {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
   // [CHEMOSET] como a foto do produto (2026-12-04): câmara/spike cinza translúcidos, tubo fino lilás translúcido,
   // pinça roxa pequena, filtro retangular cinza-claro (no meio do rolo), clamp roxo em laço e luer transparente na ponta
-  const ambar = new THREE.MeshStandardMaterial({ color: 0xb8aef0, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false });
+  const ambar = new THREE.MeshStandardMaterial({ color: 0xb3aae6, roughness: 0.27, transparent: true, opacity: 0.62, depthWrite: false });   // [MOLE] PVC macio: brilho mais aberto
   const camara = new THREE.MeshStandardMaterial({ color: 0xc4c8cf, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false });
   const roxo = new THREE.MeshStandardMaterial({ color: 0x4b3fa8, roughness: 0.4 });
   const filtroM = new THREE.MeshStandardMaterial({ color: 0xd3d6db, roughness: 0.35, transparent: true, opacity: 0.92 });
@@ -4836,11 +4841,11 @@ function buildEquipo(mounted = false) {
   const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 1, 20), new THREE.MeshStandardMaterial({ color: 0xa9bde8, transparent: true, opacity: 0.6, depthWrite: false }));
   drip.rotation.z = Math.PI / 2; drip.visible = false; g.add(drip);
   // pinça rolete (laranja), 2 portas em Y (azuis) e ponta luer com tampa verde ao longo do caminho
-  const at = (t) => curve.getPointAt(t), tan = t => curve.getTangentAt(t);
+  const presas = [], at = (t) => curve.getPointAt(t), tan = t => curve.getTangentAt(t);
   const UPV = new THREE.Vector3(0, 1, 0);
   const piece = (t, geo, mat) => { const p = at(t), d = tan(t), m = new THREE.Mesh(geo, mat); m.position.copy(p);   // Y ao longo do tubo, Z para cima
     const xa = new THREE.Vector3().crossVectors(d, UPV).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, d, new THREE.Vector3().crossVectors(xa, d)));
-    m.castShadow = true; g.add(m); };
+    m.castShadow = true; g.add(m); presas.push({ m, u: t }); };
   piece(mounted ? 0.06 : 0.09, new THREE.BoxGeometry(0.006, 0.016, 0.006), roxo);                      // pinça roxa pequena
   const laco = new THREE.TorusGeometry(0.0045, 0.0013, 8, 20);                                           // clamp roxo em laço
   piece(0.8, laco.translate(0.0045, 0, 0).rotateX(Math.PI / 2), roxo);
@@ -4852,6 +4857,7 @@ function buildEquipo(mounted = false) {
   const filtro = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.005, 0.026, 2, 0.0015), filtroM); filtro.position.copy(fc); g.add(filtro);
   const tab = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.0052, 0.018), new THREE.MeshStandardMaterial({ color: 0xeef0f3, roughness: 0.3 }));
   tab.position.copy(fc).add(new THREE.Vector3(0, 0.0003, 0)); g.add(tab);
+  g.userData.mole = tuboMole(curve, [tube, liq], presas, [filtro, tab], mounted);
   b.finish(g, [camara]);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.userData.parts = { liq, drip, x0, x1, y, z, spikeTip: new THREE.Vector3(x1 + dir * 0.031, y, z) };
@@ -5719,16 +5725,64 @@ function buildAlmotolia() {
   if (almoScene) fillAlmotolia(g); else almoWaiting.push(g);
   return g;
 }
+// [TECIDO] wiper de pano: trama de fios (cor e relevo na mesma fase), faixa azul tecida perto da borda, quatro camadas dobradas com beiradas soltas.
+// As texturas são as mesmas para todos; a malha é de cada um, porque o pano pende na mão (updateMole)
+const PANO = { H: 0.06, FIOS: 96, tex: null };
+function tramaPano(u, v) {                                 // altura do fio em (u, v), em fios: urdume e trama passam por cima alternados
+  const i = Math.floor(u), j = Math.floor(v), a = u - i - 0.5, b = v - j - 0.5, up = (i + j) & 1;
+  const x = up ? a : b, y = up ? b : a; return Math.sqrt(Math.max(0, 1 - 3.6 * x * x)) * (0.62 + 0.38 * Math.cos(y * Math.PI));
+}
+function texPano() {
+  if (PANO.tex) return PANO.tex;
+  const n = 128, h = new Float32Array(n * n), fio = fbm(n, 41, [[32, 0.6], [64, 0.4]]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = tramaPano((x + 0.5) / n * 8, (y + 0.5) / n * 8) + 0.35 * fio[y * n + x];
+  const S = 1024, mancha = fbm(256, 17, [[8, 0.6], [24, 0.4]]);
+  const map = dataTex(S, d => {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S * PANO.FIOS, v = (y + 0.5) / S * PANO.FIOS, i = Math.floor(u), j = Math.floor(v), up = (i + j) & 1, k = up ? i : j;
+      const e = Math.min(k, PANO.FIOS - 1 - k), azul = e >= 6 && e <= 8 ? 0.62 : 0;              // três fios azuis em cada direção
+      const fioK = 0.97 + 0.03 * Math.sin(k * 12.9898 + (up ? 0 : 4)), t = (0.82 + 0.20 * tramaPano(u, v)) * fioK * (0.96 + 0.06 * mancha[(y >> 2) * 256 + (x >> 2)]), o = (y * S + x) * 4;
+      d[o] = 252 * t * (1 - azul * 0.66); d[o + 1] = 254 * t * (1 - azul * 0.34); d[o + 2] = 255 * t * (1 - azul * 0.06); d[o + 3] = 255;
+    }
+  }, [1, 1], true);
+  return PANO.tex = { map, normalMap: normalFromHeight(h, n, 1.5, [PANO.FIOS / 8, PANO.FIOS / 8]) };
+}
+function panoPatch(m) {                                    // fibra: a borda vista de lado clareia um pouco, sem brilho de plástico
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += reflectedLight.indirectDiffuse * 0.35 * pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 2.0 );\n#include <opaque_fragment>'); };
+  m.customProgramCacheKey = () => 'pano1'; return m;
+}
+function panoGeo(seed) {
+  const N = 12, H = PANO.H, R = 0.006, r = seeded(seed * 7919 + 3), f1 = r() * 6, f2 = r() * 6, pos = [], uv = [], cor = [], ix = [];
+  const xz = (a, b, inset) => { let x = a * (H - inset), z = b * (H - inset); const c = H - inset - R, ax = Math.abs(x) - c, az = Math.abs(z) - c;
+    if (ax > 0 && az > 0) { const m = Math.max(ax, az) / Math.hypot(ax, az); x = Math.sign(x) * (c + ax * m); z = Math.sign(z) * (c + az * m); } return [x, z]; };
+  const onda = (x, z) => 0.00022 * (Math.sin(x * 95 + f1) * Math.cos(z * 70 + f2) + Math.sin((x + z) * 60 + f2));
+  const add = (x, y, z, k) => { pos.push(x, y, z); uv.push(x / (2 * H) + 0.5, 0.5 - z / (2 * H)); cor.push(k, k, k); return pos.length / 3 - 1; };
+  for (const s of [1, -1]) {                               // faces de cima e de baixo
+    const o = pos.length / 3;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const [x, z] = xz(i / N * 2 - 1, j / N * 2 - 1, 0.0007); add(x, s > 0 ? 0.0038 + onda(x, z) : 0.0002, z, 1); }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = o + j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; s > 0 ? ix.push(a, c, b, b, c, d) : ix.push(a, b, c, b, d, c); }
+  }
+  const beira = []; for (let i = 0; i < N; i++) beira.push([i / N * 2 - 1, -1]); for (let i = 0; i < N; i++) beira.push([1, i / N * 2 - 1]);
+  for (let i = 0; i < N; i++) beira.push([1 - i / N * 2, 1]); for (let i = 0; i < N; i++) beira.push([-1, 1 - i / N * 2]);
+  const o = pos.length / 3, A = 9, solto = [0, 1, 2, 3].map(() => [r() * 6, r() * 6]);          // lateral: quatro camadas; duas bordas são dobra, duas são beirada solta
+  for (let a = 0; a < A; a++) for (let k = 0; k <= beira.length; k++) {
+    const [bx, bz] = beira[k % beira.length], cam = Math.min(3, a >> 1), dobra = bx === -1 || bz === -1, vale = a % 2 === 0, meio = a === 4;
+    const [fa, fb] = solto[cam], livre = dobra ? 0 : 0.0007 + 0.0009 * Math.sin(k * 0.55 + fa) * Math.sin(k * 0.23 + fb);
+    const inset = a === 0 || a === A - 1 ? 0.0007 : vale ? (dobra && !meio ? 0.0004 : 0.0016) : livre - 0.0002, [x, z] = xz(bx, bz, inset);
+    add(x, 0.0038 - a / (A - 1) * 0.0036 + (a === 0 ? onda(x, z) : 0), z, vale && a && a < A - 1 ? (dobra && !meio ? 0.9 : 0.62) : 1);
+  }
+  const w = beira.length + 1; for (let a = 0; a < A - 1; a++) for (let k = 0; k < w - 1; k++) { const p = o + a * w + k; ix.push(p, p + 1, p + w, p + 1, p + w + 1, p + w); }
+  const g = new THREE.BufferGeometry(); g.setIndex(ix);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
+  g.computeVertexNormals(); g.computeBoundingBox(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.002, 0), 0.12);
+  return g;
+}
+let panoN = 0;
 function buildWiper() {                                   // wiper (pano de limpeza sem fiapos) dobrado, 12 x 12 cm
-  const g = new THREE.Group();
-  const m = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.004, 0.12, 2, 0.0015),
-    canvasMat(256, 256, (c, w, h) => {
-      c.fillStyle = '#f6f8fa'; c.fillRect(0, 0, w, h);
-      c.fillStyle = 'rgba(140,170,200,0.22)';
-      for (let y = 6; y < h; y += 12) for (let x = (y / 12 % 2) * 6; x < w; x += 12) c.fillRect(x, y, 5, 5);   // textura de não-tecido
-      c.strokeStyle = 'rgba(80,140,200,0.55)'; c.lineWidth = 4; c.strokeRect(10, 10, w - 20, h - 20);
-    }, { roughness: 0.9 }));
-  m.position.y = 0.002; g.add(m);
+  const g = new THREE.Group(), geo = panoGeo(panoN++ % 6 + 1);
+  const m = new THREE.Mesh(geo, panoPatch(new THREE.MeshStandardMaterial({ ...texPano(), vertexColors: true, roughness: 1, envMapIntensity: 0.7 })));
+  g.add(m); g.userData.pano = { m, base: Float32Array.from(geo.attributes.position.array), s: 0, v: 0, de: null, anc: null, p: null, vel: new THREE.Vector3(), plano: true };
   return g;
 }
 function spawnWiper(pos) {
@@ -8173,6 +8227,122 @@ function updateSlosh(dt) {
   P.vialWet = Math.max(0, (P.vialWet || 0) - dt / 40);
   vp.wet.material.opacity = 0.55 * P.vialWet; vp.wet.visible = P.vialWet > 0.01;
 }
+// ===================== [MOLE] pano e tubo flexíveis =====================
+// Só no desenho: a física, os encaixes e a pegada continuam nas formas simples. Parado na mesa, nada é recalculado.
+// Pano: a parte longe da mão pende e balança. Tubo do Chemoset: corda com memória da forma enrolada, presa na câmara; as voltas
+// abrem com o peso, atrasam com o movimento e voltam ao rolo quando o equipo é apoiado.
+const naMao = it => it.userData.heldBy != null || dragging === it;
+function apoioY(x, z) {                                   // altura do tampo embaixo do ponto (capela ou mesa de inox)
+  if (x > table.minX && x < table.maxX && z > table.minZ && z < table.maxZ) return table.top;
+  return x > 0.5 && x < 1.3 && z > -0.45 && z < 0.35 ? 0.75 : -1;
+}
+function updatePano(it, dt) {
+  const c = it.children[0]?.userData.pano; if (!c) return;
+  const h = it.userData.heldBy, preso = naMao(it), a = c.m.geometry.attributes.position;
+  if (!preso && c.plano) { c.de = null; c.p = null; return; }
+  c.m.updateWorldMatrix(true, false); const M = c.m.matrixWorld, e = M.elements;
+  let alvo = 0; _m1.setFromMatrixPosition(M);
+  if (c.p && dt > 0) { _m2.subVectors(_m1, c.p).divideScalar(dt); if (_m2.length() > 6) _m2.set(0, 0, 0); _m3.subVectors(_m2, c.vel).divideScalar(dt).clampLength(0, 30); c.vel.copy(_m2); } else { _m3.set(0, 0, 0); c.vel.set(0, 0, 0); }
+  (c.p ||= new THREE.Vector3()).copy(_m1);
+  if (preso) {
+    if (c.de !== h) {                                     // onde a mão pegou: apoia da borda para dentro (palma e dedos) ou só na borda (pinça)
+      c.de = h; const q = typeof h === 'number' ? c.m.worldToLocal(handWorld(h).p.clone()) : null, H = PANO.H;
+      if (!q) c.anc = { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.026 };
+      else { const emX = Math.abs(q.x) > Math.abs(q.z), s = Math.sign(emX ? q.x : q.z) || 1, l = THREE.MathUtils.clamp(emX ? q.z : q.x, -0.04, 0.04), n = grabMode[h] === 'pinch' ? 0.012 : 0.09;
+        c.anc = emX ? { x0: s * H, z0: l, x1: s * (H - n), z1: l } : { x0: l, z0: s * H, x1: l, z1: s * (H - n) }; c.anc.r = n > 0.05 ? 0.03 : 0.008; }
+    }
+    alvo = THREE.MathUtils.clamp(-e[5] - (_m3.x * e[4] + _m3.y * e[5] + _m3.z * e[6]) / 9.81 * 0.5, -1.35, 1.35);
+    if (typeof h === 'number' && handPress[h] > 0.002) alvo *= 0.1;       // esfregando na bancada: pano esticado sob a mão
+  }
+  const w = preso ? MOLE.panoW : 30, z = preso ? MOLE.panoAmort : 1, n = Math.max(1, Math.ceil(dt / 0.006)), hs = dt / n;
+  for (let k = 0; k < n; k++) { c.v += ((alvo - c.s) * w * w - 2 * z * w * c.v) * hs; c.s += c.v * hs; }
+  c.s = THREE.MathUtils.clamp(c.s, -1.5, 1.5);
+  c.plano = !preso && Math.abs(c.s) < 0.004 && Math.abs(c.v) < 0.05; if (c.plano) c.s = c.v = 0;
+  const B = c.base, p = a.array, A = c.anc, dx = A.x1 - A.x0, dz = A.z1 - A.z0, L2 = dx * dx + dz * dz || 1, piso = e[5] > 0.35 ? apoioY(e[12], e[14]) + 0.0008 : -1;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = B[i], y = B[i + 1], zz = B[i + 2], t = clamp01(((x - A.x0) * dx + (zz - A.z0) * dz) / L2), ux = x - A.x0 - t * dx, uz = zz - A.z0 - t * dz, d = Math.hypot(ux, uz), q = Math.max(0, d - A.r);
+    let D = 0, enc = 0;
+    if (q > 0) { D = c.s * q * (MOLE.panoQueda * q / (q + 0.014) * 1.25 + 0.13 * Math.sin((x - zz * 0.7) * 105)); D = THREE.MathUtils.clamp(D, -q * 0.94, q * 0.94); enc = (q - Math.sqrt(q * q - D * D)) / d; }
+    p[i] = x - ux * enc; p[i + 2] = zz - uz * enc; p[i + 1] = y + D;
+    if (piso > 0 && D) { const wy = e[1] * p[i] + e[5] * p[i + 1] + e[9] * p[i + 2] + e[13], m = piso + y * 0.8; if (wy < m) p[i + 1] = Math.min(Math.max(y, p[i + 1]), p[i + 1] + (m - wy) / e[5]); }
+  }
+  a.needsUpdate = true; c.m.geometry.computeVertexNormals();
+}
+function tuboMole(curve, malhas, presas, centro, montado) {
+  const N = MOLE.nos, R = [], C = [], T = [], S = malhas[0].geometry.parameters.tubularSegments;
+  for (let k = 0; k < N; k++) R.push(curve.getPointAt(k / (N - 1)));
+  for (let i = 0; i <= S; i++) C.push(curve.getPointAt(i / S));
+  for (let i = 0; i <= S; i++) T.push(C[Math.min(S, i + 1)].clone().sub(C[Math.max(0, i - 1)]).normalize());
+  const c = { N, S, R, C, T, montado, L: R.map((r, k) => k ? r.distanceTo(R[k - 1]) : 0), F: R.map((r, k) => k > 1 ? r.distanceTo(R[k - 2]) * 0.94 : 0), p: R.map(() => new THREE.Vector3()), v: R.map(() => new THREE.Vector3()), g: R.map(() => new THREE.Vector3()), d: R.map(() => new THREE.Vector3()),
+    q: C.map(() => new THREE.Quaternion()), c: C.map(() => new THREE.Vector3()), viva: false, resto: 0, ini: false,
+    malhas: malhas.map(m => { const g = m.geometry; g.computeBoundingBox(); g.computeBoundingSphere(); g.boundingSphere.radius += 0.12; return { g, n: g.parameters.radialSegments + 1, P: Float32Array.from(g.attributes.position.array), Q: Float32Array.from(g.attributes.normal.array) }; }),
+    presas: presas.map(o => ({ m: o.m, i: Math.round(o.u * S), p: o.m.position.clone(), q: o.m.quaternion.clone() })), centro: centro.map(m => ({ m, p: m.position.clone() })) };
+  c.a = Math.round(N * 0.55); c.b = Math.round(N * 0.82);  // volta de dentro: carrega o filtro
+  return c;
+}
+function updateTubo(g, preso, dt) {
+  const c = g?.userData.mole; if (!c || !g.parent) return;
+  if (preso) c.resto = 0.9; else if ((c.resto -= dt) <= 0) { if (c.viva) { c.viva = false; c.d.forEach(d => d.set(0, 0, 0)); vesteTubo(c); } c.ini = false; return; }
+  g.updateWorldMatrix(true, false); const M = g.matrixWorld, { N, R, p, v } = c;
+  _mI.copy(M).invert(); _m1.copy(R[0]).applyMatrix4(M);
+  const novo = !c.ini || _m1.distanceTo(c.g[0]) > 0.25, n = Math.min(6, Math.max(1, Math.ceil(dt / 0.007))), h = dt / n;
+  for (let k = 0; k < N; k++) {
+    _m1.copy(R[k]).applyMatrix4(M);
+    if (novo) { p[k].copy(_m1).add(_m2.copy(c.d[k]).transformDirection(M).multiplyScalar(c.d[k].length())); v[k].set(0, 0, 0); c.g[k].copy(_m1); }
+    c.d[k].subVectors(_m1, c.g[k]).divideScalar(n);         // passo do alvo em cada subpasso
+  }
+  c.ini = true; c.viva = true;
+  const G = preso ? -9.81 : 0;
+  for (let s = 0; s < n; s++) {
+    for (let k = 0; k < N; k++) {
+      c.g[k].add(c.d[k]); const f = k / (N - 1);
+      if (k < 2) { p[k].copy(c.g[k]); v[k].copy(c.d[k]).divideScalar(h); continue; }
+      const w = preso ? MOLE.wMin + (MOLE.wMax - MOLE.wMin) * Math.pow(1 - f, 2.2) : MOLE.wApoio, z = preso ? MOLE.amort : 0.9;
+      _m1.subVectors(c.g[k], p[k]).multiplyScalar(w * w); _m1.y += G;
+      v[k].addScaledVector(_m1, h).multiplyScalar(1 / (1 + 2 * z * w * h)); _m3.copy(p[k]); p[k].addScaledVector(v[k], h); (c.o ||= []) [k] ||= new THREE.Vector3(); c.o[k].copy(_m3);
+    }
+    for (let it = 0; it < 4; it++) for (let k = 2; k < N; k++) {        // comprimento: o tubo dobra, mas não estica
+      _m1.subVectors(p[k], p[k - 1]); const l = _m1.length() || 1e-6, dif = (l - c.L[k]) / l;
+      if (k > 2) { p[k].addScaledVector(_m1, -dif * 0.7); p[k - 1].addScaledVector(_m1, dif * 0.3); } else p[k].addScaledVector(_m1, -dif);
+      _m1.subVectors(p[k], p[k - 2]); const f = _m1.length() || 1e-6;   // e não faz quina: curva mais fechada que a de repouso resiste
+      if (f < c.F[k]) { const q = (c.F[k] - f) / f * 0.5; p[k].addScaledVector(_m1, q); if (k > 3) p[k - 2].addScaledVector(_m1, -q); }
+    }
+    for (let k = 2; k < N; k++) {
+      const y = apoioY(p[k].x, p[k].z) + 0.0019; if (p[k].y < y && p[k].y > y - 0.06) p[k].y = y;
+      if (c.montado) { _m1.copy(p[k]).applyMatrix4(_mI); if (Math.abs(_m1.x) < 0.085 && Math.abs(_m1.z) < 0.055) { const m = Math.min(R[k].y, bagTopY(_m1.x, _m1.z) + 0.0019); if (_m1.y < m) { _m1.y = m; p[k].copy(_m1).applyMatrix4(M); } } }
+      v[k].subVectors(p[k], c.o[k]).divideScalar(h).clampLength(0, 4);
+    }
+  }
+  for (let k = 0; k < N; k++) c.d[k].copy(p[k]).applyMatrix4(_mI).sub(R[k]);
+  vesteTubo(c);
+}
+function vesteTubo(c) {                                   // leva o deslocamento dos nós para os anéis do tubo, as peças presas nele e o filtro
+  const { N, S, d } = c;
+  for (let i = 0; i <= S; i++) {
+    const f = i / S * (N - 1), k = Math.min(N - 2, Math.floor(f)), t = f - k, a = d[Math.max(0, k - 1)], b = d[k], e = d[k + 1], g = d[Math.min(N - 1, k + 2)], t2 = t * t, t3 = t2 * t;
+    c.c[i].copy(c.C[i]).addScaledVector(a, (-t3 + 2 * t2 - t) / 2).addScaledVector(b, (3 * t3 - 5 * t2 + 2) / 2).addScaledVector(e, (-3 * t3 + 4 * t2 + t) / 2).addScaledVector(g, (t3 - t2) / 2);
+  }
+  for (let i = 0; i <= S; i++) c.q[i].setFromUnitVectors(c.T[i], _m1.subVectors(c.c[Math.min(S, i + 1)], c.c[Math.max(0, i - 1)]).normalize());
+  for (const { g, n, P, Q } of c.malhas) {
+    const pa = g.attributes.position.array, na = g.attributes.normal.array;
+    for (let i = 0, o = 0; i <= S; i++) for (let j = 0; j < n; j++, o += 3) {
+      _m1.set(P[o] - c.C[i].x, P[o + 1] - c.C[i].y, P[o + 2] - c.C[i].z).applyQuaternion(c.q[i]).add(c.c[i]); pa[o] = _m1.x; pa[o + 1] = _m1.y; pa[o + 2] = _m1.z;
+      _m1.set(Q[o], Q[o + 1], Q[o + 2]).applyQuaternion(c.q[i]); na[o] = _m1.x; na[o + 1] = _m1.y; na[o + 2] = _m1.z;
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  }
+  for (const o of c.presas) { o.m.position.copy(o.p).sub(c.C[o.i]).applyQuaternion(c.q[o.i]).add(c.c[o.i]); o.m.quaternion.copy(c.q[o.i]).multiply(o.q); }
+  const nor = (de, out) => { out.set(0, 0, 0); for (let k = c.a; k < c.b; k++) out.add(_m2.crossVectors(de(k, _m1).clone(), de(k + 1, _m3))); return out.normalize(); };
+  const med = new THREE.Vector3(), m0 = new THREE.Vector3(); for (let k = c.a; k <= c.b; k++) { med.add(d[k]); m0.add(c.R[k]); } med.divideScalar(c.b - c.a + 1); m0.divideScalar(c.b - c.a + 1);
+  const n0 = nor((k, v) => v.subVectors(c.R[k], m0), new THREE.Vector3()), n1 = nor((k, v) => v.addVectors(c.R[k], d[k]).sub(m0).sub(med), new THREE.Vector3()); _mq.setFromUnitVectors(n0, n1);
+  for (const o of c.centro) { o.m.position.copy(o.p).sub(m0).applyQuaternion(_mq).add(m0).add(med); o.m.quaternion.copy(_mq); }
+}
+function updateMole(dt) {
+  dt = Math.min(dt, 0.04); if (!(dt > 0)) return;
+  for (const it of P.gauzes || []) if (it.parent) updatePano(it, dt);
+  if (P.equipo && !P.equipoOn) updateTubo(P.equipo.children[0], naMao(P.equipo), dt);
+  if (P.equipoMounted && P.bag) updateTubo(P.equipoMounted, naMao(P.bag), dt);
+}
 // ===================== [RELATÓRIO] Registro do treinamento: tempos, dicas e ocorrências =====================
 function resetReport() {
   R = { started: false, t0: 0, stepStart: 0, stepDur: {}, hints: {}, hintLast: {}, err: { gaze: 0, chao: 0, vidro: 0, assep: 0 }, errLog: [], stepHints: {},
@@ -9073,6 +9243,7 @@ renderer.setAnimationLoop(() => {
   updateSlosh(dt);
   grabVisualBegin(dt);                                // [PEGADA2] inércia/peso e compressão: só no desenho
   updateLiquidos(dt);                                 // [MANUSEIO] nível do líquido na pose que vai ser desenhada
+  updateMole(dt);                                     // [MOLE] pano e tubo pendem e balançam
   czSync();                                           // [CONTATO] marcas verdes seguem objetos e luvas
   updateRim(dt); updateSinais();                      // [POLIMENTO] [FEEDBACK]
   perfTick(raw);                                      // [DESEMPENHO]
