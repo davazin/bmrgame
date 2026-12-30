@@ -1759,7 +1759,21 @@ function applyHighlights(next) {
 }
 
 // ---------- Mãos com luvas nitrílicas azuis ----------
-const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5b8fe3, roughness: 0.42, metalness: 0 });
+// [REAL] nitrilo: azul menos saturado, brilho aberto, microtextura e borda macia. A luva fica com a cor dela enquanto segura
+const LUVA = { cor: 0x557fce, rugosidade: 0.5, micro: 0.16, borda: 1.1, perto: 0.1, pertoMax: 0.4 };
+const gloveMat = new THREE.MeshStandardMaterial({ color: LUVA.cor, roughness: LUVA.rugosidade, metalness: 0 });
+const luvaMicro = normalFromHeight(fbm(256, 71, [[32, 0.35], [80, 0.65]]), 256, 2.2, [1, 1]);
+function luvaPatch(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uMicro = { value: luvaMicro }; sh.uniforms.uMicroK = { value: LUVA.micro }; sh.uniforms.uBordaK = { value: LUVA.borda };
+    sh.fragmentShader = 'uniform sampler2D uMicro; uniform float uMicroK, uBordaK;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef USE_NORMALMAP_TANGENTSPACE
+      normal = normalize( normal + tbn * vec3( ( texture2D( uMicro, vNormalMapUv * 12.0 ).xy * 2.0 - 1.0 ) * uMicroK, 0.0 ) );
+      #endif`).replace('#include <opaque_fragment>', `outgoingLight += reflectedLight.indirectDiffuse * uBordaK * pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 2.5 );
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'luva1'; return m;
+}
 const _UP = new THREE.Vector3(0, 1, 0), _czGlove = new THREE.Color(0x9fd83a);
 // [MÃO] >>> gerado por tools/maos/gerar.py (não editar aqui; o código está em tools/maos/mao.js)
 /*! Malha da mão derivada de generic-hand, @webxr-input-profiles/assets 1.0.20, licença MIT, Copyright (c) 2019 Amazon; texto em tools/maos/LICENCA-generic-hand.md */
@@ -1834,22 +1848,22 @@ class MaoLuva {
 class GloveHand {
   constructor(parent) {
     this.group = new THREE.Group(); this.group.visible = false; parent.add(this.group);
-    this.mat = gloveMat.clone();           // material próprio: cada luva acende sozinha
+    this.mat = luvaPatch(gloveMat.clone());           // material próprio: cada luva acende sozinha
     this.mao = new MaoLuva(this.group, this.mat);   // só a mão e o punho da luva, nunca braço
   }
-  // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' (verde)
+  // retorno visual: 'livre' | 'perto' (algo ao alcance; brilha mais quanto mais a mão fecha) | 'segurando' ([REAL] só o clarão verde ao pegar)
   feedback(state, closeness, flash, dt) {
-    const target = new THREE.Color(), base = new THREE.Color(0x5b8fe3);
+    const target = new THREE.Color(), base = new THREE.Color(LUVA.cor);
     let glow = 0, col = base;
-    if (state === 'perto') { target.setHex(0x55d6ff); glow = 0.25 + 0.75 * closeness; }
-    else if (state === 'segurando') { target.setHex(0x3fe08a); glow = 0.45; }
+    if (state === 'perto') { target.setHex(0x55d6ff); glow = LUVA.perto + LUVA.pertoMax * closeness; }
+    else if (state === 'segurando') { target.setHex(0x3fe08a); }
     glow += flash * 0.9;
     const k = Math.min(1, dt * 14);
     this.glow = (this.glow ?? 0) + (glow - (this.glow ?? 0)) * k;
     if (state !== 'livre') this.mat.emissive.lerp(target, k);
     this.mat.emissiveIntensity = this.glow;
     const cz = Math.min(3, this.cz || 0) / 3;            // [CONTATO] luva contaminada fica esverdeada (fluoresceína)
-    this.mat.color.lerp((state === 'segurando' ? new THREE.Color(0x6fb0e8) : base).lerp(_czGlove, 0.55 * cz), k);
+    this.mat.color.lerp(base.lerp(_czGlove, 0.55 * cz), k);
     if (cz && state === 'livre') { this.mat.emissive.lerp(_czGlove, k); this.glow = Math.max(this.glow, 0.18 * cz); this.mat.emissiveIntensity = this.glow; }
   }
 }
@@ -2945,14 +2959,14 @@ const PM = () => {
   const S = o => new THREE.MeshStandardMaterial(o);
   return {
     // [LUZ] cada material com o seu brilho: vidro frio e bem reflexivo · plástico leitoso com brilho aberto · borracha fosca e escura
-    vidro: S({ color: 0xdcebf0, roughness: 0.04, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.8 }),
-    liquido: S({ color: 0xe8435a, roughness: 0.12, transparent: true, opacity: 0.74, depthWrite: false }),   // corante vermelho: nível fácil de ler na seringa e no frasco
+    vidro: S({ color: 0xa8bcc3, roughness: 0.03, transparent: true, opacity: 0.13, depthWrite: false, envMapIntensity: 2.2 }),   // [REAL] parede de vidro com frente e verso: cada camada mais clara
+    liquido: S({ color: 0xc8102b, roughness: 0.08, transparent: true, opacity: 0.79, depthWrite: false, userData: { refr: 0.03 } }),   // corante vermelho: nível fácil de ler na seringa e no frasco
     amarelo: S({ color: 0xf2cc00, roughness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
-    aluminio: S({ color: 0xb9bdc2, metalness: 0.9, roughness: 0.3 }),
+    aluminio: S({ color: 0xc6cace, metalness: 0.9, roughness: 0.34 }),
     borracha: S({ color: 0x3a3e42, roughness: 0.95, envMapIntensity: 0.6 }),
     preto: S({ color: 0x17181a, roughness: 0.9, envMapIntensity: 0.6 }),   // borracha do êmbolo
-    branco: S({ color: 0xf4f4f1, roughness: 0.55, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
-    claro: S({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
+    branco: S({ color: 0xf4f4f1, roughness: 0.42, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
+    claro: S({ color: 0xaebcc2, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
     flange: S({ color: 0xf3ecec, roughness: 0.4 }),
     balao: S({ color: 0xf1efee, roughness: 0.55, transparent: true, opacity: 0.92 }),
   };
@@ -2983,16 +2997,22 @@ function creased(geo, deg = 40) {
 
 function buildVial() {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
-  b.lathe([V2p(0, 0), V2p(0.009, 0), V2p(0.01, 0.0015), V2p(0.01, 0.044), V2p(0.0085, 0.0475),
-           V2p(0.0066, 0.049), V2p(0.0066, SEAT_Y - 0.006), V2p(0, SEAT_Y - 0.006)], M.vidro);
-  b.cyl(0.0077, SEAT_Y - 0.006, SEAT_Y, M.aluminio);                  // lacre
-  b.cyl(0.0060, SEAT_Y, SEAT_Y + 0.0008, M.borracha);                 // septo de borracha
+  // [REAL] vidro com espessura: parede de fora, parede de dentro (vista pelo verso) e fundo côncavo
+  const T = SEAT_Y;
+  b.lathe([V2p(0, 0.0008), V2p(0.006, 0.0005), V2p(0.0078, 0), V2p(0.0092, 0.0003), V2p(0.0099, 0.0012), V2p(0.01, 0.0025), V2p(0.01, 0.0425), V2p(0.0097, 0.0446),
+    V2p(0.0088, 0.0464), V2p(0.0073, 0.0477), V2p(0.0064, 0.0484), V2p(0.0062, 0.0492)], M.vidro, 40);
+  b.lathe([V2p(0.0052, 0.0492), V2p(0.0054, 0.0482), V2p(0.0078, 0.0462), V2p(0.0092, 0.044), V2p(0.0095, 0.042), V2p(0.0095, 0.0022), V2p(0.0088, 0.0012), V2p(0, 0.0012)], M.vidro, 40);
+  // lacre de alumínio recravado: aba dobrada embaixo, quina arredondada e janela central
+  b.lathe([V2p(0.0062, 0.0483), V2p(0.0073, 0.0480), V2p(0.0078, 0.0483), V2p(0.0078, 0.0489), V2p(0.0075, 0.0493), V2p(0.0076, T - 0.0012), V2p(0.0074, T - 0.0003), V2p(0.0069, T),
+    V2p(0.0052, T), V2p(0.0049, T - 0.0002), V2p(0.0049, T - 0.0008)], M.aluminio, 40);
+  // septo de borracha: leve domo com o anel-alvo
+  b.lathe([V2p(0.005, T - 0.0006), V2p(0.0048, T + 0.0002), V2p(0.0036, T + 0.0005), V2p(0.0034, T + 0.0003), V2p(0.0031, T + 0.0003), V2p(0.0029, T + 0.0006), V2p(0, T + 0.0008)], M.borracha, 32);
   b.finish(g, [M.vidro]);
   // líquido (altura proporcional ao volume): base em y=0.0012, cheio até 0.035
   const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.0092, 0.0092, 1, 24).translate(0, 0.5, 0), M.liquido);
   liq.position.y = 0.0012; liq.renderOrder = 1; g.add(liq);
   const len = 5.3, lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0102, 0.0102, 0.028, 40, 1, true, 1.5 * Math.PI - len / 2, len),
-    new THREE.MeshStandardMaterial({ map: labelVialTexture(), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.14 }));
+    new THREE.MeshStandardMaterial({ map: labelVialTexture(), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.07 }));
   lab.material.emissiveMap = lab.material.map;                       // [POLIMENTO] rótulo legível mesmo de longe
   lab.position.y = 0.023; g.add(lab);
   g.userData.parts = { liquid: liq };
@@ -3057,11 +3077,20 @@ function buildSyringe() {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
   const RO = SYR_R + 0.0007;                         // raio externo do corpo (seringa de 5 mL)
   const B0 = 0.014, B1 = B0 + SYR_L + 0.004;         // corpo graduado
-  b.cyl(0.0022, 0, 0.009, M.claro, 16, 0, 0, 0.003);            // bico luer
-  b.cyl(0.0055, 0.002, 0.011, M.claro, 24);                       // rosca do luer lock
-  b.lathe([V2p(0.003, 0.011), V2p(RO, B0)], M.claro, 32);         // ombro
-  b.add(new THREE.CylinderGeometry(RO, RO, B1 - B0, 32, 1, true).translate(0, (B0 + B1) / 2, 0), M.claro);
-  b.box(-0.015, B1, -0.005, 0.015, B1 + 0.0022, 0.005, M.claro);  // aletas
+  // [REAL] bico cônico vazado, colar luer-lock com rosca e estrias, corpo com espessura de parede e aba ovalada
+  b.lathe([V2p(0.0011, 0), V2p(0.0020, 0), V2p(0.0022, 0.0004), V2p(0.0026, 0.011)], M.claro, 18);
+  b.lathe([V2p(0.0045, 0.0105), V2p(0.0045, 0.0022), V2p(0.0048, 0.0018), V2p(0.0053, 0.0018), V2p(0.0055, 0.0022), V2p(0.0055, 0.0108), V2p(0.0026, 0.0112)], M.claro, 28);
+  for (const y of [0.0040, 0.0062, 0.0084]) b.add(new THREE.TorusGeometry(0.0044, 0.0003, 4, 24).rotateX(Math.PI / 2).translate(0, y, 0), M.claro);
+  for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; b.add(new THREE.BoxGeometry(0.0004, 0.0066, 0.0006).rotateY(-a).translate(Math.cos(a) * 0.0055, 0.0066, Math.sin(a) * 0.0055), M.claro); }
+  b.lathe([V2p(0.0028, 0.0112), V2p(0.0045, 0.0115), V2p(RO - 0.0006, B0 - 0.0008), V2p(RO, B0 + 0.0004)], M.claro, 36);   // ombro
+  b.add(new THREE.CylinderGeometry(RO, RO, B1 - B0 - 0.0004, 40, 1, true).translate(0, (B0 + B1) / 2 + 0.0002, 0), M.claro);
+  b.add(new THREE.CylinderGeometry(SYR_R + 0.0001, SYR_R + 0.0001, B1 - B0, 40, 1, true).translate(0, (B0 + B1) / 2, 0), M.claro);
+  { const s = new THREE.Shape(), w = 0.0148, d = 0.0052, R = 0.0082, n = 48;                                                // aba: oval no meio, pontas arredondadas
+    for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);
+      const x = Math.sign(c) * w * Math.pow(Math.abs(c), 0.75), z = Math.sign(q) * Math.max(d * Math.pow(Math.abs(q), 0.45), Math.abs(x) < R ? Math.sqrt(R * R - x * x) : 0);
+      k ? s.lineTo(x, z) : s.moveTo(x, z); }
+    const furo = new THREE.Path(); furo.absarc(0, 0, SYR_R + 0.0001, 0, Math.PI * 2, true); s.holes.push(furo);
+    b.add(new THREE.ExtrudeGeometry(s, { depth: 0.0014, bevelEnabled: true, bevelThickness: 0.0003, bevelSize: 0.0003, bevelSegments: 1, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(0, B1 + 0.0003, 0), M.claro); }
   b.finish(g, [M.claro]);
   // escala graduada
   const sc = new THREE.Mesh(new THREE.CylinderGeometry(RO + 0.0002, RO + 0.0002, SYR_L, 24, 1, true, 1.5 * Math.PI - 0.6, 1.2),
@@ -3073,11 +3102,14 @@ function buildSyringe() {
   // êmbolo: borracha + haste em cruz + apoio do polegar (sobe com o curso)
   const rod = new THREE.Group(); g.add(rod);
   const rb = partsBuilder();
-  rb.cyl(SYR_R - 0.0002, B0, B0 + 0.005, M.preto, 24);
-  rb.cyl(SYR_R + 0.0001, B0 + 0.001, B0 + 0.0018, M.preto, 24); rb.cyl(SYR_R + 0.0001, B0 + 0.0032, B0 + 0.004, M.preto, 24);
-  rb.box(-0.0043, B0 + 0.005, -0.0007, 0.0043, B1 + 0.016, 0.0007, M.branco);
-  rb.box(-0.0007, B0 + 0.005, -0.0043, 0.0007, B1 + 0.016, 0.0043, M.branco);
-  rb.cyl(0.0075, B1 + 0.016, B1 + 0.018, M.branco, 28);
+  // [REAL] borracha com ponta cônica e dois anéis de vedação; haste em cruz com discos de reforço; apoio do polegar com frisos
+  rb.lathe([V2p(0, B0 - 0.0016), V2p(0.0012, B0 - 0.0014), V2p(SYR_R - 0.0009, B0), V2p(SYR_R, B0 + 0.0004), V2p(SYR_R, B0 + 0.0014), V2p(SYR_R - 0.0006, B0 + 0.0019), V2p(SYR_R - 0.0006, B0 + 0.0031),
+    V2p(SYR_R, B0 + 0.0036), V2p(SYR_R, B0 + 0.0046), V2p(SYR_R - 0.0005, B0 + 0.005), V2p(0, B0 + 0.005)], M.preto, 32);
+  rb.box(-0.0047, B0 + 0.005, -0.0005, 0.0047, B1 + 0.016, 0.0005, M.branco);
+  rb.box(-0.0005, B0 + 0.005, -0.0047, 0.0005, B1 + 0.016, 0.0047, M.branco);
+  for (const y of [B0 + 0.0056, B0 + 0.03, B1 + 0.0135]) rb.cyl(0.0050, y, y + 0.0008, M.branco, 24);
+  rb.lathe([V2p(0, B1 + 0.0158), V2p(0.0070, B1 + 0.0158), V2p(0.0076, B1 + 0.0163), V2p(0.0076, B1 + 0.0175), V2p(0.0071, B1 + 0.018), V2p(0.0058, B1 + 0.0178), V2p(0.0054, B1 + 0.018), V2p(0.0042, B1 + 0.0178),
+    V2p(0.0038, B1 + 0.018), V2p(0.0026, B1 + 0.0178), V2p(0, B1 + 0.0178)], M.branco, 32);
   rb.finish(rod);
   g.userData.parts = { rod, liquid: liq, thumbY: B1 + 0.017, B0 };
   return g;
@@ -4014,7 +4046,7 @@ anelSinal.visible = false; anelSinal.renderOrder = 40; scene.add(anelSinal);
 function sinalVisual(nome, pos, hands, alvo) {
   const v = SINAL_VIS[nome], t0 = performance.now(); if (!v) return;
   if (alvo?.isObject3D) pisca.set(alvo, { v, t0 });
-  if (nome !== 'encaixe') for (const i of hands) piscaMao[i] = { v, t0 };          // no encaixe a luva já está verde
+  for (const i of hands) piscaMao[i] = { v, t0 };          // [REAL] a luva não fica mais verde ao segurar: o encaixe também pisca nela
   if (nome === 'encaixe' || (!alvo && !hands.length && pos)) {
     if (pos) anelSinal.position.copy(pos); else if (alvo) alvo.getWorldPosition(anelSinal.position); else return;
     anelSinal.material.color.copy(v.cor); anelSinal.userData.t0 = t0; anelSinal.visible = true;
@@ -4640,20 +4672,52 @@ function buildSadCap() {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
+// [REAL] bolsa de PVC mole: almofada com solda plana em volta, pregas perto da solda e fundo assentado. A mesma forma serve à bolsa, ao soro,
+// à impressão e à etiqueta colada (bagTopY). Contorno de 17 x 11 cm, igual à forma da física.
+const BAG_SEAM = 0.0095, BAG_TOP = 0.0203;
+function bagPuff(x, z) {                        // 0 na solda, 1 no meio; à esquerda a solda é mais larga (furo de pendurar)
+  const u = Math.abs(x) / (x < 0 ? 0.074 : 0.080), v = Math.abs(z) / 0.050, e = 1 - u ** 4 - v ** 4; if (e <= 0) return 0;
+  const k = Math.pow(e, 0.36);
+  return k + 0.12 * (1 - k * 0.8) * Math.pow(k, 0.5) * (Math.sin(x * 210 + 2 * Math.sin(z * 60)) * v ** 3 + Math.sin(z * 250 + 2 * Math.sin(x * 45)) * u ** 3);
+}
+const bagTopY = (x, z) => BAG_SEAM + 0.0003 + (BAG_TOP - BAG_SEAM) * bagPuff(x, z);
+function bagGeo(nx, nz, inset = 0) {
+  const r = 0.010, hx = 0.085, hz = 0.055, geos = [];
+  for (const s of [1, -1]) {
+    const geo = new THREE.PlaneGeometry(2, 2, nx, nz).rotateX(-Math.PI / 2), p = geo.attributes.position, cor = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i) * (hx - inset), z = p.getZ(i) * (hz - inset); const cx = hx - inset - r, cz = hz - inset - r, ax = Math.abs(x) - cx, az = Math.abs(z) - cz;
+      if (ax > 0 && az > 0) { const d = Math.hypot(ax, az), m = Math.max(ax, az) / d; x = Math.sign(x) * (cx + ax * m); z = Math.sign(z) * (cz + az * m); }   // cantos arredondados
+      const k = Math.max(0, bagPuff(x, z) - (inset ? 0.1 : 0));
+      p.setXYZ(i, x, s > 0 ? BAG_SEAM + 0.0003 + (BAG_TOP - BAG_SEAM) * k : BAG_SEAM - 0.0003 - (BAG_SEAM - 0.0008) * k, z);
+      const t = !inset && k === 0 ? 1 : 0.28 + 0.5 * THREE.MathUtils.smoothstep(k, 0.25, 0.95); cor.fill(t, i * 3, i * 3 + 3);   // solda leitosa, flanco mais escuro (o plástico curvo desvia a luz)
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(cor, 3));
+    if (s < 0) { const ix = geo.index; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } }
+    geo.computeVertexNormals(); geos.push(geo);
+  }
+  return mergeGeometries(geos);
+}
 function buildBag(adapter = true) {             // bolsa IV 100 mL deitada; porta com adaptador do sistema fechado em +X
   // [BAGGY] no sistema fechado a bolsa chega só com as portas (o Baggy access é encaixado no passo 'baggy')
   const M = PM(), g = new THREE.Group();
-  const pvc = new THREE.MeshStandardMaterial({ color: 0xeaf3f7, roughness: 0.15, transparent: true, opacity: 0.45, depthWrite: false });
-  const body = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.02, 0.11, 4, 0.009), pvc); body.position.y = 0.01; body.renderOrder = 2; g.add(body);
-  const liq = new THREE.Mesh(new RoundedBoxGeometry(0.155, 0.014, 0.095, 3, 0.006),
-    new THREE.MeshStandardMaterial({ color: 0xdfeff6, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }));
-  liq.position.y = 0.009; liq.renderOrder = 1; g.add(liq);
-  const print = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.06), bagPrintMat()); print.renderOrder = 3;   // [RÓTULOS2]
-  print.rotation.x = -Math.PI / 2; print.position.set(-0.02, 0.0205, 0); g.add(print);
+  const pvc = new THREE.MeshStandardMaterial({ color: 0xe4eef2, vertexColors: true, roughness: 0.13, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 2 });
+  const body = new THREE.Mesh(bagGeo(44, 30), pvc); body.renderOrder = 2; g.add(body);
+  const liq = new THREE.Mesh(bagGeo(28, 20, 0.007).translate(0, -0.009, 0),
+    new THREE.MeshStandardMaterial({ color: 0x9dc3d4, vertexColors: true, roughness: 0.06, transparent: true, opacity: 0.32, depthWrite: false, userData: { refr: 0.05 } }));
+  liq.position.y = 0.009; liq.renderOrder = 1; liq.castShadow = true; g.add(liq);
+  const pg = new THREE.PlaneGeometry(0.09, 0.06, 18, 12).rotateX(-Math.PI / 2).translate(-0.02, 0, 0), pp = pg.attributes.position;
+  for (let i = 0; i < pp.count; i++) pp.setY(i, bagTopY(pp.getX(i), pp.getZ(i)) + 0.0002);          // a tinta acompanha a curva do plástico
+  pg.computeVertexNormals();
+  const print = new THREE.Mesh(pg, bagPrintMat()); print.renderOrder = 3; g.add(print);   // [RÓTULOS2]
+  { const f = new THREE.TorusGeometry(0.0032, 0.0005, 5, 20).rotateX(Math.PI / 2).scale(1, 1, 2.2).translate(-0.0795, BAG_SEAM, 0), m = new THREE.Mesh(f, M.claro); m.renderOrder = 2; g.add(m); }   // reforço do furo de pendurar
   // portas: tubo de infusão e porta com adaptador (amarelo) apontando para +X
   const b = partsBuilder();
-  b.add(new THREE.CylinderGeometry(0.003, 0.003, 0.02, 12).rotateZ(Math.PI / 2).translate(0.093, 0.01, -0.022), M.branco);
-  b.add(new THREE.CylinderGeometry(0.0035, 0.0035, 0.014, 12).rotateZ(Math.PI / 2).translate(0.092, 0.01, 0.022), M.claro);
+  const tubo = new THREE.MeshStandardMaterial({ color: 0xdde6ea, roughness: 0.22, transparent: true, opacity: 0.82 });   // [REAL] tubos das portas soldados na bolsa
+  for (const z of [-0.022, 0.022]) {
+    b.add(new THREE.CylinderGeometry(0.0032, 0.0032, 0.024, 18).rotateZ(Math.PI / 2).translate(0.088, 0.01, z), tubo);
+    b.add(new THREE.CylinderGeometry(0.0034, 0.0048, 0.010, 18).rotateZ(-Math.PI / 2).translate(0.082, 0.01, z), tubo);
+  }
   if (adapter) {
     b.add(new THREE.CylinderGeometry(0.0075, 0.0075, 0.018, 20).rotateZ(Math.PI / 2).translate(0.108, 0.01, 0.022), M.amarelo);
     b.add(new THREE.CylinderGeometry(0.0048, 0.0048, 0.006, 20).rotateZ(Math.PI / 2).translate(0.12, 0.01, 0.022), M.branco);
@@ -4745,7 +4809,8 @@ function buildEquipo(mounted = false) {
   b.add(new THREE.BoxGeometry(0.004, 0.006, 0.004).translate(x1 + dir * 0.004, y + 0.0055, z), M.preto); // respiro com tampinha
   b.add(along(new THREE.CylinderGeometry(dir > 0 ? 0.0004 : 0.0024, dir > 0 ? 0.0024 : 0.0004, 0.022, 12), x1 + dir * 0.02), camara);   // spike
   const curve = new THREE.CatmullRomCurve3(path);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, 0.0018, 8), ambar);   // [POLIMENTO] 9,5k → ~6k tris tube.renderOrder = 2; g.add(tube);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, 0.0018, 8), ambar);   // [POLIMENTO] 9,5k → ~6k tris
+  tube.renderOrder = 2; g.add(tube);                    // [REAL] estava dentro do comentário acima: o tubo do equipo não aparecia
   const liq = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, 0.0012, 5),
     new THREE.MeshStandardMaterial({ color: 0x6f86d8, roughness: 0.1, transparent: true, opacity: 0.8 }));
   liq.renderOrder = 1; liq.geometry.setDrawRange(0, 0); g.add(liq);
@@ -4819,8 +4884,12 @@ function updatePrime(dt) {                                // purga do equipo com
 }
 function buildLabel() {
   const g = new THREE.Group();
-  const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.0015, 0.04), [0, 0, labelBagTexture(), 0, 0, 0].map((x, k) => k === 2 ? x : new THREE.MeshStandardMaterial({ color: 0xfffef6 })));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.0015, 0.04, 14, 1, 8), [0, 0, labelBagTexture(), 0, 0, 0].map((x, k) => k === 2 ? x : new THREE.MeshStandardMaterial({ color: 0xfffef6 })));
   m.position.y = 0.00075; g.add(m);
+  g.userData.colar = () => {                              // [REAL] colada na bolsa, a etiqueta acompanha a curva do plástico
+    const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, (p.getY(i) > 0 ? 0.0005 : 0) + bagTopY(p.getX(i) - 0.02, p.getZ(i)) - 0.0205 - 0.00045);
+    m.geometry.computeVertexNormals();
+  };
   return g;
 }
 
@@ -5385,7 +5454,7 @@ const VFX_ENV = THREE.ShaderChunk.envmap_physical_pars_fragment.split('reflectVe
 function vfxPatch(m, f) {
   if (VFX.done.has(m) || !m.isMeshStandardMaterial) return;
   VFX.done.add(m); VFX.nPatched = (VFX.nPatched || 0) + 1;
-  const prev = m.onBeforeCompile, pk = m.customProgramCacheKey(), key = pk + '|vfx' + [f.box ? 1 : 0, f.ao ? 1 : 0, f.aoS ? 1 : 0, f.glass ? 1 : 0, f.refr ? 1 : 0, f.wave ? 1 : 0].join('');
+  const prev = m.onBeforeCompile, pk = m.customProgramCacheKey(), key = pk + '|vfx' + [f.box ? 1 : 0, f.ao ? 1 : 0, f.aoS ? 1 : 0, f.glass ? 1 : 0, f.refr ? 1 : 0, f.wave ? 1 : 0, f.spec ? 1 : 0].join('');
   const B = f.box === 'hood' ? VFX.hood : VFX.room;
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
@@ -5443,6 +5512,7 @@ function vfxPatch(m, f) {
         float vF = pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 3.0 );
         diffuseColor.a = clamp( diffuseColor.a + ( 1.0 - diffuseColor.a ) * vF * uGlA, 0.0, 1.0 );
         outgoingLight += uGlEdge * vF;
+        ${f.spec ? 'diffuseColor.a = max( diffuseColor.a, min( 1.0, dot( totalSpecular, vec3( 0.5 ) ) ) );   // [REAL] o reflexo não fica transparente junto com o plástico' : ''}
         #ifdef USE_ENVMAP
         if ( uRefr > 0.0 ) {
           vec3 vR = inverseTransformDirection( refract( - geometryViewDir, normal, 0.72 ), viewMatrix );
@@ -5508,7 +5578,7 @@ function applyVisualFX() {
     const surf = !w.item && !m.transparent && (hood || m.userData.vfxSurf || w.meshes.some(o => o.userData.brush));   // onde os itens apoiam
     if (glass) {
       const hoodGlass = m.name === 'vidro' || m.name === 'caixilho';
-      vfxPatch(m, { box: 'room', glass: 1, glassA: hoodGlass ? 0.55 : 0.6, edge: hoodGlass ? 0x1d2a30 : 0x10161a, refr: w.item ? 0.22 : 0, wave: hoodGlass });
+      vfxPatch(m, { box: 'room', glass: 1, glassA: hoodGlass ? 0.55 : 0.6, edge: hoodGlass ? 0x1d2a30 : 0x10161a, refr: w.item ? m.userData.refr ?? 0.22 : 0, wave: hoodGlass, spec: w.item });
     } else if (w.pad) vfxPatch(m, { box: 'room', aoS: true });
     else vfxPatch(m, { box: hood ? 'hood' : 'room', ao: !w.item && !m.transparent, aoS: surf });
   }
@@ -5576,7 +5646,7 @@ function vfxUpdateAO() {
     it.updateWorldMatrix(true, false); const e = it.matrixWorld.elements;
     const ext = [0, 1, 2].map(i => (bx.max.getComponent(i) - bx.min.getComponent(i)) / 2 * Math.hypot(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]));
     const ord = [0, 1, 2].sort((a, b) => ext[b] - ext[a]), L = ext[ord[0]], rad = Math.max(0.005, Math.sqrt(ext[ord[1]] * ext[ord[2]]) * 1.35);
-    if (rad > 0.07 || ext[ord[2]] < 0.004) continue;      // campo absorvente, wipers e etiquetas (planos finos) não fazem sombra de contato
+    if (rad > 0.07 || ext[ord[2]] < 0.004 || ext[ord[2]] < 0.3 * ext[ord[1]]) continue;   // [REAL] bolsa e equipo (chatos) viravam três manchas redondas      // campo absorvente, wipers e etiquetas (planos finos) não fazem sombra de contato
     bx.getCenter(_vA).applyMatrix4(it.matrixWorld);
     _vB.set(e[ord[0] * 4], e[ord[0] * 4 + 1], e[ord[0] * 4 + 2]).normalize();
     const k = Math.min(3, Math.max(1, Math.round(L / rad))), step = k > 1 ? (L - rad) * 2 / (k - 1) : 0;
@@ -6389,7 +6459,7 @@ function detachFromBag(hand) {
 function attachLabel() {
   const l = P.label;
   detachFromPlay(l);
-  P.bag.add(l); l.position.set(-0.02, 0.0205, 0); l.quaternion.identity();
+  P.bag.add(l); l.position.set(-0.02, 0.0205, 0); l.quaternion.identity(); l.children[0].userData.colar?.();
   P.labelOn = true; sinal('encaixe', l.getWorldPosition(new THREE.Vector3()), maosDe(l), l);
 }
 function discard(item) {
