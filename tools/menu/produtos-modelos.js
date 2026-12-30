@@ -11,14 +11,14 @@ const PM = () => {
   const S = o => new THREE.MeshStandardMaterial(o);
   return {
     // [LUZ] cada material com o seu brilho: vidro frio e bem reflexivo · plástico leitoso com brilho aberto · borracha fosca e escura
-    vidro: S({ color: 0xdcebf0, roughness: 0.04, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.8 }),
-    liquido: S({ color: 0xe8435a, roughness: 0.12, transparent: true, opacity: 0.74, depthWrite: false }),   // corante vermelho: nível fácil de ler na seringa e no frasco
+    vidro: S({ color: 0xa8bcc3, roughness: 0.03, transparent: true, opacity: 0.13, depthWrite: false, envMapIntensity: 2.2 }),   // [REAL] parede de vidro com frente e verso: cada camada mais clara
+    liquido: S({ color: 0xc8102b, roughness: 0.08, transparent: true, opacity: 0.79, depthWrite: false, userData: { refr: 0.03 } }),   // corante vermelho: nível fácil de ler na seringa e no frasco
     amarelo: S({ color: 0xf2cc00, roughness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
-    aluminio: S({ color: 0xb9bdc2, metalness: 0.9, roughness: 0.3 }),
+    aluminio: S({ color: 0xc6cace, metalness: 0.9, roughness: 0.34 }),
     borracha: S({ color: 0x3a3e42, roughness: 0.95, envMapIntensity: 0.6 }),
     preto: S({ color: 0x17181a, roughness: 0.9, envMapIntensity: 0.6 }),   // borracha do êmbolo
-    branco: S({ color: 0xf4f4f1, roughness: 0.55, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
-    claro: S({ color: 0xf3f7f9, roughness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
+    branco: S({ color: 0xf4f4f1, roughness: 0.42, metalness: 0 }),        // [POLIMENTO] plástico ABS fosco
+    claro: S({ color: 0xaebcc2, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),   // plástico transparente
     flange: S({ color: 0xf3ecec, roughness: 0.4 }),
     balao: S({ color: 0xf1efee, roughness: 0.55, transparent: true, opacity: 0.92 }),
   };
@@ -46,16 +46,22 @@ function creased(geo, deg = 40) {
 }
 function buildVial() {
   const M = PM(), g = new THREE.Group(), b = partsBuilder();
-  b.lathe([V2p(0, 0), V2p(0.009, 0), V2p(0.01, 0.0015), V2p(0.01, 0.044), V2p(0.0085, 0.0475),
-           V2p(0.0066, 0.049), V2p(0.0066, SEAT_Y - 0.006), V2p(0, SEAT_Y - 0.006)], M.vidro);
-  b.cyl(0.0077, SEAT_Y - 0.006, SEAT_Y, M.aluminio);                  // lacre
-  b.cyl(0.0060, SEAT_Y, SEAT_Y + 0.0008, M.borracha);                 // septo de borracha
+  // [REAL] vidro com espessura: parede de fora, parede de dentro (vista pelo verso) e fundo côncavo
+  const T = SEAT_Y;
+  b.lathe([V2p(0, 0.0008), V2p(0.006, 0.0005), V2p(0.0078, 0), V2p(0.0092, 0.0003), V2p(0.0099, 0.0012), V2p(0.01, 0.0025), V2p(0.01, 0.0425), V2p(0.0097, 0.0446),
+    V2p(0.0088, 0.0464), V2p(0.0073, 0.0477), V2p(0.0064, 0.0484), V2p(0.0062, 0.0492)], M.vidro, 40);
+  b.lathe([V2p(0.0052, 0.0492), V2p(0.0054, 0.0482), V2p(0.0078, 0.0462), V2p(0.0092, 0.044), V2p(0.0095, 0.042), V2p(0.0095, 0.0022), V2p(0.0088, 0.0012), V2p(0, 0.0012)], M.vidro, 40);
+  // lacre de alumínio recravado: aba dobrada embaixo, quina arredondada e janela central
+  b.lathe([V2p(0.0062, 0.0483), V2p(0.0073, 0.0480), V2p(0.0078, 0.0483), V2p(0.0078, 0.0489), V2p(0.0075, 0.0493), V2p(0.0076, T - 0.0012), V2p(0.0074, T - 0.0003), V2p(0.0069, T),
+    V2p(0.0052, T), V2p(0.0049, T - 0.0002), V2p(0.0049, T - 0.0008)], M.aluminio, 40);
+  // septo de borracha: leve domo com o anel-alvo
+  b.lathe([V2p(0.005, T - 0.0006), V2p(0.0048, T + 0.0002), V2p(0.0036, T + 0.0005), V2p(0.0034, T + 0.0003), V2p(0.0031, T + 0.0003), V2p(0.0029, T + 0.0006), V2p(0, T + 0.0008)], M.borracha, 32);
   b.finish(g, [M.vidro]);
   // líquido (altura proporcional ao volume): base em y=0.0012, cheio até 0.035
   const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.0092, 0.0092, 1, 24).translate(0, 0.5, 0), M.liquido);
   liq.position.y = 0.0012; liq.renderOrder = 1; g.add(liq);
   const len = 5.3, lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0102, 0.0102, 0.028, 40, 1, true, 1.5 * Math.PI - len / 2, len),
-    new THREE.MeshStandardMaterial({ map: labelVialTexture(), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.14 }));
+    new THREE.MeshStandardMaterial({ map: labelVialTexture(), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.07 }));
   lab.material.emissiveMap = lab.material.map;                       // [POLIMENTO] rótulo legível mesmo de longe
   lab.position.y = 0.023; g.add(lab);
   g.userData.parts = { liquid: liq };

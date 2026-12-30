@@ -32,7 +32,7 @@ const LUZ = {
   exposicao: 1.2,        // brilho geral da imagem
   sol: 2.1,              // sol da manhã pela janela, a única luz com sombra
   ceu: 1.0,              // luz difusa da sala
-  trabalho: 0.9,         // luz quente sobre os pedestais
+  trabalho: 1.7,         // luz quente sobre os pedestais
   reflexo: 0.6, reflexoMetal: 1.3,   // reflexo da sala nos plásticos e tecidos · nos metais
 };
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LUZ.exposicao;
@@ -97,7 +97,8 @@ let vidraca;                                               // janela viva (janel
   const ce = put(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2), mat(0xffffff, { map: ceilTex, roughness: 1, emissive: 0xffffff, emissiveMap: ceilTex, emissiveIntensity: 0.45 }), 0, H, cz); ce.castShadow = false;
   const wallM = mat(0xf7efe2, { roughness: 0.92 });
   const wall = (w, x, z, ry) => { const m = put(new THREE.PlaneGeometry(w, H), wallM, x, H / 2, z); m.rotation.y = ry; m.castShadow = false; };
-  wall(W, 0, minZ, 0); wall(W, 0, maxZ, Math.PI); wall(D, minX, cz, Math.PI / 2); wall(D, maxX, cz, -Math.PI / 2);
+  { const m = put(new THREE.PlaneGeometry(W, H), mat(0xd3dadb, { roughness: 0.92 }), 0, H / 2, minZ); m.castShadow = false; }   // parede das telas mais fria e escura: os produtos se destacam
+  wall(W, 0, maxZ, Math.PI); wall(D, minX, cz, Math.PI / 2); wall(D, maxX, cz, -Math.PI / 2);
   const skirt = mat(0x7f8992, { roughness: 0.6 }), band = mat(0x005b9a, { roughness: 0.5 });
   for (const [h, y, m] of [[0.1, 0.05, skirt], [0.08, 1.06, band]]) {
     box(W, h, 0.015, m, 0, y, minZ + 0.0075); box(W, h, 0.015, m, 0, y, maxZ - 0.0075);
@@ -137,10 +138,10 @@ new THREE.TextureLoader().load(MENU.logo, t => {
 // ---------- balcão central, monitor, soro, cortina, quadros e planta ----------
 const deskTop = 0.86;
 {
-  const white = mat(0xf4f7f8, { roughness: 0.4 }), blue = mat(0x005b9a, { roughness: 0.4 }), z = ROOM.minZ + 0.3;
-  rbox(2.9, deskTop - 0.13, 0.5, 0.02, white, 0, (deskTop - 0.04 - 0.09) / 2 + 0.09, z); box(2.8, 0.09, 0.42, mat(0x39444d), 0, 0.045, z);
+  const blue = mat(0x005b9a, { roughness: 0.4 }), z = ROOM.minZ + 0.3;
+  rbox(2.9, deskTop - 0.13, 0.5, 0.02, mat(0x4d6070, { roughness: 0.6 }), 0, (deskTop - 0.04 - 0.09) / 2 + 0.09, z); box(2.8, 0.09, 0.42, mat(0x39444d), 0, 0.045, z);
   rbox(3.0, 0.04, 0.58, 0.012, mat(0x2d363d, { roughness: 0.3 }), 0, deskTop - 0.02, z + 0.02);
-  for (let i = 0; i < 5; i++) { const x = -1.16 + i * 0.58; rbox(0.555, 0.6, 0.015, 0.006, mat(0xfdf8ef, { roughness: 0.4 }), x, 0.47, z + 0.255); rbox(0.2, 0.014, 0.02, 0.006, metal(), x, 0.7, z + 0.272); }
+  for (let i = 0; i < 5; i++) { const x = -1.16 + i * 0.58; rbox(0.555, 0.6, 0.015, 0.006, mat(0x64798a, { roughness: 0.6 }), x, 0.47, z + 0.255); rbox(0.2, 0.014, 0.02, 0.006, metal(), x, 0.7, z + 0.272); }
   // álcool gel, caixa de luvas e prontuário sobre o balcão
   const g = new THREE.Group(); g.position.set(-1.3, deskTop, z + 0.05); env.add(g);
   cyl(0.036, 0.036, 0.15, mat(0xcfe8f2, { roughness: 0.15 }), 0, 0.075, 0, g); cyl(0.014, 0.014, 0.05, blue, 0, 0.17, 0, g); rbox(0.075, 0.014, 0.022, 0.005, blue, 0.02, 0.2, 0, g);
@@ -280,7 +281,7 @@ for (const [x, z, w, d, ry] of [[-2.3, -1.05, 1.9, 1.3, 0.85], [2.68, -0.65, 1.5
 
 // ---------- telas do menu ----------
 const COL = { safe: ['#0a5fa8', '#0b86b8', 0x1478c2], kit: ['#0a7f74', '#13ad94', 0x13ad94], sling: ['#a3155f', '#d81b7e', 0xd81b7e] };
-const NOME = { safe: 'OncoSafe', kit: 'OncoKit', sling: 'EZmesh Sling' }, CLARO = { safe: '#e0ecf6', kit: '#dbf2ec', sling: '#fbe3ef' };
+const NOME = { safe: 'OncoSafe', kit: 'OncoKit', sling: 'EZmesh Sling' };
 const targets = [];                                        // tudo que o raio/mouse pode clicar
 const SS = 2;                                              // telas desenhadas com o dobro de pixels em cada direção
 function canvasPanel(w, h, pw, ph, parent, o = {}) {
@@ -301,10 +302,9 @@ function drawCard(id) {
   g.clearRect(0, 0, W, H); g.save(); rr(g, 0, 0, W, H, 34); g.clip(); g.fillStyle = '#fbfdfe'; g.fillRect(0, 0, W, H);
   const lg = g.createLinearGradient(0, 0, W, 90); lg.addColorStop(0, c0); lg.addColorStop(1, c1); g.fillStyle = lg; g.fillRect(0, 0, W, 226);
   if (icons[id]) g.drawImage(icons[id], 44, 33, 160, 160);
-  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `800 92px ${FT}`; g.fillText(N, 236, 122); g.font = `700 34px ${FT}`; g.fillText(MENU.t(id + 'Sub'), 240, 178);
-  g.fillStyle = '#29455e'; g.font = `500 43px ${FT}`; wrap(g, MENU.t(id + 'Tx'), 48, 294, W - 96, 54);
-  g.font = `700 34px ${FT}`; let x = 48; for (const k of ['C1', 'C2']) { const t = MENU.t(id + k), w = g.measureText(t).width + 44; g.fillStyle = CLARO[id]; rr(g, x, 390, w, 62, 31); g.fill(); g.fillStyle = c0; g.fillText(t, x + 22, 433); x += w + 16; }
-  g.fillStyle = '#3a5166'; g.font = `700 36px ${FT}`; g.fillText(MENU.meta(id), 48, 517);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `800 108px ${FT}`; g.fillText(N, 232, 118, W - 272); g.textBaseline = 'alphabetic';
+  g.fillStyle = '#1f3a52'; g.font = `500 54px ${FT}`; wrap(g, MENU.t(id + 'Tx'), 48, 304, W - 96, 64);   // nome, uma frase, duração e botão, com letras para ler no óculos
+  g.fillStyle = '#3a5166'; g.font = `700 48px ${FT}`; g.fillText(MENU.meta(id), 48, 522);
   const bg = g.createLinearGradient(0, 556, 0, 680); bg.addColorStop(0, hover ? '#ffffff' : c1); bg.addColorStop(1, hover ? '#eaf4fb' : c0); g.fillStyle = bg; rr(g, 40, 556, W - 80, 124, 26); g.fill(); if (hover) { g.strokeStyle = c0; g.lineWidth = 8; g.stroke(); }
   g.fillStyle = hover ? c0 : '#fff'; g.font = `800 52px ${FT}`; g.textAlign = 'center'; g.fillText(MENU.t(id + 'Go'), W / 2, 637);
   g.restore(); mesh.userData.t.needsUpdate = true;
@@ -315,7 +315,7 @@ const AREA = {                                             // anel: x, z e raios
   kit: { anel: [2.5, -0.6, 1.1, 1.35], caixa: [1.05, 1.2, 2.2], centro: [0, 0.6, 0] },
   sling: { anel: [-2.2, 1.65, 1.0, 1.3], caixa: [1.0, 1.25, 2.1], centro: [0, 0.63, 0] },
 };
-for (const [id, x, ry] of [['safe', -1.2, 0.17], ['kit', 0, 0], ['sling', 1.2, -0.17]]) {
+for (const [id, x, ry] of [['sling', -1.2, 0.17], ['safe', 0, 0], ['kit', 1.2, -0.17]]) {
   const p = new THREE.Group(); p.position.set(x, 1.64, 0); p.rotation.y = ry; p.scale.setScalar(CS); signs.add(p);
   const frame = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.05, CH + 0.05, 0.035, 3, 0.017), mat(0x20262b, { roughness: 0.35 })); frame.position.z = -0.02; p.add(frame);
   const glow = new THREE.Mesh(new RoundedBoxGeometry(CW + 0.09, CH + 0.09, 0.02, 3, 0.0099), new THREE.MeshBasicMaterial({ color: COL[id][2], toneMapped: false })); glow.position.z = -0.028; glow.visible = false; p.add(glow);
@@ -329,24 +329,14 @@ for (const [id, x, ry] of [['safe', -1.2, 0.17], ['kit', 0, 0], ['sling', 1.2, -
   for (const m of [mesh, hit]) { m.userData.act = act; targets.push(m); }
 }
 for (const x of [-1.2, 0, 1.2]) { box(0.07, 0.07, 0.36, metal(), x, 1.64, ROOM.minZ + 0.18); rbox(0.24, 0.24, 0.025, 0.008, mat(0x20262b), x, 1.64, ROOM.minZ + 0.0125); }   // braços das telas
-// cartão "Em breve": acende e avança como os outros, mas não abre nada
-const soon = new THREE.Group(); soon.position.set(0, 1.115, 0.02); signs.add(soon);
-const soonMesh = canvasPanel(1.02, 0.088, 1020, 88, soon, { transparent: true });
-{ const c = cards.soon = { p: soon, base: 1, hover: false, k: 0 };
-  soonMesh.userData.act = { hover: on => { if (c.hover !== on) { c.hover = on; drawSoon(); } } }; targets.push(soonMesh); }
-function drawSoon() {
-  const g = soonMesh.userData.g, W = 1020, H = 88, hover = cards.soon.hover; g.clearRect(0, 0, W, H);
-  rr(g, 4, 4, W - 8, H - 8, 40); g.fillStyle = hover ? '#ffffff' : 'rgba(250,246,238,.86)'; g.fill(); g.strokeStyle = hover ? '#7f9bb0' : 'rgba(120,140,155,.45)'; g.lineWidth = hover ? 5 : 2.5; g.stroke();
-  g.fillStyle = hover ? '#0b2d4a' : '#4b6072'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 40px ${FT}`; g.fillText(`${MENU.t('soon')}  ·  ${MENU.t('soonT')}`, W / 2, H / 2 + 2, W - 60); soonMesh.userData.t.needsUpdate = true;
-}
 const title = canvasPanel(1.9, 0.12, 1520, 96, signs, { transparent: true }); title.position.set(0, 2.31, -0.405);
 function drawTitle() { const g = title.userData.g; g.clearRect(0, 0, 1520, 96); g.fillStyle = '#0b2d4a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 58px ${FT}`; g.fillText('BMR VR GAMES  ·  ' + MENU.t('pickT'), 760, 50, 1500); title.userData.t.needsUpdate = true; }
 
 // ---------- produtos em exposição ----------
-const expo = exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap });
+const expo = exposicao({ scene, env, targets, MENU, COL, NOME, FT, CALM, mat, rbox, cyl, canvasPanel, rr, wrap, luzTex: poolTex });
 
-// barra sobre o balcão: idioma, música e sair do VR
-const bar = new THREE.Group(); bar.position.set(0, deskTop + 0.075, ROOM.minZ + 0.52); bar.rotation.x = -0.42; scene.add(bar);
+// barra sob as telas: idioma, música e sair do VR
+const bar = new THREE.Group(); bar.position.set(0, 1.125, ROOM.minZ + 0.46); bar.rotation.x = -0.16; scene.add(bar);
 const barBack = new THREE.Mesh(new RoundedBoxGeometry(1.66, 0.17, 0.03, 3, 0.014), mat(0x20262b, { roughness: 0.4 })); barBack.position.z = -0.018; bar.add(barBack);
 const btns = [];
 function addBtn(x, w, label, on, click, show = () => true) {
@@ -362,7 +352,7 @@ function drawBtn(b) {
 ['pt', 'en', 'es'].forEach((l, i) => addBtn(-0.71 + i * 0.185, 0.17, () => l.toUpperCase(), () => MENU.lang === l, () => MENU.setLang(l)));
 addBtn(0.05, 0.42, () => '♪ ' + MENU.t('music') + (MENU.music.on ? ' ✓' : ''), () => MENU.music.on, () => { MENU.music.toggle(); btns.forEach(drawBtn); });
 addBtn(0.545, 0.5, () => MENU.t('exitVr'), () => false, () => renderer.xr.getSession()?.end(), () => renderer.xr.isPresenting);   // no computador, quem volta é o botão da página
-function redraw() { expo.redraw(); drawCard('safe'); drawCard('kit'); drawCard('sling'); drawSoon(); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
+function redraw() { expo.redraw(); drawCard('safe'); drawCard('kit'); drawCard('sling'); drawTitle(); btns.forEach(drawBtn); const vr = renderer.xr.isPresenting; bar.position.x = vr ? 0 : 0.2675; barBack.scale.x = vr ? 1 : 0.68; barBack.position.x = vr ? 0 : -0.2675; }
 
 // tela de carregamento: aparece no lugar dos cartões depois da escolha
 const load = canvasPanel(1.7, 0.95, 1360, 760, signs, { transparent: true }); load.position.set(0, 1.62, 0.12); load.visible = false;
@@ -387,9 +377,22 @@ async function choose(id) {
 function reset() { busy = false; load.visible = false; bar.visible = true; for (const c of Object.values(cards)) c.p.visible = true; fade.to = 0; redraw(); }
 const fade = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: 0x0b2d4a, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })); fade.renderOrder = 99; fade.frustumCulled = false; fade.to = 0; fade.visible = false; scene.add(fade);
 
+// ---------- modo demonstração (feiras) ----------
+// Ligado no rodapé da página ou pelo endereço (?demo). Com a sala parada, os produtos giram devagar e a voz convida.
+const PARADA = 20, CONVITE = 45;                           // segundos sem uso até começar · entre um convite e outro
+let parada = 0, convite = 0;
+function touch() { parada = convite = 0; }
+function demonstracao(dt) {
+  if (!MENU.demo || busy || pads.some(p => p.prod)) { touch(); return false; }
+  parada += dt; if (parada < PARADA) return false;
+  if (expo.flat) { if (parada < PARADA * 2) return false; expo.dropAll(); }   // alguém pegou um produto na tela e foi embora: devolve
+  if (!look.on && !renderer.xr.isPresenting) MENU.explore(true, true);        // sai da página do menu e mostra a sala
+  if (convite <= 0) { convite = CONVITE; look.ty = 0; look.tp = -0.1; MENU.say('produto-convite'); } convite -= dt; return true;
+}
+
 let hovered = null;
 function setHover(act, src) {
-  if (act === hovered) return;
+  if (act === hovered) return; touch();
   hovered?.hover(false); hovered = act; act?.hover(true);
   if (act) { MENU.sfx.hover(); pulse(src, 0.15, 12); }
 }
@@ -425,10 +428,10 @@ const pads = [0, 1].map(i => {
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false })); dot.renderOrder = 50; dot.visible = false; scene.add(dot);
   const p = { ctrl, line, dot, src: null, act: null, gc: new Glove(grip), gh: new Glove(rig), hand };
   ctrl.addEventListener('connected', e => { p.src = e.data; }); ctrl.addEventListener('disconnected', () => { p.src = null; p.act = null; p.grip = false; if (p.prod) letGo(p); });
-  ctrl.addEventListener('squeezestart', () => { p.grip = true; if (p.src?.hand || p.prod) return; updatePads(); if (p.act?.prod) grab(p, 'grip'); });
+  ctrl.addEventListener('squeezestart', () => { touch(); p.grip = true; if (p.src?.hand || p.prod) return; updatePads(); if (p.act?.prod) grab(p, 'grip'); });
   ctrl.addEventListener('squeezeend', () => { p.grip = false; if (p.prod?.hold.how === 'grip') letGo(p); });
   ctrl.addEventListener('selectend', () => { if (p.prod?.hold.how !== 'select') return; if (p.grip) p.prod.hold.how = 'grip'; else letGo(p); });   // passou do gatilho para o grip: continua na mão
-  ctrl.addEventListener('selectstart', () => { active = p; MENU.music.start(); updatePads(); if (p.act?.prod) grab(p, 'select'); else if (p.act?.click) { MENU.sfx.click(); pulse(p.src, 0.5, 35); p.act.click(); } });
+  ctrl.addEventListener('selectstart', () => { touch(); active = p; MENU.music.start(); updatePads(); if (p.act?.prod) grab(p, 'select'); else if (p.act?.click) { MENU.sfx.click(); pulse(p.src, 0.5, 35); p.act.click(); } });
   return p;
 });
 let active = pads[1];
@@ -463,7 +466,7 @@ function placePlayer() {                                   // de frente para as 
 }
 function move(dt) {
   if (recenter > 0 && --recenter === 0) placePlayer(); let press = false;
-  for (const s of renderer.xr.getSession().inputSources) { const g = s.gamepad; if (!g || s.hand) continue; const x = g.axes[2] || 0, y = g.axes[3] || 0, cam = camera;
+  for (const s of renderer.xr.getSession().inputSources) { const g = s.gamepad; if (!g || s.hand) continue; const x = g.axes[2] || 0, y = g.axes[3] || 0, cam = camera; if (Math.hypot(x, y) > 0.3) touch();
     if (s.handedness === 'left') { if (g.buttons[3]?.pressed) press = true;
       if (Math.hypot(x, y) > 0.15) { cam.getWorldDirection(dir); dir.y = 0; dir.normalize(); const dx = (-dir.x * y - dir.z * x) * 1.4 * dt, dz = (-dir.z * y + dir.x * x) * 1.4 * dt; cam.getWorldPosition(head);
         if (expo.blocks(head.x + dx, head.z + dz, head.x, head.z)) continue;
@@ -528,8 +531,8 @@ function frame() {
   if (vr) { move(dt); updatePads(); tuneFoveation(raw); } else flatCamera(t, dt);
   if (t - monT > 0.066) { monT = t; drawMonitor(t); }
   const d = new Date(), c = scene.userData.clock, s = d.getSeconds(), m = d.getMinutes() + s / 60; c.s.rotation.z = -s * Math.PI / 30; c.m.rotation.z = -m * Math.PI / 30; c.h.rotation.z = -(d.getHours() % 12 + m / 60) * Math.PI / 6;
-  for (const k of Object.values(cards)) { k.k += ((k.hover ? 1 : 0) - k.k) * Math.min(1, dt * 12); k.p.position.z = k.k * (k.base ? 0.04 : 0.07) + (k.base ? 0.02 : 0); k.p.scale.setScalar((k.base || CS) * (1 + k.k * 0.03)); if (k.ring) k.ring.material.opacity = 0.25 + k.k * 0.65; }
-  updateLights(dt); expo.update(t, dt, camera, vr, camera.aspect < 1.25); vidraca.oculos(vr || QUEST); vidraca.update(t, renderer.domElement.height);
+  for (const k of Object.values(cards)) { k.k += ((k.hover ? 1 : 0) - k.k) * Math.min(1, dt * 12); k.p.position.z = k.k * 0.07; k.p.scale.setScalar(CS * (1 + k.k * 0.03)); k.ring.material.opacity = 0.25 + k.k * 0.65; }
+  updateLights(dt); expo.update(t, dt, camera, vr, camera.aspect < 1.25, demonstracao(raw)); vidraca.oculos(vr || QUEST); vidraca.update(t, renderer.domElement.height);
   const f = fade.material; f.opacity += Math.sign(fade.to - f.opacity) * Math.min(Math.abs(fade.to - f.opacity), dt * 3); fade.visible = f.opacity > 0.002; if (fade.visible) camera.getWorldPosition(fade.position);
   renderer.render(scene, camera);
 }
@@ -540,6 +543,6 @@ batchStatic(); batchStatic(stations.sling); renderer.shadowMap.needsUpdate = tru
 renderer.setAnimationLoop(frame);
 
 const inUse = () => busy || renderer.xr.isPresenting;
-export { enterVR, explore, redraw, reset, inUse };
+export { enterVR, explore, redraw, reset, inUse, touch };
 export const canvas = el;
 export const debug = { renderer, scene, camera, rig, cards, btns, stations, look, frame, expo, pads };
